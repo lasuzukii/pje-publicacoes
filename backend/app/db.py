@@ -1,0 +1,90 @@
+"""Banco SQLite: conexão e criação do esquema."""
+from __future__ import annotations
+
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+ESQUEMA = """
+CREATE TABLE IF NOT EXISTS perfis (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL,
+    oab_numero TEXT NOT NULL DEFAULT '',
+    oab_uf TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL DEFAULT '',
+    receber_email INTEGER NOT NULL DEFAULT 1,
+    criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+    ultima_sincronizacao TEXT
+);
+
+CREATE TABLE IF NOT EXISTS publicacoes (
+    id INTEGER PRIMARY KEY,               -- id da comunicação no PJe
+    data_disponibilizacao TEXT NOT NULL,  -- AAAA-MM-DD
+    tribunal TEXT NOT NULL DEFAULT '',
+    tipo_comunicacao TEXT NOT NULL DEFAULT '',
+    orgao TEXT NOT NULL DEFAULT '',
+    numero_processo TEXT NOT NULL DEFAULT '',
+    numero_processo_mascara TEXT NOT NULL DEFAULT '',
+    classe TEXT NOT NULL DEFAULT '',
+    tipo_documento TEXT NOT NULL DEFAULT '',
+    link TEXT NOT NULL DEFAULT '',
+    texto_html TEXT NOT NULL DEFAULT '',
+    texto TEXT NOT NULL DEFAULT '',
+    destinatarios_json TEXT NOT NULL DEFAULT '[]',
+    advogados_json TEXT NOT NULL DEFAULT '[]',
+    criado_em TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_pub_data ON publicacoes(data_disponibilizacao);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS publicacoes_fts USING fts5(
+    texto, numero_processo, orgao, classe, tribunal,
+    content='', tokenize='unicode61 remove_diacritics 2'
+);
+
+CREATE TABLE IF NOT EXISTS perfil_publicacao (
+    perfil_id INTEGER NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,
+    publicacao_id INTEGER NOT NULL REFERENCES publicacoes(id) ON DELETE CASCADE,
+    lida INTEGER NOT NULL DEFAULT 0,
+    favorita INTEGER NOT NULL DEFAULT 0,
+    nota TEXT NOT NULL DEFAULT '',
+    encontrada_em TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (perfil_id, publicacao_id)
+);
+
+CREATE TABLE IF NOT EXISTS resumos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    perfil_id INTEGER NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,
+    data TEXT NOT NULL,
+    total INTEGER NOT NULL DEFAULT 0,
+    novas INTEGER NOT NULL DEFAULT 0,
+    ids_json TEXT NOT NULL DEFAULT '[]',
+    enviado_email_em TEXT,
+    criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (perfil_id, data)
+);
+"""
+
+
+def conectar(caminho: str) -> sqlite3.Connection:
+    if caminho != ":memory:":
+        Path(caminho).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(caminho, timeout=30, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")
+    return conn
+
+
+def iniciar_banco(caminho: str) -> None:
+    with fechar_ao_fim(conectar(caminho)) as conn:
+        conn.executescript(ESQUEMA)
+        conn.commit()
+
+
+@contextmanager
+def fechar_ao_fim(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    try:
+        yield conn
+    finally:
+        conn.close()

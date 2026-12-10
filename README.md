@@ -1,0 +1,31 @@
+# PJe Publicações — v1.0 (protótipo)
+
+App para advogados acompanharem as comunicações do **Comunica PJe / DJEN**:
+resumo diário pela manhã, busca por data e por texto, e um perfil que guarda
+tudo o que sai com o nome/OAB do advogado.
+
+- **App** (`frontend/`): Flutter — Windows (.exe), Web, Android e iOS com o mesmo código.
+- **Servidor** (`backend/`): Python FastAPI + SQLite, roda no EC2 em São Paulo (a API do PJe só aceita IP do Brasil).
+- **Implantação** (`deploy/`): script de instalação do servidor (systemd + nginx).
+- **Documentação** (`docs/`): [Arquitetura](docs/ARQUITETURA.md) e [Contrato da API](docs/API.md).
+
+## Rodar o backend localmente
+```bash
+cd backend
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+PJE_FONTE=fixtures APP_API_KEY=dev-chave uvicorn app.main:app --reload   # dados de exemplo, sem PJe
+pytest
+```
+
+## Rodar o app
+```bash
+cd frontend
+flutter pub get
+flutter run -d chrome        # ou windows / android / ios
+flutter test
+```
+
+## Gerar o .exe
+O GitHub Actions (`.github/workflows/build.yml`) compila em uma máquina Windows e
+publica o `.zip` com o `.exe` nos *Artifacts* da execução e nas *Releases* (tag `v*`).

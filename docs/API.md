@@ -1,0 +1,142 @@
+# Contrato da API REST (backend ↔ app) — v1
+
+Este arquivo é **a fonte da verdade** entre o backend (`backend/`) e o app
+Flutter (`frontend/`). Qualquer mudança aqui precisa ser feita nos dois lados.
+
+- Base: `http://<servidor>/api` (no EC2: `http://52.67.160.198/api`; local: `http://localhost:8000/api`).
+- Formato: JSON UTF-8. Datas: `AAAA-MM-DD`. Data/hora: ISO 8601 (`2026-12-10T07:00:03-03:00`).
+- Autenticação: cabeçalho `X-API-Key: <chave>` em todas as rotas, **exceto** `GET /api/saude`.
+- Nomes de campos em `snake_case`, em português.
+
+## Erros
+
+Todo erro devolve status HTTP ≠ 2xx e o corpo:
+
+```json
+{ "detail": { "codigo": "chave_invalida", "mensagem": "Chave de acesso incorreta." } }
+```
+
+| HTTP | `codigo` | Quando | O que o app mostra |
+|---|---|---|---|
+| 401 | `chave_invalida` | Falta/errada `X-API-Key` | "Chave de acesso incorreta" + botão para Configuração |
+| 404 | `nao_encontrado` | Perfil/publicação não existe | "Não encontrado" |
+| 422 | `parametros_invalidos` | Filtro inválido (ex.: `inicio` > `fim`, busca sem filtro) | a `mensagem` do servidor |
+| 503 | `pje_limite` | PJe devolveu 429 mesmo após novas tentativas | "O PJe pediu para esperar. Tente em instantes." |
+| 502 | `pje_indisponivel` | PJe fora do ar / tempo esgotado / bloqueio de IP | a `mensagem` do servidor |
+
+Para 422 gerado pela validação automática do FastAPI, `detail` pode vir como
+lista; o app deve então mostrar "Dados inválidos".
+
+## Objetos
+
+### Perfil
+```json
+{
+  "id": 1,
+  "nome": "Maria Souza",
+  "oab_numero": "123456",
+  "oab_uf": "SP",
+  "email": "maria@exemplo.com",
+  "receber_email": true,
+  "criado_em": "2026-12-10T20:01:00-03:00",
+  "ultima_sincronizacao": "2026-12-10T20:01:09-03:00",
+  "total": 42,
+  "nao_lidas": 5
+}
+```
+`ultima_sincronizacao` pode ser `null`. `email` pode ser `""`.
+
+### PerfilEntrada (corpo de POST/PUT)
+```json
+{ "nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP", "email": "", "receber_email": true }
+```
+Regras: `nome` obrigatório (mín. 3 letras). `oab_numero` só dígitos (pode ser vazio se só quiser acompanhar pelo nome). `oab_uf` 2 letras maiúsculas, obrigatório se houver `oab_numero`.
+
+### Publicacao
+```json
+{
+  "id": 456789012,
+  "data_disponibilizacao": "2026-12-09",
+  "tribunal": "TJSP",
+  "tipo_comunicacao": "Intimação",
+  "orgao": "1ª Vara Cível do Foro Central",
+  "numero_processo": "00012345620268260100",
+  "numero_processo_mascara": "0001234-56.2026.8.26.0100",
+  "classe": "PROCEDIMENTO COMUM CÍVEL",
+  "tipo_documento": "Despacho",
+  "link": "https://comunica.pje.jus.br/...",
+  "texto": "Texto limpo, sem HTML...",
+  "texto_html": "<p>Texto original...</p>",
+  "destinatarios": [ { "nome": "JOÃO DA SILVA", "polo": "A" } ],
+  "advogados": [ { "nome": "MARIA SOUZA", "numero_oab": "123456", "uf_oab": "SP" } ],
+  "lida": false,
+  "favorita": false,
+  "nota": "",
+  "salva": true
+}
+```
+- `lida`, `favorita`, `nota` são do perfil. Na busca ao vivo sem `perfil_id` vêm `false/false/""`.
+- `salva` = a publicação já está guardada no perfil.
+- `polo`: `"A"` ativo, `"P"` passivo (ou vazio).
+
+### Pagina (lista paginada)
+```json
+{ "itens": [ /* Publicacao */ ], "pagina": 1, "itens_por_pagina": 20, "total": 57, "tem_mais": true }
+```
+
+### Resumo
+```json
+{
+  "perfil_id": 1,
+  "data": "2026-12-10",
+  "total": 3,
+  "novas": 2,
+  "gerado_em": "2026-12-10T07:00:12-03:00",
+  "enviado_email_em": null,
+  "publicacoes": [ /* Publicacao */ ]
+}
+```
+`total` = publicações do resumo; `novas` = quantas ainda não lidas.
+
+### Sincronizacao
+```json
+{ "encontradas": 12, "novas": 3, "inicio": "2026-11-10", "fim": "2026-12-10" }
+```
+
+### Saude
+```json
+{ "status": "ok", "versao": "1.0.0", "hora_servidor": "2026-12-10T20:00:00-03:00", "fuso": "America/Sao_Paulo",
+  "resumo_hora": "07:00", "email_ativo": false, "pje": null }
+```
+`pje` é `null`, ou com `?verificar_pje=1`: `{ "alcancavel": true, "mensagem": "OK" }`.
+
+## Rotas
+
+| Método | Rota | Corpo / parâmetros | Resposta |
+|---|---|---|---|
+| GET | `/api/saude` | `verificar_pje=1` opcional | `Saude` |
+| GET | `/api/perfis` | — | `[Perfil]` |
+| POST | `/api/perfis` | `PerfilEntrada`; `sincronizar=true` (padrão) faz a 1ª sincronização de 30 dias | `201 Perfil` |
+| GET | `/api/perfis/{id}` | — | `Perfil` |
+| PUT | `/api/perfis/{id}` | `PerfilEntrada` | `Perfil` |
+| DELETE | `/api/perfis/{id}` | — | `204` |
+| POST | `/api/perfis/{id}/sincronizar` | `dias` (1–90, padrão 30) | `Sincronizacao` |
+| GET | `/api/perfis/{id}/publicacoes` | `q`, `inicio`, `fim`, `tribunal`, `somente_nao_lidas`, `somente_favoritas`, `pagina` (1..), `itens_por_pagina` (1–100, padrão 20) | `Pagina` |
+| GET | `/api/perfis/{id}/publicacoes/{pub_id}` | — | `Publicacao` |
+| PATCH | `/api/perfis/{id}/publicacoes/{pub_id}` | `{ "lida"?: bool, "favorita"?: bool, "nota"?: str }` | `Publicacao` |
+| POST | `/api/perfis/{id}/publicacoes/{pub_id}/salvar` | — (a publicação precisa ter vindo de uma busca ao vivo recente) | `Publicacao` |
+| POST | `/api/perfis/{id}/publicacoes/marcar-todas-lidas` | `data` opcional | `{ "atualizadas": n }` |
+| GET | `/api/perfis/{id}/resumo` | `data` (padrão hoje no fuso do servidor) | `Resumo` |
+| POST | `/api/perfis/{id}/resumo/enviar` | `data` opcional | `Resumo` |
+| GET | `/api/busca` | `perfil_id`, `nome`, `oab`, `uf`, `parte`, `processo`, `tribunal`, `inicio`, `fim`, `texto`, `pagina` | `Pagina` |
+
+### Detalhes da busca no histórico (`/publicacoes`)
+- `q`: palavras (todas precisam aparecer, sem diferenciar acento/maiúscula), ou número de processo com ou sem pontuação. Aspas para frase exata: `"tutela de urgência"`.
+- Ordem: `data_disponibilizacao` desc, depois `id` desc.
+
+### Detalhes da busca ao vivo (`/busca`)
+- Precisa de **pelo menos um** de: `nome`, `oab`, `parte`, `processo`; **ou** um período (`inicio`/`fim`) de no máximo 31 dias. Senão 422.
+- Sem `inicio`/`fim`: últimos 30 dias.
+- `texto` filtra no servidor o conteúdo devolvido pelo PJe (a API pública não tem busca por palavra). Com `texto`, `total` é o total **desta página filtrada** e `tem_mais` vem do PJe.
+- `itens_por_pagina` é fixo em 100 (limite do PJe).
+- Cada item retornado fica em cache no servidor, para que `.../salvar` funcione depois.
