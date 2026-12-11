@@ -151,8 +151,8 @@ void main() {
       final repo = FakePjeRepository();
       await salvarExemplos(repo);
       await montarApp(tester, repo: repo);
-      await irPara(tester, 'Publicações');
-      await tester.tap(find.widgetWithText(FilterChip, 'Salvas'));
+      await irPara(tester, 'Salvas');
+      await tester.tap(find.text('Todas as salvas'));
       await tester.pumpAndSettle();
       final antes = (await repo.listarPublicacoes(1, const FiltroPublicacoes(somenteFavoritas: true))).total;
       await tester.tap(find.byTooltip('Salva (alterar pastas)').first);

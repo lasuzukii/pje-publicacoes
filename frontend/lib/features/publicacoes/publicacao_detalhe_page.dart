@@ -386,33 +386,21 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
         automaticallyImplyLeading: !widget.embutido,
         title: const Text('Publicação'),
         actions: [
-          PopupMenuButton<String>(
-            tooltip: 'Mais opções',
-            onSelected: (v) => switch (v) {
-              'lida' => _alterar(lida: !p.lida),
-              'copiar' => _copiarProcesso(),
-              'abrir' => _abrirNoPje(),
-              _ => null,
-            },
-            itemBuilder: (_) => [
-              if (p.salva)
+          // Abrir já marca como lida; o menu só serve para desfazer.
+          if (p.salva)
+            PopupMenuButton<String>(
+              key: const Key('detalhe-menu'),
+              tooltip: 'Mais opções',
+              onSelected: (_) => _alterar(lida: !p.lida),
+              itemBuilder: (_) => [
                 PopupMenuItem(
                   value: 'lida',
                   child: Text(
                     p.lida ? 'Marcar como não lida' : 'Marcar como lida',
                   ),
                 ),
-              const PopupMenuItem(
-                value: 'copiar',
-                child: Text('Copiar nº do processo'),
-              ),
-              if (p.link.isNotEmpty)
-                const PopupMenuItem(
-                  value: 'abrir',
-                  child: Text('Abrir no site'),
-                ),
-            ],
-          ),
+              ],
+            ),
         ],
       ),
       bottomNavigationBar: _BarraAcoes(

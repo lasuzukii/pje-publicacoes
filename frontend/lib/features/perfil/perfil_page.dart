@@ -130,13 +130,6 @@ class _PerfilPageState extends State<PerfilPage> {
               padding: const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  CircleAvatar(
-                    radius: 26,
-                    child: Text(perfil.primeiroNome.isEmpty
-                        ? '?'
-                        : perfil.primeiroNome[0].toUpperCase()),
-                  ),
-                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(perfil.nome, style: tema.textTheme.titleLarge),

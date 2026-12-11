@@ -311,12 +311,6 @@ class _PublicacoesPageState extends State<PublicacoesPage>
                 selected: f.somenteNaoLidas,
                 onSelected: (v) => _aplicar(f.copyWith(somenteNaoLidas: v)),
               ),
-              FilterChip(
-                avatar: const Icon(Icons.bookmark_border, size: 18),
-                label: const Text('Salvas'),
-                selected: f.somenteFavoritas,
-                onSelected: (v) => _aplicar(f.copyWith(somenteFavoritas: v)),
-              ),
               if (!f.vazio)
                 TextButton(
                   onPressed: _limpar,
