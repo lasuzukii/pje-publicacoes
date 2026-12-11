@@ -1,19 +1,19 @@
 """Resumo diário: publicações do dia + as encontradas desde o último resumo."""
 from __future__ import annotations
 
-from datetime import date
 import html
 import json
 import logging
 import sqlite3
+from collections.abc import Callable
 from datetime import date
-from typing import Any, Callable
+from typing import Any
 
 from .. import repositories as repo
 from ..config import Config
 from ..pje_client import PjeClient
 from ..relogio import Relogio
-from . import estagiarios
+from . import estagiarios, layout_email
 from .sync import sincronizar_perfil
 
 log = logging.getLogger(__name__)
@@ -82,16 +82,14 @@ def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any]) -> tuple[str, st
                     + (f", {m} com prazo ou audiência." if m else "."))
     linhas = [abertura, ""]
     blocos = []
-    for p, d in zip(pubs, destaques):
+    for p, d in zip(pubs, destaques, strict=True):
         cab = f"{p['tribunal']} · {p['tipo_comunicacao']} · Processo {p['numero_processo_mascara']}"
         trecho = (p["texto"][:400] + "…") if len(p["texto"]) > 400 else p["texto"]
         selo_txt = f"{d[1]} · confira no texto" if d else ""
         linhas += [cab, p["orgao"]] + ([f"[{selo_txt}]"] if d else []) + [trecho, p["link"], ""]
-        selo = (f"<div style='display:inline-block;margin:6px 0;padding:3px 8px;border-radius:6px;"
-                f"background:{estagiarios.AMBAR_FUNDO};color:{estagiarios.AMBAR_TEXTO};font-size:13px'>"
-                f"<b>{esc(d[1])}</b> · confira no texto</div><br>") if d else ""
+        selo = layout_email.selo_prazo(d[1]) + "<br>" if d else ""
         blocos.append(
-            "<div style='margin:0 0 14px;padding:12px 14px;border:1px solid #E2E2E2;border-radius:10px;background:#fff'>"
+            f"<div style='margin:0 0 14px;{layout_email.CARTAO}'>"
             f"<b style='color:{e.cor}'>{esc(cab)}</b><br><small style='color:#666'>{esc(p['orgao'])}</small><br>"
             f"{selo}<p style='white-space:pre-wrap;margin:8px 0'>{esc(trecho)}</p>"
             + (f"<a href='{esc(p['link'])}' style='color:{e.cor}'>Abrir no PJe</a>" if p["link"] else "")
@@ -101,27 +99,16 @@ def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any]) -> tuple[str, st
                "Os prazos e audiências são encontrados automaticamente no texto; confira a publicação original.",
                "Fonte: Comunica PJe / DJEN."]
     data_extenso = estagiarios.data_por_extenso(date.fromisoformat(resumo["data"]))
-    foto = (f"<img src='cid:{estagiarios.CID_FOTO}' width='40' height='40' alt='' "
-            "style='display:block;width:40px;height:40px;max-width:40px;border-radius:50%;border:2px solid #fff'>")
-    cabecalho = (
-        f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='background:{e.cor};color:#fff'>"
-        "<tr><td width='44' style='width:44px;padding:12px 0 12px 16px;vertical-align:middle'>" + foto + "</td>"
-        "<td style='padding:12px 16px 12px 10px;vertical-align:middle'>"
-        f"<div style='font-size:15px;line-height:1.3'><b>{esc(e.nome)}</b>"
-        f"<span style='opacity:.85'> · {esc(e.titulo)}</span></div>"
-        f"<div style='font-size:11px;opacity:.75;line-height:1.3'>Digníssimo Estagiário · Resumo de {esc(data_extenso)}</div>"
-        "</td></tr></table>"
-    )
-    corpo_html = (
-        f"<div style='font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;background:{e.fundo};"
-        "border-radius:12px;overflow:hidden'>" + cabecalho +
-        f"<div style='padding:16px'><p style='margin:0 0 6px;font-size:17px;font-weight:bold;color:{e.cor}'>{esc(assunto)}</p>"
+    corpo_html = layout_email.moldura(e, (
+        layout_email.cabecalho(e, e.titulo, f"Resumo de {data_extenso}")
+        + "<div style='padding:16px'>"
+        f"<p style='margin:0 0 6px;font-size:17px;font-weight:bold;color:{e.cor}'>{esc(assunto)}</p>"
         f"<p style='margin:0 0 14px'>{esc(abertura)}</p>{''.join(blocos)}"
         f"<p style='margin:18px 0 0'>Respeitosamente,<br><b>{esc(e.nome)}</b><br>"
         f"<small style='color:#666'>{esc(e.titulo)}</small></p>"
         "<p style='color:#777;font-size:12px;margin-top:18px'>Os prazos e audiências são encontrados automaticamente "
-        "no texto; confira a publicação original. Fonte: Comunica PJe / DJEN.</p></div></div>"
-    )
+        "no texto; confira a publicação original. Fonte: Comunica PJe / DJEN.</p></div>"
+    ))
     return e.remetente, assunto, "\n".join(linhas), corpo_html
 
 

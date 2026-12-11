@@ -46,8 +46,8 @@ def test_envio_email_e_validacoes(app_factory, emails):
 
 
 def test_resumo_diario_automatico(tmp_path, relogio, emails):
-    from tests.conftest import make_config
     from app.main import criar_app
+    from tests.conftest import make_config
 
     cfg = make_config(tmp_path, smtp_host="smtp.x", smtp_remetente="app@x.com")
     env = lambda c, para, a, t, h, **kw: emails.append(para)  # noqa: E731
@@ -73,8 +73,8 @@ def test_resumo_diario_automatico(tmp_path, relogio, emails):
 
 
 def test_falha_de_um_perfil_nao_para_os_outros(tmp_path, relogio, emails):
-    from tests.conftest import make_config
     from app.main import criar_app
+    from tests.conftest import make_config
 
     cfg = make_config(tmp_path)
     with TestClient(criar_app(cfg, FixturesClient(), relogio, None), headers={"X-API-Key": CHAVE}) as c:
@@ -114,6 +114,7 @@ def test_email_teste(app_factory, emails):
 
 def test_enviar_email_smtp_real_falha_de_conexao(tmp_path):
     import pytest
+
     from app.services.email import EmailErro, enviar_email
     from tests.conftest import make_config
 
@@ -172,6 +173,7 @@ def test_destaques():
 
 def test_mensagem_mime_com_foto_inline(tmp_path, monkeypatch):
     import smtplib
+
     from app.services import email as email_mod
     from tests.conftest import make_config
 
@@ -198,9 +200,9 @@ def test_mensagem_mime_com_foto_inline(tmp_path, monkeypatch):
 
 
 def test_horario_por_perfil_e_tudo_desde_o_ultimo_email(tmp_path, relogio, emails):
-    from tests.conftest import make_config
-    from app.main import criar_app
     from app import repositories as repo
+    from app.main import criar_app
+    from tests.conftest import make_config
 
     cfg = make_config(tmp_path, smtp_host="smtp.x", smtp_remetente="app@x.com")
     relogio.momento = datetime(2026, 12, 10, 5, 0, tzinfo=relogio.tz)  # perfis criados antes dos horários

@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import hmac
 import sqlite3
-from typing import Iterator
+from collections.abc import Iterator
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import APIKeyHeader
 
+from . import repositories as repo
 from .db import conectar
 
 _chave = APIKeyHeader(name="X-API-Key", auto_error=False)
@@ -41,3 +42,18 @@ def get_conn(request: Request) -> Iterator[sqlite3.Connection]:
 
 def get_estado(request: Request):
     return request.app.state
+
+
+def perfil_ou_404(conn: sqlite3.Connection, perfil_id: int) -> dict:
+    p = repo.obter_perfil(conn, perfil_id)
+    if p is None:
+        raise nao_encontrado("Perfil")
+    return p
+
+
+def publicacao_ou_404(conn: sqlite3.Connection, perfil_id: int, pub_id: int) -> dict:
+    perfil_ou_404(conn, perfil_id)
+    pub = repo.obter_publicacao(conn, perfil_id, pub_id)
+    if pub is None:
+        raise nao_encontrado("Publicação")
+    return pub
