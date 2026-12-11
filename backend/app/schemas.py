@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from .texto import email_valido
+
 IconeEstagiario = Literal["penteado", "coque", "cachos", "chanel", "careca"]
 CorEstagiario = Literal["marinho", "vinho", "verde", "petroleo", "ameixa", "grafite", "terracota", "oliva"]
 
@@ -58,7 +60,7 @@ class PerfilEntrada(BaseModel):
     @classmethod
     def _email(cls, v: str) -> str:
         v = v.strip()
-        if v and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v):
+        if v and not email_valido(v):
             raise ValueError("E-mail inválido.")
         return v
 
@@ -114,7 +116,7 @@ class EncaminharEntrada(BaseModel):
     def _emails(cls, v: list[str]) -> list[str]:
         v = [x.strip() for x in v]
         for x in v:
-            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", x):
+            if not email_valido(x):
                 raise ValueError(f"E-mail inválido: {x}")
         return v
 

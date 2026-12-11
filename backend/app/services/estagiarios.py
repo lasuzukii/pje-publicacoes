@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
+
+from ..texto import sem_acento
 
 FOTOS = Path(__file__).resolve().parent.parent / "static" / "estagiarios"
 CID_FOTO = "foto-estagiario"
@@ -112,8 +113,7 @@ _PRAZO = re.compile(
 )
 
 
-def normalizar(texto: str) -> str:
-    return "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if unicodedata.category(c) != "Mn")
+normalizar = sem_acento  # nome usado nas regras de destaque e categoria
 
 
 def destaque(texto: str) -> tuple[str, str] | None:

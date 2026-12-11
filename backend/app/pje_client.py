@@ -17,6 +17,8 @@ from typing import Any
 
 import httpx
 
+from .texto import sem_acento, so_digitos
+
 ITENS_POR_PAGINA = 100
 # Regra do PJe (confirmada no servidor em 10/12/2026): sem nenhum destes filtros,
 # a consulta só aceita até 5 itens por página.
@@ -242,7 +244,7 @@ def _casa_fixture(item: dict[str, Any], p: dict[str, str]) -> bool:
         return False
     if "siglaTribunal" in p and p["siglaTribunal"] != item.get("siglaTribunal"):
         return False
-    if "texto" in p and _sem_acento(p["texto"]) not in _sem_acento(html_para_texto(item.get("texto") or "")):
+    if "texto" in p and sem_acento(p["texto"]) not in sem_acento(html_para_texto(item.get("texto") or "")):
         return False
     d = item.get("data_disponibilizacao", "")
     if "dataDisponibilizacaoInicio" in p and d < p["dataDisponibilizacaoInicio"]:
@@ -253,12 +255,6 @@ def _casa_fixture(item: dict[str, Any], p: dict[str, str]) -> bool:
 
 
 # ---------------------------------------------------------------- normalização
-
-
-def _sem_acento(s: str) -> str:
-    import unicodedata
-
-    return "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
 
 
 _TAG = re.compile(r"<[^>]+>")
@@ -278,10 +274,6 @@ def html_para_texto(conteudo: str) -> str:
     t = _ESPACOS.sub(" ", t)
     t = "\n".join(linha.strip() for linha in t.split("\n"))
     return _LINHAS.sub("\n\n", t).strip()
-
-
-def so_digitos(valor: str) -> str:
-    return re.sub(r"\D", "", valor or "")
 
 
 def mascara_cnj(numero: str) -> str:

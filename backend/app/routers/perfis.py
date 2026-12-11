@@ -1,7 +1,10 @@
 """Cadastro de perfis, sincronização e resumo do dia."""
 from __future__ import annotations
 
+import logging
+import shutil
 from datetime import date
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, Query, Response
 
@@ -13,6 +16,7 @@ from ..services.email import EmailErro
 from ..services.sync import sincronizar_perfil
 
 router = APIRouter(prefix="/perfis", tags=["perfis"])
+log = logging.getLogger(__name__)
 
 
 @router.get("")
@@ -28,7 +32,8 @@ def criar(dados: PerfilEntrada, sincronizar: bool = True, conn=Depends(get_conn)
         try:
             sincronizar_perfil(conn, estado.cliente, estado.relogio, perfil_ou_404(conn, perfil_id), 30)
         except Exception:  # noqa: BLE001
-            pass
+            log.warning("1ª sincronização do perfil %s falhou; o app pode sincronizar depois", perfil_id,
+                        exc_info=True)
     return perfil_ou_404(conn, perfil_id)
 
 
@@ -45,9 +50,11 @@ def atualizar(perfil_id: int, dados: PerfilEntrada, conn=Depends(get_conn)):
 
 
 @router.delete("/{perfil_id}", status_code=204)
-def apagar(perfil_id: int, conn=Depends(get_conn)):
+def apagar(perfil_id: int, conn=Depends(get_conn), estado=Depends(get_estado)):
     perfil_ou_404(conn, perfil_id)
     repo.apagar_perfil(conn, perfil_id)
+    # o banco apaga os registros dos anexos em cascata; os arquivos em disco saem aqui
+    shutil.rmtree(Path(estado.config.anexos_dir) / str(perfil_id), ignore_errors=True)
     return Response(status_code=204)
 
 

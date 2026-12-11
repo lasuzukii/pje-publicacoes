@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 
 from .. import repositories as repo
 from ..deps import erro, get_conn, get_estado, invalido, nao_encontrado, publicacao_ou_404
-from ..pje_client import so_digitos
+from ..texto import so_digitos
 
 router = APIRouter(prefix="/perfis", tags=["anexos"])
 
@@ -50,9 +50,14 @@ async def enviar_anexo(perfil_id: int, pub_id: int, arquivo: UploadFile = File(.
     pasta = Path(estado.config.anexos_dir) / str(perfil_id)
     pasta.mkdir(parents=True, exist_ok=True)
     nome_disco = f"{uuid.uuid4().hex}{ext}"
-    (pasta / nome_disco).write_bytes(dados)
+    arquivo_disco = pasta / nome_disco
+    arquivo_disco.write_bytes(dados)
     tipo = mimetypes.guess_type(nome)[0] or "application/octet-stream"
-    anexo_id = repo.criar_anexo(conn, perfil_id, pub_id, nome, tipo, len(dados), nome_disco, agora)
+    try:
+        anexo_id = repo.criar_anexo(conn, perfil_id, pub_id, nome, tipo, len(dados), nome_disco, agora)
+    except Exception:
+        arquivo_disco.unlink(missing_ok=True)  # não deixa arquivo órfão se o banco falhar
+        raise
     a = repo.obter_anexo(conn, perfil_id, pub_id, anexo_id)
     return {"id": a["id"], "nome": a["nome"], "tipo": a["tipo"], "tamanho": a["tamanho"], "criado_em": a["criado_em"]}
 
@@ -98,6 +103,9 @@ def documento_original(perfil_id: int, pub_id: int, conn=Depends(get_conn), esta
         if doc is None:
             raise erro(404, "original_indisponivel", "O PJe não entregou o documento original desta publicação.")
         cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_bytes(doc.conteudo)
+        # grava num temporário e renomeia: um pedido simultâneo nunca lê o PDF pela metade
+        temp = cache.with_suffix(f".{uuid.uuid4().hex}.tmp")
+        temp.write_bytes(doc.conteudo)
+        temp.replace(cache)
     return FileResponse(cache, media_type="application/pdf", filename=nome)
 

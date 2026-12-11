@@ -6,7 +6,7 @@ import json
 import logging
 import sqlite3
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from .. import repositories as repo
@@ -201,8 +201,6 @@ def limpeza_diaria(conn: sqlite3.Connection, relogio: Relogio) -> None:
     if repo.execucao_feita(conn, hoje):
         return
     try:
-        from datetime import timedelta
-
         limite = (relogio.agora() - timedelta(days=DIAS_GUARDAR_BUSCAS)).strftime("%Y-%m-%d %H:%M:%S")
         apagadas = repo.limpar_buscas_antigas(conn, limite)
         log.info("Limpeza: %s resultados antigos de busca apagados", apagadas)

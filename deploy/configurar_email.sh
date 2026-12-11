@@ -21,9 +21,11 @@ read -rsp "Senha (no Gmail, a senha de app de 16 letras; não aparece ao digitar
 SENHA=${SENHA// /}
 read -rp "Enviar o e-mail de teste para: " PARA
 
-python3 - "$ENV_FILE" "$HOST" "$PORTA" "$USUARIO" "$SENHA" <<'PY'
-import sys
-arq, host, porta, usuario, senha = sys.argv[1:]
+# a senha vai por variável de ambiente (não aparece na lista de processos, como apareceria num argumento)
+SMTP_SENHA_NOVA="$SENHA" python3 - "$ENV_FILE" "$HOST" "$PORTA" "$USUARIO" <<'PY'
+import os, sys
+arq, host, porta, usuario = sys.argv[1:]
+senha = os.environ["SMTP_SENHA_NOVA"]
 novos = {"SMTP_HOST": host, "SMTP_PORT": porta, "SMTP_USUARIO": usuario, "SMTP_SENHA": senha, "SMTP_REMETENTE": usuario}
 linhas = open(arq, encoding="utf-8").read().splitlines()
 saida, vistos = [], set()
