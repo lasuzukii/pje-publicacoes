@@ -25,9 +25,21 @@ typedef BaixarOriginal = Future<Uint8List> Function(Publicacao p);
 
 /// Gera o PDF e entrega ao usuário. [salvar] pode ser trocado nos testes.
 class ExportadorPdf {
-  ExportadorPdf({SalvarArquivo? salvar, SalvarArquivoTipo? salvarArquivo})
-      : _salvar = salvar ?? plataforma.salvarPdf,
-        _salvarArquivo = salvarArquivo ?? arquivos.salvarArquivo;
+  ExportadorPdf({
+    SalvarArquivo? salvar,
+    SalvarArquivo? baixar,
+    SalvarArquivoTipo? salvarArquivo,
+    bool? podeCompartilhar,
+  })  : _salvar = salvar ?? plataforma.salvarPdf,
+        _baixar = baixar ?? salvar ?? plataforma.baixarPdf,
+        _salvarArquivo = salvarArquivo ?? arquivos.salvarArquivo,
+        podeCompartilhar =
+            podeCompartilhar ?? plataforma.podeCompartilharArquivo;
+
+  final SalvarArquivo _baixar;
+
+  /// No celular o PDF pode ir direto para outro app (WhatsApp, e-mail...).
+  final bool podeCompartilhar;
 
   final SalvarArquivo _salvar;
   final SalvarArquivoTipo _salvarArquivo;
@@ -98,12 +110,12 @@ class ExportadorPdf {
   static ExportadorPdf de(BuildContext context) => context.read<ExportadorPdf>();
 
   Future<void> _entregar(BuildContext context, Future<List<int>> Function(PdfPublicacoes) gerar,
-      String nome) async {
+      String nome, {bool baixar = false}) async {
     mostrarAviso(context, 'Gerando o PDF...');
     try {
       final pdf = await PdfPublicacoes.carregar();
       final bytes = Uint8List.fromList(await gerar(pdf));
-      final onde = await _salvar(bytes, nome);
+      final onde = await (baixar ? _baixar : _salvar)(bytes, nome);
       if (!context.mounted) return;
       if (onde == null) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -118,8 +130,9 @@ class ExportadorPdf {
   }
 
   /// PDF da publicação com anotação e anexos (baixados por [baixarAnexo]).
+  /// [baixar]: guarda no aparelho em vez de compartilhar.
   Future<void> publicacao(BuildContext context, Publicacao p,
-          {BaixarAnexo? baixarAnexo}) =>
+          {BaixarAnexo? baixarAnexo, bool baixar = false}) =>
       _entregar(context, (pdf) async {
         final anexos = <(Anexo, Uint8List)>[];
         if (baixarAnexo != null) {
@@ -130,7 +143,7 @@ class ExportadorPdf {
           }
         }
         return pdf.publicacao(p, anexos: anexos);
-      }, PdfPublicacoes.nomeArquivoPublicacao(p));
+      }, PdfPublicacoes.nomeArquivoPublicacao(p), baixar: baixar);
 
   Future<void> lista(BuildContext context,
           {required String titulo,

@@ -195,12 +195,13 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     _carregarPastas();
   }
 
-  Future<void> _baixarPdf() {
+  Future<void> _baixarPdf({bool baixar = false}) {
     final id = _perfilId;
     final repo = _sessao.repo;
     return ExportadorPdf.de(context).publicacao(
       context,
       _p,
+      baixar: baixar,
       baixarAnexo: id == null
           ? null
           : (p, a) => repo.baixarAnexo(id, p.id, a.id),
@@ -307,7 +308,12 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     }
   }
 
-  void _compartilhar() => abrirCompartilhar(context, _p, gerarPdf: _baixarPdf);
+  void _compartilhar() => abrirExportar(
+        context,
+        _p,
+        gerarPdf: _baixarPdf,
+        podeCompartilharPdf: ExportadorPdf.de(context).podeCompartilhar,
+      );
 
   Future<void> _copiarProcesso() async {
     await Clipboard.setData(ClipboardData(text: _p.processo));

@@ -34,7 +34,9 @@ class FalaEstagiario extends StatelessWidget {
     final e = context.select<SessaoController, Estagiario>((s) => s.estagiario);
     final escuro = tema.brightness == Brightness.dark;
     final fundo = escuro ? tema.colorScheme.surfaceContainerHighest : e.tom;
-    final frente = escuro ? tema.colorScheme.onSurface : const Color(0xFF1B2A4A);
+    final frente = escuro
+        ? tema.colorScheme.onSurface
+        : const Color(0xFF1B2A4A);
     final larguraFoto = foto != null
         ? (tamanhoFoto < 48 ? 48.0 : tamanhoFoto)
         : tamanhoFoto;
@@ -56,7 +58,12 @@ class FalaEstagiario extends StatelessWidget {
           Flexible(
             child: Container(
               key: const Key('fala-estagiario'),
-              padding: EdgeInsets.fromLTRB(12, grande ? 10 : 8, 12, grande ? 10 : 8),
+              padding: EdgeInsets.fromLTRB(
+                12,
+                grande ? 10 : 8,
+                12,
+                grande ? 10 : 8,
+              ),
               decoration: BoxDecoration(
                 color: fundo,
                 borderRadius: const BorderRadius.only(
@@ -73,19 +80,25 @@ class FalaEstagiario extends StatelessWidget {
                   if (titulo != null)
                     Text(
                       titulo!,
-                      style: (grande
-                              ? tema.textTheme.titleLarge
-                              : tema.textTheme.titleSmall)
-                          ?.copyWith(color: frente, fontWeight: FontWeight.w700),
+                      style:
+                          (grande
+                                  ? tema.textTheme.titleLarge
+                                  : tema.textTheme.titleSmall)
+                              ?.copyWith(
+                                color: frente,
+                                fontWeight: FontWeight.w700,
+                              ),
                     ),
-                  Text(
-                    texto,
-                    key: chaveTexto,
-                    style: (grande
-                            ? tema.textTheme.bodyLarge
-                            : tema.textTheme.bodyMedium)
-                        ?.copyWith(color: frente),
-                  ),
+                  if (texto.isNotEmpty)
+                    Text(
+                      texto,
+                      key: chaveTexto,
+                      style:
+                          (grande
+                                  ? tema.textTheme.bodyLarge
+                                  : tema.textTheme.bodyMedium)
+                              ?.copyWith(color: frente),
+                    ),
                 ],
               ),
             ),

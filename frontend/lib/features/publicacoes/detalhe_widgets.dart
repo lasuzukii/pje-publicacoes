@@ -4,7 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/tema.dart';
 import '../../data/models/publicacao.dart';
 
-/// Ações sempre à mão, no rodapé: compartilhar (carta), abrir no site e salvar.
+/// Ações sempre à mão, no rodapé, cada uma numa área igual e centralizada:
+/// Exportar, Abrir no site e Salvar.
 class BarraAcoesDetalhe extends StatelessWidget {
   const BarraAcoesDetalhe({
     super.key,
@@ -33,25 +34,16 @@ class BarraAcoesDetalhe extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
           child: Row(
             children: [
-              // Carta sem legenda: compartilhar PDF ou link.
-              SizedBox(
-                width: 64,
-                child: IconButton(
-                  key: const Key('detalhe-compartilhar'),
-                  tooltip: 'Compartilhar',
-                  iconSize: 26,
-                  constraints: const BoxConstraints(
-                    minWidth: 56,
-                    minHeight: 56,
-                  ),
-                  icon: const Icon(Icons.mail_outline),
-                  onPressed: aoCompartilhar,
-                ),
+              AcaoDetalhe(
+                chave: 'detalhe-compartilhar',
+                icone: Icons.ios_share,
+                rotulo: 'Exportar',
+                aoTocar: aoCompartilhar,
               ),
               if (aoAbrir != null)
                 AcaoDetalhe(
                   chave: 'detalhe-abrir',
-                  icone: Icons.open_in_new,
+                  icone: Icons.link,
                   rotulo: 'Abrir no site',
                   aoTocar: aoAbrir!,
                 ),
@@ -101,11 +93,14 @@ class AcaoDetalhe extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Icon(icone, color: c, size: 22),
                 const SizedBox(height: 2),
                 Text(
                   rotulo,
+                  textAlign: TextAlign.center,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: tema.textTheme.labelSmall?.copyWith(

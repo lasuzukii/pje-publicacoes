@@ -157,8 +157,9 @@ void main() {
       await tester.enterText(find.byKey(const Key('campo-busca-historico')), 'TUTELA URGENCIA');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
-      expect(find.textContaining('tutela de urgência'), findsWidgets);
-      expect(find.textContaining('Cite-se'), findsNothing);
+      final achadas = cartoes(tester);
+      expect(achadas, isNotEmpty);
+      expect(achadas.every((p) => p.texto.contains('tutela de urgência')), isTrue);
     });
 
     testWidgets('nada encontrado → limpar filtros', (tester) async {
@@ -181,8 +182,11 @@ void main() {
       final repo = FakePjeRepository();
       final sessao = await montarApp(tester, repo: repo);
       await irPara(tester, 'Buscar');
-      await tester.tap(find.widgetWithText(FilterChip, 'Não lidas'));
-      await tester.pumpAndSettle();
+      await filtrar(tester, () async {
+        await tester.tap(find.byKey(const Key('filtro-nao-lidas')));
+        await tester.pumpAndSettle();
+      });
+      expect(find.text('Filtrar (1)'), findsOneWidget);
       final n = sessao.perfil.naoLidas;
       expect(find.text('$n ${n == 1 ? 'publicação' : 'publicações'}'), findsOneWidget);
     });
@@ -190,7 +194,9 @@ void main() {
     testWidgets('filtro por período usa o seletor de datas em português', (tester) async {
       await montarApp(tester, tamanho: computador);
       await irPara(tester, 'Buscar');
-      await tester.tap(find.text('Qualquer data'));
+      await tester.tap(find.byKey(const Key('botao-filtrar')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('filtro-periodo')));
       await tester.pumpAndSettle();
       expect(find.text('Escolha o período'), findsOneWidget);
       await tester.tap(find.byTooltip('Fechar'));
@@ -320,8 +326,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('audiência de conciliação'), findsWidgets);
-      expect(find.textContaining('Cite-se'), findsNothing);
+      final achadas = cartoes(tester);
+      expect(achadas, isNotEmpty);
+      expect(achadas.every((p) => p.texto.contains('audiência')), isTrue);
     });
 
     testWidgets('PJe pedindo para esperar (429) mostra mensagem', (tester) async {

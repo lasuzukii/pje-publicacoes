@@ -40,7 +40,8 @@ void main() {
       expect(find.byKey(const Key('faixa-offline')), findsOneWidget);
       expect(find.textContaining('Sem conexão, mostrando dados salvos em'), findsOneWidget);
       // Busca local funcionou.
-      expect(find.textContaining('tutela de urgência'), findsWidgets);
+      expect(cartoes(tester).every((p) => p.texto.contains('tutela de urgência')), isTrue);
+      expect(cartoes(tester), isNotEmpty);
       // Busca ao vivo explica que precisa de internet.
       await irPara(tester, 'Geral');
       expect(find.text('A busca no PJe precisa de internet'), findsOneWidget);
@@ -104,11 +105,14 @@ void main() {
       await tester.tap(find.text('Audiência'));
       await tester.pumpAndSettle();
       expect(find.byType(ListaFiltradaPage), findsOneWidget);
-      expect(find.textContaining('audiência'), findsWidgets);
+      expect(cartoes(tester), isNotEmpty);
+      expect(cartoes(tester).every((p) => p.texto.contains('audiência')), isTrue);
     });
 
     testWidgets('nome de pasta repetido mostra o erro', (tester) async {
-      await montarApp(tester);
+      final repo = FakePjeRepository();
+      await salvarExemplos(repo);
+      await montarApp(tester, repo: repo);
       await irPara(tester, 'Salvas');
       await tester.tap(find.text('Nova pasta'));
       await tester.pumpAndSettle();

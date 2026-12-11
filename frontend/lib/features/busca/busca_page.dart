@@ -17,6 +17,7 @@ import '../../shared/widgets/seletores.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
 import '../../shared/selecao.dart';
 import '../exportar/acoes_selecao.dart';
+import '../../shared/widgets/fala_estagiario.dart';
 import '../sessao/sessao_controller.dart';
 
 /// Aba "Geral": busca ao vivo no Comunica PJe, feita pelo servidor.
@@ -346,25 +347,10 @@ class _BuscaPageState extends State<BuscaPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                Icons.travel_explore,
-                size: 18,
-                color: tema.colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  Voz.subtituloBusca,
-                  key: const Key('subtitulo-aba'),
-                  style: tema.textTheme.bodySmall?.copyWith(
-                    color: tema.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
+          const FalaEstagiario(
+            texto: Voz.subtituloBusca,
+            chaveTexto: Key('subtitulo-aba'),
+            tamanhoFoto: 32,
           ),
           const SizedBox(height: 14),
           Text(

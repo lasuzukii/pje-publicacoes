@@ -11,6 +11,7 @@ import '../../shared/lista_paginada.dart';
 import '../../shared/painel_detalhe.dart';
 import '../../shared/recarregar_ao_mudar.dart';
 import '../../shared/widgets/estados.dart';
+import '../../shared/widgets/fala_estagiario.dart';
 import '../../shared/widgets/filtrar_ordenar.dart';
 import '../../core/prazos.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
@@ -151,9 +152,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
         lista: LarguraLimitada(
           child: Column(
             children: [
-              const _Subtitulo(
-                icone: Icons.inventory_2_outlined,
-                texto: Voz.subtituloPublicacoes,
+              const _Subtitulo(texto: Voz.subtituloPublicacoes,
               ),
               _filtros(context),
               Expanded(
@@ -318,30 +317,16 @@ class _PublicacoesPageState extends State<PublicacoesPage>
 
 /// Explica de onde vem o que a aba mostra (Buscar x Geral).
 class _Subtitulo extends StatelessWidget {
-  const _Subtitulo({required this.icone, required this.texto});
-  final IconData icone;
+  const _Subtitulo({required this.texto});
   final String texto;
 
   @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-      child: Row(
-        children: [
-          Icon(icone, size: 18, color: tema.colorScheme.onSurfaceVariant),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              texto,
-              key: const Key('subtitulo-aba'),
-              style: tema.textTheme.bodySmall?.copyWith(
-                color: tema.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 16, 4),
+        child: FalaEstagiario(
+          texto: texto,
+          chaveTexto: const Key('subtitulo-aba'),
+          tamanhoFoto: 32,
+        ),
+      );
 }

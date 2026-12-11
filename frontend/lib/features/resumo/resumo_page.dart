@@ -12,6 +12,7 @@ import '../../data/models/respostas.dart';
 import '../../shared/painel_detalhe.dart';
 import '../../shared/recarregar_ao_mudar.dart';
 import '../../shared/widgets/estados.dart';
+import '../../shared/widgets/fala_estagiario.dart';
 import '../../shared/widgets/publicacao_card.dart';
 import '../../shared/widgets/salvar.dart';
 import '../exportar/acoes_selecao.dart';
@@ -282,29 +283,26 @@ class _Cabecalho extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const FotoEstagiarioEditavel(tamanho: 48),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(Voz.saudacao(context.watch<SessaoController>().perfil.primeiroNome), style: tema.textTheme.headlineSmall),
-              Text(
-                  '${estagiario.nome}, ${estagiario.seuEstagiario} · '
-                  '${dataLonga(resumo.data)}',
-                  style: tema.textTheme.bodySmall?.copyWith(color: cinza)),
-            ]),
-          ),
-        ]),
-        const SizedBox(height: 12),
-        Text(
-          Voz.resumo(
+        Padding(
+          padding: const EdgeInsets.only(left: 64, bottom: 4),
+          child: Text(
+              '${estagiario.nome}, ${estagiario.seuEstagiario} · '
+              '${dataLonga(resumo.data)}',
+              style: tema.textTheme.bodySmall?.copyWith(color: cinza)),
+        ),
+        FalaEstagiario(
+          foto: const FotoEstagiarioEditavel(tamanho: 48),
+          tamanhoFoto: 48,
+          grande: true,
+          titulo: Voz.saudacao(
+              context.watch<SessaoController>().perfil.primeiroNome),
+          texto: Voz.resumo(
             total: resumo.total,
             novas: resumo.novas,
             comDestaque: comDestaque,
             outroDia: outroDia,
           ),
-          key: const Key('resumo-frase'),
-          style: tema.textTheme.bodyLarge,
+          chaveTexto: const Key('resumo-frase'),
         ),
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [

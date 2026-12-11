@@ -28,79 +28,91 @@ class BotoesFiltrarOrdenar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget botao(String chave, IconData icone, String texto, bool ligado,
-            VoidCallback aoTocar) =>
-        Expanded(
-          child: ligado
-              ? FilledButton.tonalIcon(
-                  key: Key(chave),
-                  onPressed: aoTocar,
-                  icon: Icon(icone, size: 18),
-                  label: Text(texto, overflow: TextOverflow.ellipsis),
-                )
-              : OutlinedButton.icon(
-                  key: Key(chave),
-                  onPressed: aoTocar,
-                  icon: Icon(icone, size: 18),
-                  label: Text(texto, overflow: TextOverflow.ellipsis),
-                ),
-        );
-    return Row(children: [
-      botao(
-        'botao-filtrar',
-        Icons.tune,
-        filtrosLigados == 0 ? 'Filtrar' : 'Filtrar ($filtrosLigados)',
-        filtrosLigados > 0,
-        aoFiltrar,
-      ),
-      const SizedBox(width: 8),
-      botao(
-        'botao-ordenar',
-        Icons.swap_vert,
-        ordem == OrdemPublicacoes.dataDesc ? 'Ordenar' : ordem.rotulo,
-        ordem != OrdemPublicacoes.dataDesc,
-        aoOrdenar,
-      ),
-    ]);
+    Widget botao(
+      String chave,
+      IconData icone,
+      String texto,
+      bool ligado,
+      VoidCallback aoTocar,
+    ) => Expanded(
+      child: ligado
+          ? FilledButton.tonalIcon(
+              key: Key(chave),
+              onPressed: aoTocar,
+              icon: Icon(icone, size: 18),
+              label: Text(texto, overflow: TextOverflow.ellipsis),
+            )
+          : OutlinedButton.icon(
+              key: Key(chave),
+              onPressed: aoTocar,
+              icon: Icon(icone, size: 18),
+              label: Text(texto, overflow: TextOverflow.ellipsis),
+            ),
+    );
+    return Row(
+      children: [
+        botao(
+          'botao-filtrar',
+          Icons.tune,
+          filtrosLigados == 0 ? 'Filtrar' : 'Filtrar ($filtrosLigados)',
+          filtrosLigados > 0,
+          aoFiltrar,
+        ),
+        const SizedBox(width: 8),
+        botao(
+          'botao-ordenar',
+          Icons.swap_vert,
+          ordem == OrdemPublicacoes.dataDesc ? 'Ordenar' : ordem.rotulo,
+          ordem != OrdemPublicacoes.dataDesc,
+          aoOrdenar,
+        ),
+      ],
+    );
   }
 }
 
 /// Janela "Ordenar". Devolve a ordem escolhida (null = fechou sem mudar).
 Future<OrdemPublicacoes?> abrirOrdenar(
-        BuildContext context, OrdemPublicacoes atual) =>
-    showModalBottomSheet<OrdemPublicacoes>(
-      context: context,
-      showDragHandle: true,
-      constraints: const BoxConstraints(maxWidth: 560),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-          child: RadioGroup<OrdemPublicacoes>(
-            groupValue: atual,
-            onChanged: (o) => Navigator.pop(ctx, o),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('Ordenar',
-                      style: Theme.of(ctx).textTheme.titleLarge),
+  BuildContext context,
+  OrdemPublicacoes atual,
+) => showModalBottomSheet<OrdemPublicacoes>(
+  context: context,
+  showDragHandle: true,
+  constraints: const BoxConstraints(maxWidth: 560),
+  builder: (ctx) => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+      child: RadioGroup<OrdemPublicacoes>(
+        groupValue: atual,
+        onChanged: (o) => Navigator.pop(ctx, o),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Ordenar',
+                  style: Theme.of(ctx).textTheme.titleLarge,
                 ),
               ),
-              for (final o in OrdemPublicacoes.values)
-                RadioListTile<OrdemPublicacoes>(
-                  key: Key('ordem-${o.api}'),
-                  value: o,
-                  title: Text(o.rotulo),
-                  subtitle: o == OrdemPublicacoes.prazo
-                      ? const Text(textoOrdemPrazo)
-                      : null,
-                ),
-            ]),
-          ),
+            ),
+            for (final o in OrdemPublicacoes.values)
+              RadioListTile<OrdemPublicacoes>(
+                key: Key('ordem-${o.api}'),
+                value: o,
+                title: Text(o.rotulo),
+                subtitle: o == OrdemPublicacoes.prazo
+                    ? const Text(textoOrdemPrazo)
+                    : null,
+              ),
+          ],
         ),
       ),
-    );
+    ),
+  ),
+);
 
 /// Janela "Filtrar": categorias, período, tribunal e não lidas.
 /// [semTribunalEPeriodo] esconde o que não se aplica (ex.: na busca Geral,
@@ -110,18 +122,17 @@ Future<FiltroPublicacoes?> abrirFiltrar(
   FiltroPublicacoes atual, {
   bool semTribunalEPeriodo = false,
   bool mostrarNaoLidas = true,
-}) =>
-    showModalBottomSheet<FiltroPublicacoes>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      constraints: const BoxConstraints(maxWidth: 560),
-      builder: (_) => _JanelaFiltrar(
-        atual: atual,
-        semTribunalEPeriodo: semTribunalEPeriodo,
-        mostrarNaoLidas: mostrarNaoLidas,
-      ),
-    );
+}) => showModalBottomSheet<FiltroPublicacoes>(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  constraints: const BoxConstraints(maxWidth: 560),
+  builder: (_) => _JanelaFiltrar(
+    atual: atual,
+    semTribunalEPeriodo: semTribunalEPeriodo,
+    mostrarNaoLidas: mostrarNaoLidas,
+  ),
+);
 
 class _JanelaFiltrar extends StatefulWidget {
   const _JanelaFiltrar({
@@ -152,20 +163,23 @@ class _JanelaFiltrarState extends State<_JanelaFiltrar> {
     setState(() => _f = _f.copyWith(tribunal: t));
   }
 
-  void _limpar() => setState(() => _f = FiltroPublicacoes(
-        q: _f.q,
-        ordem: _f.ordem,
-        pastaId: _f.pastaId,
-        somenteFavoritas: _f.somenteFavoritas,
-      ));
+  void _limpar() => setState(
+    () => _f = FiltroPublicacoes(
+      q: _f.q,
+      ordem: _f.ordem,
+      pastaId: _f.pastaId,
+      somenteFavoritas: _f.somenteFavoritas,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     return SafeArea(
       child: ConstrainedBox(
-        constraints:
-            BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .85),
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * .85,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -179,22 +193,26 @@ class _JanelaFiltrarState extends State<_JanelaFiltrar> {
                   const SizedBox(height: 12),
                   Text('Categoria', style: tema.textTheme.titleSmall),
                   const SizedBox(height: 8),
-                  Wrap(spacing: 8, runSpacing: 8, children: [
-                    for (final c in Categoria.values)
-                      FilterChip(
-                        key: Key('filtro-categoria-${c.id}'),
-                        avatar: _f.categorias.contains(c.id)
-                            ? null
-                            : CircleAvatar(backgroundColor: c.cor, radius: 6),
-                        label: Text(c.nome),
-                        selected: _f.categorias.contains(c.id),
-                        onSelected: (v) => setState(() {
-                          final novas = {..._f.categorias};
-                          v ? novas.add(c.id) : novas.remove(c.id);
-                          _f = _f.copyWith(categorias: novas);
-                        }),
-                      ),
-                  ]),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final c in Categoria.values)
+                        FilterChip(
+                          key: Key('filtro-categoria-${c.id}'),
+                          avatar: _f.categorias.contains(c.id)
+                              ? null
+                              : CircleAvatar(backgroundColor: c.cor, radius: 6),
+                          label: Text(c.nome),
+                          selected: _f.categorias.contains(c.id),
+                          onSelected: (v) => setState(() {
+                            final novas = {..._f.categorias};
+                            v ? novas.add(c.id) : novas.remove(c.id);
+                            _f = _f.copyWith(categorias: novas);
+                          }),
+                        ),
+                    ],
+                  ),
                   if (!widget.semTribunalEPeriodo) ...[
                     const SizedBox(height: 16),
                     ListTile(
@@ -208,8 +226,12 @@ class _JanelaFiltrarState extends State<_JanelaFiltrar> {
                           : IconButton(
                               tooltip: 'Remover período',
                               icon: const Icon(Icons.close),
-                              onPressed: () => setState(() => _f = _f
-                                  .copyWith(inicio: () => null, fim: () => null)),
+                              onPressed: () => setState(
+                                () => _f = _f.copyWith(
+                                  inicio: () => null,
+                                  fim: () => null,
+                                ),
+                              ),
                             ),
                       onTap: _periodo,
                     ),
@@ -219,14 +241,16 @@ class _JanelaFiltrarState extends State<_JanelaFiltrar> {
                       leading: const Icon(Icons.account_balance_outlined),
                       title: const Text('Tribunal'),
                       subtitle: Text(
-                          _f.tribunal.isEmpty ? 'Todos' : _f.tribunal),
+                        _f.tribunal.isEmpty ? 'Todos' : _f.tribunal,
+                      ),
                       trailing: _f.tribunal.isEmpty
                           ? const Icon(Icons.chevron_right)
                           : IconButton(
                               tooltip: 'Remover tribunal',
                               icon: const Icon(Icons.close),
                               onPressed: () => setState(
-                                  () => _f = _f.copyWith(tribunal: '')),
+                                () => _f = _f.copyWith(tribunal: ''),
+                              ),
                             ),
                       onTap: _tribunal,
                     ),
@@ -246,19 +270,26 @@ class _JanelaFiltrarState extends State<_JanelaFiltrar> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: Row(children: [
-                TextButton(
-                  key: const Key('filtro-limpar'),
-                  onPressed: _limpar,
-                  child: const Text('Limpar'),
-                ),
-                const Spacer(),
-                FilledButton(
-                  key: const Key('filtro-aplicar'),
-                  onPressed: () => Navigator.pop(context, _f),
-                  child: const Text('Mostrar resultados'),
-                ),
-              ]),
+              child: Row(
+                children: [
+                  TextButton(
+                    key: const Key('filtro-limpar'),
+                    onPressed: _limpar,
+                    child: const Text('Limpar'),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton(
+                      key: const Key('filtro-aplicar'),
+                      onPressed: () => Navigator.pop(context, _f),
+                      child: const Text(
+                        'Mostrar resultados',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
