@@ -36,7 +36,7 @@ def montar_email(
     texto += [f"{k}: {v}" for k, v in linhas_info if v]
     if prazo:
         texto += [f"{prazo['rotulo']} (confira no texto)"]
-    texto += ["", pub["texto"], ""]
+    texto += [""]  # só o cabeçalho: o corpo do texto não vai (pedido da Laura)
     if incluir_nota and pub.get("nota"):
         texto += [f"Anotação: {pub['nota']}", ""]
     if pub.get("link"):
@@ -56,7 +56,7 @@ def montar_email(
            f"{esc(mensagem.strip())}</p>" if mensagem.strip() else "")
         + f"<div style='{layout_email.CARTAO}'>"
         f"<table role='presentation' style='font-size:14px'>{tabela}</table>{selo}"
-        f"<p style='white-space:pre-wrap;margin:12px 0'>{esc(pub['texto'])}</p>"
+        "<div style='height:8px'></div>"
         + (f"<p style='margin:0 0 8px;color:#444'><b>Anotação:</b> {esc(pub['nota'])}</p>"
            if incluir_nota and pub.get("nota") else "")
         + (f"<a href='{esc(pub['link'])}' style='color:{e.cor}'>Ver no PJe</a>" if pub.get("link") else "")
