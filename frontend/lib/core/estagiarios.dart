@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-/// Desenho do estagiário (estilo giz). Ids iguais aos do servidor
+/// Desenho do estagiário (retrato facetado). Ids iguais aos do servidor
 /// (docs/API.md, "Estagiários").
 class IconeEstagiario {
   const IconeEstagiario(this.id, this.descricao, {this.feminino = false});

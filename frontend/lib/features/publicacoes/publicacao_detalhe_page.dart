@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,7 +24,8 @@ import '../../shared/widgets/salvar.dart';
 import '../exportar/exportador_pdf.dart';
 import '../exportar/pdf_publicacoes.dart';
 import '../sessao/sessao_controller.dart';
-import 'anexos.dart';
+import '../../shared/widgets/acao_topo.dart';
+import 'anotacoes_painel.dart';
 import 'detalhe_widgets.dart';
 import 'encaminhar.dart';
 
@@ -71,11 +73,12 @@ class PublicacaoDetalhePage extends StatefulWidget {
 
 class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
   late Publicacao _p = widget.publicacao;
-  late final _nota = TextEditingController(text: widget.publicacao.nota);
   List<Pasta> _pastas = const [];
-  Timer? _timerNota;
-  late String _notaSalva = widget.publicacao.nota.trim();
-  _EstadoNota _estadoNota = _EstadoNota.parada;
+  final _scaffold = GlobalKey<ScaffoldState>();
+  final _rolagem = ScrollController();
+
+  /// Falta bastante para o fim (celular mostra o botão de descer).
+  bool _longeDoFim = false;
 
   late SessaoController _sessao;
 
@@ -100,7 +103,9 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _carregarPastas();
+      if (!mounted) return;
+      _carregarPastas();
+      _medirRolagem();
     });
     // Abrir = ler. Marca como lida em segundo plano.
     if (_p.salva && !_p.lida) {
@@ -112,43 +117,25 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
 
   @override
   void dispose() {
-    _timerNota?.cancel();
-    final pendente = _nota.text.trim();
-    final id = _perfilId;
-    if (pendente != _notaSalva && _p.salva && id != null) {
-      // Saiu da tela com texto não salvo: salva em segundo plano.
-      final aoAlterar = widget.aoAlterar;
-      final sessao = _sessao;
-      sessao.repo.atualizarPublicacao(id, _p.id, nota: pendente).then((nova) {
-        aoAlterar?.call(nova);
-        sessao.publicacaoAlterada(nova);
-      }, onError: (_) {});
-    }
-    _nota.dispose();
+    _rolagem.dispose();
     super.dispose();
   }
 
-  /// A anotação salva sozinha 1 s depois que a pessoa para de digitar.
-  void _notaMudou(String _) {
-    _timerNota?.cancel();
-    setState(() => _estadoNota = _EstadoNota.digitando);
-    _timerNota = Timer(const Duration(seconds: 1), _salvarNota);
+  void _medirRolagem() {
+    if (!_rolagem.hasClients) return;
+    final pos = _rolagem.position;
+    final longe = pos.maxScrollExtent - pos.pixels > 120;
+    if (longe != _longeDoFim) setState(() => _longeDoFim = longe);
   }
 
-  Future<void> _salvarNota() async {
-    final texto = _nota.text.trim();
-    if (texto == _notaSalva) {
-      if (mounted) setState(() => _estadoNota = _EstadoNota.salva);
-      return;
-    }
-    if (mounted) setState(() => _estadoNota = _EstadoNota.salvando);
-    final ok = await _alterar(nota: texto, silencioso: true);
-    if (!mounted) return;
-    setState(() {
-      if (ok) _notaSalva = texto;
-      _estadoNota = ok ? _EstadoNota.salva : _EstadoNota.erro;
-    });
-  }
+  /// Celular: desce até as abas de partes, advogados e detalhes.
+  Future<void> _descer() => _rolagem.animateTo(
+    _rolagem.position.maxScrollExtent,
+    duration: const Duration(milliseconds: 450),
+    curve: Curves.easeOutCubic,
+  );
+
+  void _abrirAnotacoes() => _scaffold.currentState?.openEndDrawer();
 
   void _aplicar(Publicacao nova) {
     widget.aoAlterar?.call(nova);
@@ -175,12 +162,10 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
         nota: nota,
       );
       _aplicar(nova);
-      if (!silencioso && mounted) {
+      if (!silencioso && mounted && lida != null) {
         mostrarAviso(
           context,
-          nota != null
-              ? 'Anotação salva.'
-              : (lida! ? 'Marcada como lida.' : 'Marcada como não lida.'),
+          lida ? 'Marcada como lida.' : 'Marcada como não lida.',
         );
       }
       return true;
@@ -210,54 +195,6 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
           ? null
           : (p, a) => repo.baixarAnexo(id, p.id, a.id),
     );
-  }
-
-  bool _anexando = false;
-  static const _maxAnexo = 10 * 1024 * 1024;
-
-  Future<void> _anexar() async {
-    final id = _perfilId;
-    if (id == null) return;
-    final ArquivoEscolhido? f;
-    try {
-      f = await escolherArquivoParaAnexar();
-    } catch (_) {
-      if (mounted) {
-        mostrarAviso(
-          context,
-          'Não consegui abrir o arquivo, patrão.',
-          erro: true,
-        );
-      }
-      return;
-    }
-    if (f == null || !mounted) return;
-    if (f.bytes.length > _maxAnexo) {
-      mostrarAviso(
-        context,
-        'Esse arquivo passa de 10 MB, doutor. Escolha um menor.',
-        erro: true,
-      );
-      return;
-    }
-    setState(() => _anexando = true);
-    try {
-      await _sessao.repo.anexar(
-        id,
-        _p.id,
-        nome: f.nome,
-        bytes: f.bytes,
-        tipo: f.tipo,
-      );
-      final nova = await _sessao.repo.obterPublicacao(id, _p.id);
-      if (!mounted) return;
-      _aplicar(nova);
-      mostrarAviso(context, 'Anexei "${f.nome}", chefe.');
-    } on ApiException catch (e) {
-      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
-    } finally {
-      if (mounted) setState(() => _anexando = false);
-    }
   }
 
   Future<void> _abrirAnexo(Anexo a) async {
@@ -298,15 +235,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     if (ok != true || !mounted) return;
     try {
       await _sessao.repo.excluirAnexo(id, _p.id, a.id);
-      if (!mounted) return;
-      _aplicar(
-        _p.copyWith(
-          anexos: [
-            for (final x in _p.anexos)
-              if (x.id != a.id) x,
-          ],
-        ),
-      );
+      _aplicar(await _sessao.repo.obterPublicacao(id, _p.id));
     } on ApiException catch (e) {
       if (mounted) mostrarAviso(context, e.mensagem, erro: true);
     }
@@ -365,13 +294,50 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     final temPerfil = _perfilId != null;
     final destaque = encontrarDestaque(p.texto);
     final estagiario = context.watch<SessaoController>().estagiario;
-    final offline = context.watch<SessaoController>().offline;
 
+    final celular = !telaLarga(context);
     return Scaffold(
+      key: _scaffold,
+      endDrawer: temPerfil
+          ? Drawer(
+              key: const Key('anotacoes-aba'),
+              width: math.min(460, MediaQuery.sizeOf(context).width * .92),
+              child: PainelAnotacoes(
+                publicacao: p,
+                aoAlterar: _aplicar,
+                aoAbrirAnexo: _abrirAnexo,
+                aoExcluirAnexo: _excluirAnexo,
+              ),
+            )
+          : null,
+      // O Scaffold não abre a aba sozinho pelo ícone de menu.
+      endDrawerEnableOpenDragGesture: false,
+      floatingActionButton: celular && _longeDoFim
+          ? FloatingActionButton.small(
+              key: const Key('detalhe-descer'),
+              tooltip: 'Ir para partes e detalhes',
+              onPressed: _descer,
+              child: const Icon(Icons.keyboard_double_arrow_down),
+            )
+          : null,
       appBar: AppBar(
         automaticallyImplyLeading: !widget.embutido,
         title: const Text('Publicação'),
         actions: [
+          if (temPerfil)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: TextButton.icon(
+                key: const Key('detalhe-anotacoes'),
+                onPressed: _abrirAnotacoes,
+                icon: Badge(
+                  isLabelVisible: p.anotacoes.isNotEmpty,
+                  label: Text('${p.anotacoes.length}'),
+                  child: const Icon(Icons.edit_note),
+                ),
+                label: const Text('Anotações'),
+              ),
+            ),
           // No painel ao lado da lista, a ajuda e o menu da lista bastam:
           // aqui fica só o botão de desfazer a leitura.
           if (!widget.embutido) const BotaoAjuda(falas: Ajudas.detalhe),
@@ -412,296 +378,235 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
       body: LarguraLimitada(
         // Ocupa o painel todo; sozinha na tela larga, fica legível.
         largura: widget.embutido ? double.infinity : 1100,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          children: [
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: (_) {
+            _medirRolagem();
+            return false;
+          },
+          child: NotificationListener<ScrollEndNotification>(
+            onNotification: (_) {
+              _medirRolagem();
+              return false;
+            },
+            child: ListView(
+              controller: _rolagem,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
               children: [
-                EtiquetaCategoria(p.categoria, grande: true),
-                EtiquetaDetalhe(
-                  p.tribunal,
-                  fundo: cores.primaryContainer,
-                  frente: cores.onPrimaryContainer,
-                ),
-                EtiquetaDetalhe(dataCurta(p.dataDisponibilizacao)),
-                if (p.salva) EtiquetaDetalhe(p.lida ? 'Lida' : 'Não lida'),
-                for (final x in _pastas.where((x) => p.pastas.contains(x.id)))
-                  EtiquetaPasta(x),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              p.tipoDocumento.isEmpty ? p.categoria.nome : p.tipoDocumento,
-              style: tema.textTheme.headlineSmall,
-            ),
-            if (p.classe.isNotEmpty)
-              Text(
-                p.classe,
-                style: tema.textTheme.titleSmall?.copyWith(
-                  color: cores.onSurfaceVariant,
-                ),
-              ),
-            if (destaque != null) ...[
-              const SizedBox(height: 14),
-              Container(
-                key: const Key('detalhe-destaque'),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: fixas.prazoFundo,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
-                    RostoEstagiario(estagiario, tamanho: 40),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            destaque.rotulo,
-                            style: tema.textTheme.titleMedium?.copyWith(
-                              color: fixas.prazoTexto,
-                              fontWeight: FontWeight.w700,
-                            ),
+                    EtiquetaCategoria(p.categoria, grande: true),
+                    EtiquetaDetalhe(
+                      p.tribunal,
+                      fundo: cores.primaryContainer,
+                      frente: cores.onPrimaryContainer,
+                    ),
+                    EtiquetaDetalhe(dataCurta(p.dataDisponibilizacao)),
+                    if (p.salva) EtiquetaDetalhe(p.lida ? 'Lida' : 'Não lida'),
+                    for (final x in _pastas.where(
+                      (x) => p.pastas.contains(x.id),
+                    ))
+                      EtiquetaPasta(x),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  p.tipoDocumento.isEmpty ? p.categoria.nome : p.tipoDocumento,
+                  style: tema.textTheme.headlineSmall,
+                ),
+                if (p.classe.isNotEmpty)
+                  Text(
+                    p.classe,
+                    style: tema.textTheme.titleSmall?.copyWith(
+                      color: cores.onSurfaceVariant,
+                    ),
+                  ),
+                if (destaque != null) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    key: const Key('detalhe-destaque'),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: fixas.prazoFundo,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        RostoEstagiario(estagiario, tamanho: 40),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                destaque.rotulo,
+                                style: tema.textTheme.titleMedium?.copyWith(
+                                  color: fixas.prazoTexto,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (prazoDe(p) case final pr?
+                                  when pr.estimada) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Vence por volta de ${dataCurta(pr.data)} '
+                                  '(dias úteis, sem feriados locais).',
+                                  key: const Key('detalhe-prazo-data'),
+                                  style: tema.textTheme.bodyMedium?.copyWith(
+                                    color: fixas.prazoTexto,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 2),
+                              Text(
+                                Voz.confiraNoTexto,
+                                style: tema.textTheme.bodySmall?.copyWith(
+                                  color: fixas.prazoTexto,
+                                ),
+                              ),
+                            ],
                           ),
-                          if (prazoDe(p) case final pr? when pr.estimada) ...[
-                            const SizedBox(height: 2),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
+                  decoration: BoxDecoration(
+                    color: fixas.cartao,
+                    border: Border.all(color: fixas.borda),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text(
-                              'Vence por volta de ${dataCurta(pr.data)} '
-                              '(dias úteis, sem feriados locais).',
-                              key: const Key('detalhe-prazo-data'),
-                              style: tema.textTheme.bodyMedium?.copyWith(
-                                color: fixas.prazoTexto,
+                              'Processo',
+                              style: tema.textTheme.labelMedium?.copyWith(
+                                color: cores.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: SelectableText(
+                                p.processo,
+                                maxLines: 1,
+                                style: tema.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
                             ),
                           ],
-                          const SizedBox(height: 2),
-                          Text(
-                            Voz.confiraNoTexto,
-                            style: tema.textTheme.bodySmall?.copyWith(
-                              color: fixas.prazoTexto,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
+                      IconButton(
+                        tooltip: 'Copiar nº do processo',
+                        icon: const Icon(Icons.copy),
+                        onPressed: _copiarProcesso,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
-              decoration: BoxDecoration(
-                color: fixas.cartao,
-                border: Border.all(color: fixas.borda),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Processo',
-                          style: tema.textTheme.labelMedium?.copyWith(
-                            color: cores.primary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: SelectableText(
-                            p.processo,
-                            maxLines: 1,
-                            style: tema.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
+                const SizedBox(height: 18),
+                Text(
+                  'Texto da publicação',
+                  style: tema.textTheme.labelLarge?.copyWith(
+                    color: cores.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextoPublicacao(p),
+                // No fim, as abas que abrem: partes, advogados e detalhes.
+                const SizedBox(height: 14),
+                // Um bloco por polo: o nome aparece sozinho, sem "polo ativo".
+                for (final (polo, titulo, icone) in const [
+                  ('A', 'Polo ativo', Icons.person_outline),
+                  ('P', 'Polo passivo', Icons.person_off_outlined),
+                  ('', 'Outras partes', Icons.groups_outlined),
+                ])
+                  if (p.destinatarios
+                          .where(
+                            (d) => polo.isEmpty
+                                ? d.polo != 'A' && d.polo != 'P'
+                                : d.polo == polo,
+                          )
+                          .toList()
+                      case final partes when partes.isNotEmpty)
+                    SecaoExpansivel(
+                      key: Key('secao-polo-${polo.isEmpty ? 'outros' : polo}'),
+                      titulo: '$titulo (${partes.length})',
+                      icone: icone,
+                      filhos: [
+                        for (final d in partes)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: SelectableText(
+                              nomeProprio(d.nome),
+                              style: tema.textTheme.bodyLarge,
                             ),
                           ),
-                        ),
                       ],
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Copiar nº do processo',
-                    icon: const Icon(Icons.copy),
-                    onPressed: _copiarProcesso,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              'Texto da publicação',
-              style: tema.textTheme.labelLarge?.copyWith(
-                color: cores.primary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 6),
-            TextoPublicacao(p),
-            if (p.salva) ...[
-              const SizedBox(height: 18),
-              Text(
-                'Minha anotação',
-                style: tema.textTheme.labelLarge?.copyWith(
-                  color: cores.primary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 6),
-              TextField(
-                key: const Key('detalhe-nota'),
-                controller: _nota,
-                minLines: 2,
-                maxLines: 6,
-                onChanged: _notaMudou,
-                onTapOutside: (_) {
-                  if (_estadoNota == _EstadoNota.digitando) {
-                    _timerNota?.cancel();
-                    _salvarNota();
-                  }
-                },
-                decoration: const InputDecoration(
-                  hintText: 'Ex.: prazo até 25/12, falar com o cliente',
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                switch (_estadoNota) {
-                  _EstadoNota.parada =>
-                    'Eu salvo sozinho enquanto você escreve.',
-                  _EstadoNota.digitando => 'Anotando...',
-                  _EstadoNota.salvando => 'Salvando...',
-                  _EstadoNota.salva => 'Anotação salva.',
-                  _EstadoNota.erro => 'Não consegui salvar a anotação. Tento de novo quando você voltar a escrever.',
-                },
-                style: tema.textTheme.bodySmall?.copyWith(
-                  color: _estadoNota == _EstadoNota.erro
-                      ? cores.error
-                      : cores.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 10),
-              for (final a in p.anexos)
-                LinhaAnexo(
-                  anexo: a,
-                  aoAbrir: () => _abrirAnexo(a),
-                  aoExcluir: () => _excluirAnexo(a),
-                ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  key: const Key('detalhe-anexar'),
-                  onPressed: _anexando || offline ? null : _anexar,
-                  icon: _anexando
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.attach_file),
-                  label: Text(
-                    _anexando ? 'Anexando...' : 'Anexar foto ou documento',
-                  ),
-                ),
-              ),
-              if (offline)
-                Padding(
-                  padding: const EdgeInsets.only(left: 12),
-                  child: Text(
-                    'Anexar precisa de internet.',
-                    key: const Key('detalhe-anexar-offline'),
-                    style: tema.textTheme.bodySmall,
-                  ),
-                ),
-            ],
-            // No fim, as abas que abrem: partes, advogados e detalhes.
-            const SizedBox(height: 14),
-            // Um bloco por polo: o nome aparece sozinho, sem "polo ativo".
-            for (final (polo, titulo, icone) in const [
-              ('A', 'Polo ativo', Icons.person_outline),
-              ('P', 'Polo passivo', Icons.person_off_outlined),
-              ('', 'Outras partes', Icons.groups_outlined),
-            ])
-              if (p.destinatarios
-                      .where(
-                        (d) => polo.isEmpty
-                            ? d.polo != 'A' && d.polo != 'P'
-                            : d.polo == polo,
-                      )
-                      .toList()
-                  case final partes when partes.isNotEmpty)
                 SecaoExpansivel(
-                  key: Key('secao-polo-${polo.isEmpty ? 'outros' : polo}'),
-                  titulo: '$titulo (${partes.length})',
-                  icone: icone,
+                  key: const Key('secao-advogados'),
+                  titulo: 'Advogados (${p.advogados.length})',
+                  icone: Icons.gavel_outlined,
                   filhos: [
-                    for (final d in partes)
+                    for (final a in p.advogados)
                       Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: SelectableText(
-                          nomeProprio(d.nome),
-                          style: tema.textTheme.bodyLarge,
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SelectableText(
+                              nomeProprio(a.nome),
+                              style: tema.textTheme.bodyLarge,
+                            ),
+                            if (a.oab.isNotEmpty)
+                              Text(
+                                a.oab,
+                                style: tema.textTheme.bodySmall?.copyWith(
+                                  color: cores.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                   ],
                 ),
-            SecaoExpansivel(
-              key: const Key('secao-advogados'),
-              titulo: 'Advogados (${p.advogados.length})',
-              icone: Icons.gavel_outlined,
-              filhos: [
-                for (final a in p.advogados)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SelectableText(
-                          nomeProprio(a.nome),
-                          style: tema.textTheme.bodyLarge,
-                        ),
-                        if (a.oab.isNotEmpty)
-                          Text(
-                            a.oab,
-                            style: tema.textTheme.bodySmall?.copyWith(
-                              color: cores.onSurfaceVariant,
-                            ),
-                          ),
-                      ],
+                SecaoExpansivel(
+                  key: const Key('secao-detalhes'),
+                  titulo: 'Mais detalhes',
+                  icone: Icons.info_outline,
+                  filhos: [
+                    InfoDetalhe('Tribunal', p.tribunal),
+                    InfoDetalhe('Órgão', p.orgao),
+                    InfoDetalhe('Classe', p.classe),
+                    InfoDetalhe('Tipo', p.titulo),
+                    InfoDetalhe(
+                      'Disponibilizada',
+                      dataCurta(p.dataDisponibilizacao),
                     ),
-                  ),
-              ],
-            ),
-            SecaoExpansivel(
-              key: const Key('secao-detalhes'),
-              titulo: 'Mais detalhes',
-              icone: Icons.info_outline,
-              filhos: [
-                InfoDetalhe('Tribunal', p.tribunal),
-                InfoDetalhe('Órgão', p.orgao),
-                InfoDetalhe('Classe', p.classe),
-                InfoDetalhe('Tipo', p.titulo),
-                InfoDetalhe(
-                  'Disponibilizada',
-                  dataCurta(p.dataDisponibilizacao),
+                  ],
                 ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
-
-enum _EstadoNota { parada, digitando, salvando, salva, erro }

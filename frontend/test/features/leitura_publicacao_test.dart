@@ -4,6 +4,7 @@ import 'package:pje_publicacoes/core/ajudas.dart';
 import 'package:pje_publicacoes/core/texto.dart';
 import 'package:pje_publicacoes/core/texto_formatado.dart';
 import 'package:pje_publicacoes/data/models/publicacao.dart';
+import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
 import 'package:pje_publicacoes/features/exportar/pdf_publicacoes.dart';
 import 'package:pje_publicacoes/features/perfil/perfil_page.dart';
 import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
@@ -204,6 +205,112 @@ void main() {
       expect(arquivos, hasLength(1));
       expect(arquivos.single.$1, startsWith('original-'));
       expect(arquivos.single.$1, endsWith('.pdf'));
+    });
+
+    test('anotações: do servidor novo e da nota antiga', () {
+      final nova = Publicacao.fromJson({
+        ...publicacaoJson,
+        'nota': 'a\n\nb',
+        'anotacoes': [
+          {
+            'id': 2,
+            'texto': 'b',
+            'autor': {'id': 'u_1', 'nome': 'Dr. João'},
+            'criado_em': '2026-12-11T15:02:03-03:00',
+            'anexos': [],
+          },
+          {'id': 1, 'texto': 'a', 'autor': null, 'anexos': []},
+        ],
+      });
+      expect(nova.temAnotacoes, isTrue);
+      expect(nova.anotacoes.map((a) => a.texto), ['b', 'a']);
+      expect(nova.anotacoes.first.autor?.nome, 'Dr. João');
+      expect(
+        Publicacao.fromJson(nova.toJson()).anotacoes.first.criadoEm,
+        nova.anotacoes.first.criadoEm,
+      );
+      final antiga = Publicacao.fromJson({...publicacaoJson, 'nota': 'só'});
+      expect(antiga.temAnotacoes, isFalse);
+      expect(antiga.anotacoes.single.antiga, isTrue);
+      expect(antiga.anotacoes.single.texto, 'só');
+    });
+
+    testWidgets('aba de anotações: várias, com autor, editar e apagar', (
+      tester,
+    ) async {
+      final repo = FakePjeRepository();
+      await montarApp(tester, repo: repo);
+      await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
+      await tester.tap(find.byKey(const Key('detalhe-anotacoes')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('anotacoes-aba')), findsOneWidget);
+      for (final t in ['Primeira', 'Segunda']) {
+        await tester.enterText(find.byKey(const Key('anotacao-nova')), t);
+        await tester.tap(find.byKey(const Key('anotacao-salvar')));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Primeira'), findsOneWidget);
+      expect(find.text('Segunda'), findsOneWidget);
+      // Autor e data no topo de cada uma (sem login, o nome do perfil).
+      expect(find.textContaining('Maria Souza · '), findsNWidgets(2));
+      // A mais nova fica em cima.
+      expect(
+        tester.getTopLeft(find.text('Segunda')).dy,
+        lessThan(tester.getTopLeft(find.text('Primeira')).dy),
+      );
+
+      final id = repo.chamadas['criarAnotacao']!;
+      expect(id, 2);
+      await tester.tap(find.byKey(const ValueKey('anotacao-editar-1')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('anotacao-edicao-1')),
+        'Primeira corrigida',
+      );
+      await tester.tap(find.byKey(const ValueKey('anotacao-salvar-edicao-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Primeira corrigida'), findsOneWidget);
+      expect(find.textContaining('Editada em'), findsOneWidget);
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('anotacao-excluir-2')),
+      );
+      await tester.tap(find.byKey(const ValueKey('anotacao-excluir-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('anotacao-confirmar-excluir')));
+      await tester.pumpAndSettle();
+      expect(find.text('Segunda'), findsNothing);
+      expect(repo.chamadas['excluirAnotacao'], 1);
+    });
+
+    testWidgets('servidor antigo: anotação nova soma à nota', (tester) async {
+      final repo = FakePjeRepository(servidorAntigo: true);
+      await montarApp(tester, repo: repo);
+      await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
+      await tester.tap(find.byKey(const Key('detalhe-anotacoes')));
+      await tester.pumpAndSettle();
+      for (final t in ['um', 'dois']) {
+        await tester.enterText(find.byKey(const Key('anotacao-nova')), t);
+        await tester.tap(find.byKey(const Key('anotacao-salvar')));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('um\n\ndois'), findsOneWidget);
+      expect(repo.chamadas['criarAnotacao'], isNull);
+    });
+
+    testWidgets('celular: botão desce até as abas do fim', (tester) async {
+      await montarApp(tester);
+      await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
+      await tester.pumpAndSettle();
+      final descer = find.byKey(const Key('detalhe-descer'));
+      expect(descer, findsOneWidget);
+      await tester.tap(descer);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('secao-detalhes')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(descer, findsNothing);
     });
   });
 }

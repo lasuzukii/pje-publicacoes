@@ -21,6 +21,17 @@ class _Vinculo {
   String nota = '';
   final Set<int> pastas = {};
   final List<(Anexo, Uint8List)> anexos = [];
+  final List<_AnotacaoFake> anotacoes = [];
+}
+
+class _AnotacaoFake {
+  _AnotacaoFake(this.id, this.texto, this.autor, this.criadoEm);
+  final int id;
+  String texto;
+  final AutorAnotacao? autor;
+  final DateTime? criadoEm;
+  DateTime? editadoEm;
+  final Set<int> anexos = {};
 }
 
 class _PerfilFake {
@@ -44,6 +55,7 @@ class FakePjeRepository implements PjeRepository {
     this.atraso = Duration.zero,
     bool comPerfil = true,
     this.simularErro,
+    this.servidorAntigo = false,
   }) : hoje = soData(hoje ?? DateTime.now()) {
     _gerarUniverso();
     if (comPerfil) {
@@ -79,6 +91,14 @@ class FakePjeRepository implements PjeRepository {
   final DateTime hoje;
   final Duration atraso;
   ApiException? Function(String operacao)? simularErro;
+
+  /// Imita servidor de antes das anotações múltiplas: só `nota`, sem
+  /// `anotacoes`, e as rotas novas dão 404.
+  final bool servidorAntigo;
+
+  /// Autor das anotações novas. Sem login, usa o nome do perfil.
+  AutorAnotacao? autor;
+  int _proximaAnotacao = 1;
 
   /// Quantas vezes cada operação foi chamada (útil nos testes).
   final Map<String, int> chamadas = {};
@@ -238,15 +258,125 @@ class FakePjeRepository implements PjeRepository {
   Publicacao _comVinculo(Publicacao pub, _PerfilFake? p) {
     final v = p?.vinculos[pub.id];
     if (v == null) return pub.copyWith(salva: false);
+    final anexos = [for (final (a, _) in v.anexos) a];
+    if (servidorAntigo) {
+      return pub.copyWith(
+        lida: v.lida,
+        favorita: v.favorita,
+        nota: v.nota,
+        salva: true,
+        pastas: v.pastas.toList()..sort(),
+        anexos: anexos,
+      );
+    }
+    _migrarNota(v);
     return pub.copyWith(
       lida: v.lida,
       favorita: v.favorita,
-      nota: v.nota,
+      nota: v.anotacoes.map((a) => a.texto).join('\n\n'),
       salva: true,
       pastas: v.pastas.toList()..sort(),
-      anexos: [for (final (a, _) in v.anexos) a],
+      anexos: anexos,
+      anotacoes: [
+        for (final a in v.anotacoes.reversed) _anotacao(a, anexos),
+      ],
     );
   }
+
+  /// Como a migração do servidor: a nota antiga (e os anexos soltos) viram
+  /// a 1ª anotação, sem autor.
+  void _migrarNota(_Vinculo v) {
+    if (v.anotacoes.isNotEmpty) return;
+    if (v.nota.trim().isEmpty && v.anexos.isEmpty) return;
+    final a = _AnotacaoFake(_proximaAnotacao++, v.nota.trim(), null, null);
+    a.anexos.addAll(v.anexos.map((x) => x.$1.id));
+    v.anotacoes.add(a);
+  }
+
+  Anotacao _anotacao(_AnotacaoFake a, List<Anexo> anexos) => Anotacao(
+    id: a.id,
+    texto: a.texto,
+    autor: a.autor,
+    criadoEm: a.criadoEm,
+    editadoEm: a.editadoEm,
+    anexos: [
+      for (final x in anexos)
+        if (a.anexos.contains(x.id)) x,
+    ],
+  );
+
+  _AnotacaoFake _anotacaoOu404(_Vinculo v, int anotacaoId) {
+    if (servidorAntigo) {
+      throw const ApiException(
+        CodigosErro.naoEncontrado,
+        MensagensErro.naoEncontrado,
+        status: 404,
+      );
+    }
+    _migrarNota(v);
+    return v.anotacoes.firstWhere(
+      (a) => a.id == anotacaoId,
+      orElse: () => throw const ApiException(
+        CodigosErro.naoEncontrado,
+        MensagensErro.naoEncontrado,
+        status: 404,
+      ),
+    );
+  }
+
+  @override
+  Future<Anotacao> criarAnotacao(
+    int perfilId,
+    int publicacaoId,
+    String texto,
+  ) => _executar('criarAnotacao', () {
+    final p = _perfil(perfilId);
+    if (servidorAntigo || _universo[publicacaoId] == null) {
+      throw const ApiException(
+        CodigosErro.naoEncontrado,
+        MensagensErro.naoEncontrado,
+        status: 404,
+      );
+    }
+    final v = p.vinculos.putIfAbsent(publicacaoId, _Vinculo.new);
+    _migrarNota(v);
+    final a = _AnotacaoFake(
+      _proximaAnotacao++,
+      texto.trim(),
+      autor ?? AutorAnotacao(id: 'p${p.dados.id}', nome: p.dados.nome),
+      DateTime.now(),
+    );
+    v.anotacoes.add(a);
+    return _anotacao(a, const []);
+  });
+
+  @override
+  Future<Anotacao> editarAnotacao(
+    int perfilId,
+    int publicacaoId,
+    int anotacaoId,
+    String texto,
+  ) => _executar('editarAnotacao', () {
+    final v = _vinculoOu404(_perfil(perfilId), publicacaoId);
+    final a = _anotacaoOu404(v, anotacaoId);
+    a
+      ..texto = texto.trim()
+      ..editadoEm = DateTime.now();
+    return _anotacao(a, [for (final (x, _) in v.anexos) x]);
+  });
+
+  @override
+  Future<void> excluirAnotacao(
+    int perfilId,
+    int publicacaoId,
+    int anotacaoId,
+  ) => _executar('excluirAnotacao', () {
+    final v = _vinculoOu404(_perfil(perfilId), publicacaoId);
+    final a = _anotacaoOu404(v, anotacaoId);
+    v.anexos.removeWhere((x) => a.anexos.contains(x.$1.id));
+    v.anotacoes.remove(a);
+    v.nota = '';
+  });
 
   static ApiException _invalido(String msg) =>
       ApiException(CodigosErro.parametrosInvalidos, msg, status: 422);
@@ -265,7 +395,7 @@ class FakePjeRepository implements PjeRepository {
   Future<Saude> saude({bool verificarPje = false}) => _executar(
     'saude',
     () => Saude(
-      versao: '1.0.0 (demonstração)',
+      versao: '1.1.0 (demonstração)',
       horaServidor: DateTime.now(),
       fuso: 'America/Sao_Paulo',
       emailAtivo: true,
@@ -403,7 +533,18 @@ class FakePjeRepository implements PjeRepository {
     if (lida != null) v.lida = lida;
     if (favorita != null) v.favorita = favorita;
     if (favorita == false) v.pastas.clear();
-    if (nota != null) v.nota = nota;
+    if (nota != null) {
+      // Compatível com app antigo: `nota` mexe na anotação sem autor.
+      v.nota = nota;
+      final semAutor = v.anotacoes.where((a) => a.autor == null).toList();
+      if (semAutor.isNotEmpty) {
+        if (nota.trim().isEmpty && semAutor.first.anexos.isEmpty) {
+          v.anotacoes.remove(semAutor.first);
+        } else {
+          semAutor.first.texto = nota.trim();
+        }
+      }
+    }
     return _comVinculo(_universo[publicacaoId]!, p);
   });
 
@@ -699,6 +840,7 @@ class FakePjeRepository implements PjeRepository {
     required String nome,
     required List<int> bytes,
     required String tipo,
+    int? anotacaoId,
   }) => _executar('anexar', () {
     final p = _perfil(perfilId);
     if (_universo[publicacaoId] == null) {
@@ -719,6 +861,9 @@ class FakePjeRepository implements PjeRepository {
       tamanho: bytes.length,
       criadoEm: DateTime.now(),
     );
+    if (anotacaoId != null && !servidorAntigo) {
+      _anotacaoOu404(v, anotacaoId).anexos.add(a.id);
+    }
     v.anexos.add((a, Uint8List.fromList(bytes)));
     return a;
   });

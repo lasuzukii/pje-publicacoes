@@ -715,6 +715,7 @@ class CachePjeRepository extends ChangeNotifier
     required String nome,
     required List<int> bytes,
     required String tipo,
+    int? anotacaoId,
   }) => _executar(() async {
     final a = await _remoto.anexar(
       perfilId,
@@ -722,13 +723,58 @@ class CachePjeRepository extends ChangeNotifier
       nome: nome,
       bytes: bytes,
       tipo: tipo,
+      anotacaoId: anotacaoId,
     );
+    await _reguardar(perfilId, publicacaoId);
+    return a;
+  }, precisaInternet: true);
+
+  /// Guarda de novo a publicação como está no servidor (depois de mudar
+  /// anotações ou anexos).
+  Future<void> _reguardar(int perfilId, int publicacaoId) async {
     try {
       await _guardarPubs(perfilId, [
         await _remoto.obterPublicacao(perfilId, publicacaoId),
       ]);
     } on ApiException catch (_) {}
+  }
+
+  @override
+  Future<Anotacao> criarAnotacao(
+    int perfilId,
+    int publicacaoId,
+    String texto,
+  ) => _executar(() async {
+    final a = await _remoto.criarAnotacao(perfilId, publicacaoId, texto);
+    await _reguardar(perfilId, publicacaoId);
     return a;
+  }, precisaInternet: true);
+
+  @override
+  Future<Anotacao> editarAnotacao(
+    int perfilId,
+    int publicacaoId,
+    int anotacaoId,
+    String texto,
+  ) => _executar(() async {
+    final a = await _remoto.editarAnotacao(
+      perfilId,
+      publicacaoId,
+      anotacaoId,
+      texto,
+    );
+    await _reguardar(perfilId, publicacaoId);
+    return a;
+  }, precisaInternet: true);
+
+  @override
+  Future<void> excluirAnotacao(
+    int perfilId,
+    int publicacaoId,
+    int anotacaoId,
+  ) => _executar(() async {
+    await _remoto.excluirAnotacao(perfilId, publicacaoId, anotacaoId);
+    await _reguardar(perfilId, publicacaoId);
   }, precisaInternet: true);
 
   @override

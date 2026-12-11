@@ -109,10 +109,12 @@ class ApiClient {
       required String nome,
       required List<int> bytes,
       String tipo = 'application/octet-stream',
+      Map<String, String> campos = const {},
       Duration? tempoLimite}) async {
     final req = http.MultipartRequest('POST', montarUri(caminho))
       ..headers['Accept'] = 'application/json'
       ..headers['X-API-Key'] = chave
+      ..fields.addAll(campos)
       ..files.add(http.MultipartFile.fromBytes(campo, bytes,
           filename: nome, contentType: _tipoMidia(tipo)));
     final resp = await _executar(req, tempoLimite ?? const Duration(minutes: 2));
