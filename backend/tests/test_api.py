@@ -245,14 +245,22 @@ def test_data_final_estimada_cpc():
     # disponibilizado qui 10/12/2026 -> publicação sex 11/12 -> conta a partir de seg 14/12
     assert data_final_estimada(date(2026, 12, 10), 5, uteis=True) == date(2026, 12, 18)  # 14..18
     assert data_final_estimada(date(2026, 12, 10), 1, uteis=True) == date(2026, 12, 14)
-    # corridos: 11/12 + 15 = 26/12 (sáb) -> seg 28/12
-    assert data_final_estimada(date(2026, 12, 10), 15, uteis=False) == date(2026, 12, 28)
+    # corridos: 14..19/12 = 6 dias, recesso 20/12-20/01 não conta, 21/01..29/01 = 9 dias -> 29/01
+    assert data_final_estimada(date(2026, 12, 10), 15, uteis=False) == date(2027, 1, 29)
+    # exemplo da revisão: despacho de 11/12 com 15 dias (úteis por padrão) -> 04/02/2027
+    assert data_final_estimada(date(2026, 12, 11), 15) == date(2027, 2, 4)
+    # carnaval 2027 (8 e 9/02): disponibilizado sex 05/02 -> publicação qua 10/02 -> 11, 12, 15
+    assert data_final_estimada(date(2027, 2, 5), 3) == date(2027, 2, 15)
+    # feriado nacional no meio (20/11/2026, sexta)
+    assert data_final_estimada(date(2026, 11, 16), 5) == date(2026, 11, 25)
     # disponibilizado na sexta -> publicação segunda
     assert data_final_estimada(date(2026, 12, 11), 1, uteis=True) == date(2026, 12, 15)
     a = prazo_info("Designo audiência para 20/01/2027 às 14h.", "2026-12-09")
     assert a == {"tipo": "audiencia", "rotulo": "Audiência: 20/01/2027 às 14h", "data": "2027-01-20", "estimada": False}
     p = prazo_info("Intime-se para manifestação em 15 dias.", "2026-12-10")
-    assert p["data"] == "2026-12-28" and p["estimada"] is True and p["rotulo"] == "Prazo: 15 dias"
+    assert p["data"] == "2027-02-03" and p["estimada"] is True and p["rotulo"] == "Prazo: 15 dias"
+    c = prazo_info("no prazo de 10 dias corridos.", "2026-11-02")
+    assert c["rotulo"] == "Prazo: 10 dias corridos" and c["data"] == "2026-11-13"
     assert prazo_info("audiência em 31/02/2027", "2026-12-10")["data"] is None
     assert prazo_info("Penhora deferida", "2026-12-10") is None
 
@@ -293,7 +301,7 @@ def test_migracao_calcula_prazo_de_publicacoes_antigas(tmp_path):
     c.close()
     iniciar_banco(db)
     c = sqlite3.connect(db)
-    assert c.execute("SELECT prazo_rotulo, prazo_calculado FROM publicacoes").fetchone() == ("Prazo: 5 dias", 1)
+    assert c.execute("SELECT prazo_rotulo, prazo_calculado FROM publicacoes").fetchone() == ("Prazo: 5 dias", 2)
 
 
 def test_anexos(client, perfil):

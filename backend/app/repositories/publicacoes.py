@@ -7,6 +7,7 @@ import sqlite3
 from collections.abc import Iterable
 from typing import Any
 
+from ..db import VERSAO_PRAZO
 from ..services.estagiarios import categoria, prazo_info
 from ..texto import sem_acento, so_digitos
 
@@ -30,7 +31,7 @@ def salvar_publicacoes(conn: sqlite3.Connection, itens: Iterable[dict[str, Any]]
                  numero_processo_mascara, classe, tipo_documento, link, texto_html, texto, destinatarios_json,
                  advogados_json,
                  prazo_tipo, prazo_rotulo, prazo_data, prazo_estimada, prazo_calculado, hash, categoria)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                ON CONFLICT(id) DO UPDATE SET data_disponibilizacao=excluded.data_disponibilizacao,
                  tribunal=excluded.tribunal, tipo_comunicacao=excluded.tipo_comunicacao, orgao=excluded.orgao,
                  numero_processo=excluded.numero_processo, numero_processo_mascara=excluded.numero_processo_mascara,
@@ -38,7 +39,7 @@ def salvar_publicacoes(conn: sqlite3.Connection, itens: Iterable[dict[str, Any]]
                  texto_html=excluded.texto_html, texto=excluded.texto,
                  destinatarios_json=excluded.destinatarios_json, advogados_json=excluded.advogados_json,
                  prazo_tipo=excluded.prazo_tipo, prazo_rotulo=excluded.prazo_rotulo, prazo_data=excluded.prazo_data,
-                 prazo_estimada=excluded.prazo_estimada, prazo_calculado=1,
+                 prazo_estimada=excluded.prazo_estimada, prazo_calculado=excluded.prazo_calculado,
                  categoria=excluded.categoria,
                  hash=CASE WHEN excluded.hash != '' THEN excluded.hash ELSE publicacoes.hash END""",
             (p["id"], p["data_disponibilizacao"], p["tribunal"], p["tipo_comunicacao"], p["orgao"],
@@ -46,7 +47,8 @@ def salvar_publicacoes(conn: sqlite3.Connection, itens: Iterable[dict[str, Any]]
              p["numero_processo_mascara"], p["classe"], p["tipo_documento"], p["link"], p["texto_html"], p["texto"],
              json.dumps(p["destinatarios"], ensure_ascii=False), json.dumps(p["advogados"], ensure_ascii=False),
              info and info["tipo"], info and info["rotulo"], info and info["data"],
-             None if not info else int(info["estimada"]), p.get("hash") or "", categoria(p["tipo_comunicacao"])),
+             None if not info else int(info["estimada"]), VERSAO_PRAZO, p.get("hash") or "",
+             categoria(p["tipo_comunicacao"])),
         )
         conn.execute(
             "INSERT INTO publicacoes_fts(rowid, texto, numero_processo, orgao, classe, tribunal) VALUES (?,?,?,?,?,?)",

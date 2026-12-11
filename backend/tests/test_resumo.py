@@ -43,7 +43,7 @@ def test_envio_email_e_validacoes(app_factory, emails):
     assert kw["imagens"]["foto-estagiario"][:4] == b"\x89PNG" and "cid:foto-estagiario" in html
     assert "quinta-feira, 10 de dezembro" in html
     assert "tutela" not in texto.lower() and "tutela" not in html.lower() and "#1E3A6E" in html  # sem trecho
-    assert "Prazo: 15 dias · até 28/12/2026 (aprox.)" in texto and "Abrir no site:" in texto
+    assert "Prazo: 15 dias · até 03/02/2027 (aprox.)" in texto and "Abrir no site:" in texto
 
 
 def test_resumo_diario_automatico(tmp_path, relogio, emails):

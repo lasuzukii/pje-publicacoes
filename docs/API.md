@@ -236,9 +236,14 @@ Regras confirmadas na API real do PJe (10/12/2026):
 "anexos": [ { "id": 7, "nome": "foto.jpg", "tipo": "image/jpeg", "tamanho": 183422, "criado_em": "2026-12-11T01:02:03-03:00" } ]
 ```
 - `prazo` é `null` quando o texto não tem prazo/audiência. Audiência: `data` = a do texto, `estimada = false`
-  (`data` pode ser `null` se a data do texto for inválida). Prazo em dias: `data` estimada pelo CPC sem feriados
-  (publicação = 1º dia útil após a disponibilização; contagem a partir do dia útil seguinte; dias úteis pulam sábado e
-  domingo; corridos quando o texto não diz "úteis"; fim em dia não útil vai para o próximo útil), `estimada = true`.
+  (`data` pode ser `null` se a data do texto for inválida). Prazo em dias: `data` estimada pelo CPC
+  (publicação = 1º dia útil após a disponibilização; contagem a partir do 1º dia útil seguinte; **dias úteis por padrão**
+  (art. 219), corridos só quando o texto diz "corridos"; dia útil = segunda a sexta fora dos feriados nacionais (1/1,
+  carnaval seg/ter, sexta-feira santa, 21/4, 1/5, Corpus Christi, 7/9, 12/10, 2/11, 15/11, 20/11, 25/12); o **recesso de
+  20/12 a 20/01** não conta (art. 220); fim em dia que não conta vai para o próximo que conta; feriados estaduais,
+  municipais e suspensões locais não entram), `estimada = true`. Rótulo: "Prazo: 15 dias", "Prazo: 5 dias úteis" ou
+  "Prazo: 10 dias corridos", como o texto diz. Exemplo: disponibilizado em 11/12/2026, "15 dias" → 04/02/2027.
+  O servidor recalcula as publicações guardadas quando a regra muda (`prazo_calculado` = versão da regra, hoje 2).
   O app mostra "aprox." quando `estimada` e mantém "confira no texto".
 - Na busca ao vivo, `anexos` vem sempre `[]`.
 

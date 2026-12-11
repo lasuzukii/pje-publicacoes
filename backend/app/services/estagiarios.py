@@ -109,7 +109,7 @@ _AUDIENCIA = re.compile(
 )
 _PRAZO = re.compile(
     r"(?:prazo\s+(?:legal\s+)?(?:de\s+)?|no\s+prazo\s+de\s+|em\s+|dentro\s+de\s+)" + _N
-    + r"\s*(?:\([^)]{1,20}\)\s*)?dias?(\s+uteis)?"
+    + r"\s*(?:\([^)]{1,20}\)\s*)?dias?(\s+(?:uteis|corridos))?"
 )
 
 
@@ -132,7 +132,8 @@ def destaque(texto: str) -> tuple[str, str] | None:
         bruto, uteis = m.group(1), m.group(2)
         n = int(bruto) if bruto.isdigit() else _EXTENSO[bruto]
         if 1 <= n <= 365:
-            return "prazo", f"Prazo: {n} dia{'s' if n > 1 else ''}" + (" úteis" if uteis else "")
+            sufixo = {" uteis": " úteis", " corridos": " corridos"}.get(" " + uteis.split()[-1] if uteis else "", "")
+            return "prazo", f"Prazo: {n} dia{'s' if n > 1 else ''}" + sufixo
     return None
 
 
@@ -165,30 +166,66 @@ def primeiro_nome(nome: str) -> str:
 # ------------------------------------------------- data estimada do prazo
 
 
+def _pascoa(ano: int) -> date:
+    """Domingo de Páscoa (algoritmo de Meeus/Butcher)."""
+    a, b, c = ano % 19, ano // 100, ano % 100
+    d, e = b // 4, b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    m = (32 + 2 * e + 2 * i - h - k) % 7
+    n = (a + 11 * h + 22 * m) // 451
+    mes, dia = divmod(h + m - 7 * n + 114, 31)
+    return date(ano, mes, dia + 1)
+
+
+def feriados_nacionais(ano: int) -> set[date]:
+    """Feriados nacionais e dias sem expediente forense em todo o país (sem os estaduais e municipais)."""
+    p = _pascoa(ano)
+    fixos = [(1, 1), (4, 21), (5, 1), (9, 7), (10, 12), (11, 2), (11, 15), (11, 20), (12, 25)]
+    moveis = [p - timedelta(days=48), p - timedelta(days=47), p - timedelta(days=2), p + timedelta(days=60)]
+    return {date(ano, m, d) for m, d in fixos} | set(moveis)  # carnaval (seg/ter), sexta santa, Corpus Christi
+
+
+def em_recesso(d: date) -> bool:
+    """Suspensão dos prazos de 20/12 a 20/01, inclusive (CPC art. 220)."""
+    return (d.month == 12 and d.day >= 20) or (d.month == 1 and d.day <= 20)
+
+
 def _dia_util(d: date) -> bool:
-    return d.weekday() < 5  # sem feriados (estimativa)
+    return d.weekday() < 5 and d not in feriados_nacionais(d.year)
 
 
-def _proximo_dia_util(d: date) -> date:
+def _conta(d: date) -> bool:
+    """Dia que conta no prazo: útil e fora do recesso."""
+    return _dia_util(d) and not em_recesso(d)
+
+
+def _proximo(d: date, ok=_dia_util) -> date:
     d += timedelta(days=1)
-    while not _dia_util(d):
+    while not ok(d):
         d += timedelta(days=1)
     return d
 
 
-def data_final_estimada(disponibilizacao: date, dias: int, uteis: bool) -> date:
-    """Estimativa no padrão do CPC, sem feriados: publicação = 1º dia útil após a disponibilização;
-    a contagem começa no dia útil seguinte à publicação; fim em dia não útil passa para o próximo útil."""
-    publicacao = _proximo_dia_util(disponibilizacao)
+def data_final_estimada(disponibilizacao: date, dias: int, uteis: bool = True) -> date:
+    """Estimativa no padrão do CPC (feriados estaduais/municipais e suspensões locais não entram):
+    publicação = 1º dia útil após a disponibilização; a contagem começa no 1º dia útil seguinte;
+    dias úteis por padrão (art. 219), corridos só quando o texto disser; o recesso de 20/12 a 20/01
+    suspende a contagem (art. 220); fim em dia não útil ou no recesso passa para o próximo dia que conta."""
+    publicacao = _proximo(disponibilizacao)
     if uteis:
         d = publicacao
         for _ in range(dias):
-            d = _proximo_dia_util(d)
+            d = _proximo(d, _conta)
         return d
-    fim = publicacao + timedelta(days=dias)
-    while not _dia_util(fim):
-        fim += timedelta(days=1)
-    return fim
+    d, contados = publicacao, 0
+    while contados < dias:
+        d += timedelta(days=1)
+        if not em_recesso(d) and (contados or _dia_util(d)):  # começa no 1º dia útil
+            contados += 1
+    return d if _conta(d) else _proximo(d, _conta)
 
 
 def prazo_info(texto: str, disponibilizacao: str) -> dict | None:
@@ -207,10 +244,10 @@ def prazo_info(texto: str, disponibilizacao: str) -> dict | None:
     d = destaque(texto)
     if not d:
         return None
-    m2 = re.search(r"(\d+) dias?( úteis)?", d[1])
+    m2 = re.search(r"(\d+) dias?( corridos)?", d[1])
     try:
         base = date.fromisoformat(disponibilizacao)
     except ValueError:
         return {"tipo": d[0], "rotulo": d[1], "data": None, "estimada": True}
-    n, uteis = int(m2.group(1)), bool(m2.group(2))
+    n, uteis = int(m2.group(1)), not m2.group(2)
     return {"tipo": d[0], "rotulo": d[1], "data": data_final_estimada(base, n, uteis).isoformat(), "estimada": True}

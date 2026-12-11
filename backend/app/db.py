@@ -124,6 +124,9 @@ CREATE TABLE IF NOT EXISTS execucoes_resumo (   -- um registro por dia em que o 
 """
 
 
+# sobe quando a regra do prazo muda: a migração recalcula as publicações guardadas
+VERSAO_PRAZO = 2
+
 def conectar(caminho: str) -> sqlite3.Connection:
     if caminho != ":memory:":
         Path(caminho).parent.mkdir(parents=True, exist_ok=True)
@@ -159,14 +162,14 @@ def _migrar(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE publicacoes ADD COLUMN {coluna} {tipo}")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_pub_prazo ON publicacoes(prazo_data)")
     for r in conn.execute(
-        "SELECT id, texto, data_disponibilizacao FROM publicacoes WHERE prazo_calculado = 0"
+        "SELECT id, texto, data_disponibilizacao FROM publicacoes WHERE prazo_calculado < ?", (VERSAO_PRAZO,)
     ).fetchall():
         info = prazo_info(r["texto"], r["data_disponibilizacao"])
         conn.execute(
-            "UPDATE publicacoes SET prazo_tipo=?, prazo_rotulo=?, prazo_data=?, prazo_estimada=?, prazo_calculado=1"
+            "UPDATE publicacoes SET prazo_tipo=?, prazo_rotulo=?, prazo_data=?, prazo_estimada=?, prazo_calculado=?"
             " WHERE id=?",
             (info and info["tipo"], info and info["rotulo"], info and info["data"],
-             None if not info else int(info["estimada"]), r["id"]),
+             None if not info else int(info["estimada"]), VERSAO_PRAZO, r["id"]),
         )
     if "hash" not in col_pub:
         conn.execute("ALTER TABLE publicacoes ADD COLUMN hash TEXT NOT NULL DEFAULT ''")
