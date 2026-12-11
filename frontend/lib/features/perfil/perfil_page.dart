@@ -3,9 +3,11 @@ import 'package:provider/provider.dart';
 
 import '../../core/constantes.dart';
 import '../../core/erros.dart';
+import '../../core/estagiarios.dart';
 import '../../core/formatos.dart';
 import '../../data/models/perfil.dart';
 import '../../shared/widgets/estados.dart';
+import '../../shared/widgets/escolha_estagiario.dart';
 import '../sessao/sessao_controller.dart';
 import 'perfil_form_page.dart';
 
@@ -157,7 +159,7 @@ class _PerfilPageState extends State<PerfilPage> {
                 const SizedBox(height: 4),
                 Text(
                   perfil.ultimaSincronizacao == null
-                      ? 'Ainda não sincronizado'
+                      ? 'Ainda não li o Diário para este perfil'
                       : 'Última atualização: ${dataHora(perfil.ultimaSincronizacao!)}',
                   style: tema.textTheme.bodySmall,
                 ),
@@ -172,15 +174,25 @@ class _PerfilPageState extends State<PerfilPage> {
           ),
           const SizedBox(height: 8),
           ListTile(
+            key: const Key('perfil-estagiario'),
+            leading: RostoEstagiario(sessao.estagiario, tamanho: 40),
+            title: Text('Seu estagiário: ${sessao.estagiario.nome}'),
+            subtitle: Text('${sessao.estagiario.jeito} · cor '
+                '${sessao.estagiario.nomeDaCor}. Toque para trocar.'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const EscolherEstagiarioPage())),
+          ),
+          ListTile(
             leading: _sincronizando
                 ? const SizedBox.square(
                     dimension: 24,
                     child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.sync),
-            title: const Text('Buscar publicações no PJe agora'),
+            title: const Text('Buscar novas publicações agora'),
             subtitle: Text(sessao.offline
-                ? 'Sem internet: disponível quando a conexão voltar'
-                : 'Atualiza o perfil com o que saiu no período'),
+                ? 'Sem internet, chefe. Faço isso quando a conexão voltar.'
+                : 'Leio o Diário de novo e guardo o que for seu'),
             enabled: !_sincronizando && !sessao.offline,
             onTap: _escolherSincronizacao,
           ),

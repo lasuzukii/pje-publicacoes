@@ -1,0 +1,56 @@
+import 'formatos.dart';
+
+/// Textos na voz do estagiário. Ele trata o usuário como "chefe", com
+/// educação e sem gírias. Erros e prazos: clareza antes de graça.
+abstract final class Voz {
+  static String saudacao([DateTime? agora]) {
+    final h = (agora ?? DateTime.now()).hour;
+    if (h < 12) return 'Bom dia, chefe.';
+    if (h < 18) return 'Boa tarde, chefe.';
+    return 'Boa noite, chefe.';
+  }
+
+  /// Frase-resumo da tela Hoje.
+  static String resumo(
+      {required int total,
+      required int novas,
+      required int comDestaque,
+      bool outroDia = false}) {
+    if (total == 0) {
+      return outroDia
+          ? 'Nada saiu no Diário neste dia.'
+          : 'Nada novo no Diário hoje. Fico de olho e aviso.';
+    }
+    final quando = outroDia ? 'neste dia' : 'para hoje';
+    final partes = <String>[
+      'Separei ${plural(total, 'publicação', 'publicações')} $quando.'
+    ];
+    final extras = <String>[
+      if (novas > 0)
+        novas == total
+            ? (total == 1 ? 'É nova' : 'Todas são novas')
+            : (novas == 1 ? '1 é nova' : '$novas são novas'),
+      if (comDestaque > 0)
+        comDestaque == 1
+            ? '1 tem prazo ou audiência'
+            : '$comDestaque têm prazo ou audiência',
+    ];
+    if (extras.isNotEmpty) {
+      partes.add('${extras.join(' e ')}.');
+    }
+    return partes.join(' ');
+  }
+
+  static const confiraNoTexto = 'Encontrei isto no texto, chefe. '
+      'Confira antes de contar o prazo.';
+
+  // Publicações (o que já está guardado) x Buscar no PJe (ao vivo).
+  static const subtituloPublicacoes =
+      'O que eu já separei para você, chefe. Funciona sem internet.';
+  static const subtituloBusca = 'Pesquiso agora no Diário oficial, chefe. '
+      'Precisa de internet; só fica guardado o que você salvar.';
+  static const nadaNoGuardado =
+      'Não achei nada no que já separei. Quer que eu procure no Diário oficial?';
+  static const nadaNaBusca =
+      'O Diário não trouxe nada com esses dados, chefe. Tente outro período ou tribunal.';
+}

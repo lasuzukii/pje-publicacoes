@@ -2,9 +2,11 @@
 // carregando/vazio/erro e diretrizes de acessibilidade.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pje_publicacoes/core/voz.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
 import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
 import 'package:pje_publicacoes/features/sessao/sessao_controller.dart';
+import 'package:pje_publicacoes/shared/widgets/publicacao_card.dart';
 
 import '../helpers.dart';
 
@@ -49,11 +51,11 @@ void main() {
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
       await tester.pumpAndSettle();
       expect(find.text('Alterar busca'), findsOneWidget);
-      expect(find.byKey(const Key('busca-nome')), findsNothing);
+      expect(find.byKey(const Key('busca-principal')), findsNothing);
       await tester.tap(find.text('Alterar busca'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('busca-nome')), findsOneWidget);
-      expect(find.text('Maria Souza'), findsOneWidget); // não perdeu o que digitou
+      expect(find.byKey(const Key('busca-principal')), findsOneWidget);
+      expect(find.text('123456/SP'), findsOneWidget); // não perdeu o que digitou
     });
 
     testWidgets('no computador formulário e resultados ficam lado a lado',
@@ -62,17 +64,40 @@ void main() {
       await irPara(tester, 'Buscar');
       await tester.tap(find.text('Usar meus dados'));
       await tester.pumpAndSettle();
+      // Antes de buscar: formulário e área de resultados lado a lado.
+      expect(find.byKey(const Key('busca-principal')), findsOneWidget);
+      expect(find.text('Pesquisa ao vivo no Diário oficial'), findsOneWidget);
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('busca-nome')), findsOneWidget);
+      // Depois: o formulário vira uma faixa e lista + detalhe ocupam a tela.
+      expect(find.text('Alterar busca'), findsOneWidget);
       expect(find.textContaining('resultados'), findsOneWidget);
+      expect(find.text('Escolha uma publicação, chefe'), findsOneWidget);
+      await tester.tap(find.byType(PublicacaoCard).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(PublicacaoDetalhePage), findsOneWidget);
+      expect(find.byType(PublicacaoCard), findsWidgets); // a lista continua
+      expect(find.byTooltip('Voltar'), findsNothing);
+    });
+
+    testWidgets('no computador o Hoje abre a publicação ao lado da lista',
+        (tester) async {
+      await montarApp(tester, tamanho: computador);
+      await tester.tap(find.byKey(const Key('marca-nova')).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(PublicacaoDetalhePage), findsOneWidget);
+      expect(find.byKey(const Key('resumo-frase')), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('detalhe da publicação cabe no celular pequeno', (tester) async {
       await montarApp(tester, tamanho: celularPequeno);
-      await tocarVisivel(tester, find.text('Nova').first);
+      await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
       expect(find.byType(PublicacaoDetalhePage), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Abrir no PJe'), 200,
+      // Ações sempre à mão, no rodapé.
+      expect(find.byKey(const Key('detalhe-copiar')), findsOneWidget);
+      expect(find.byKey(const Key('detalhe-salvar')), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Texto da publicação'), 200,
           scrollable: find.descendant(
               of: find.byType(PublicacaoDetalhePage),
               matching: find.byType(Scrollable)).first);
@@ -105,16 +130,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump();
       expect(sessao.etapa, EtapaSessao.pronto);
-      expect(find.text('Carregando o resumo...'), findsOneWidget);
+      expect(find.text('Um instante, chefe. Separando o resumo...'), findsOneWidget);
       await tester.pumpAndSettle();
-      expect(find.text('Resumo de hoje'), findsOneWidget);
+      expect(find.byKey(const Key('resumo-frase')), findsOneWidget);
 
       await irPara(tester, 'Buscar');
       await tester.tap(find.text('Usar meus dados'));
       await tester.pump();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
       await tester.pump();
-      expect(find.text('Consultando o PJe...'), findsOneWidget);
+      expect(find.text('Pesquisando no Diário oficial, chefe...'), findsOneWidget);
       await tester.pumpAndSettle();
     });
 
@@ -128,7 +153,7 @@ void main() {
       falhar = false;
       await tester.tap(find.text('Tentar de novo'));
       await tester.pumpAndSettle();
-      expect(find.text('Resumo de hoje'), findsOneWidget);
+      expect(find.byKey(const Key('resumo-frase')), findsOneWidget);
       expect(find.text('Não foi possível carregar'), findsNothing);
     });
 
@@ -139,7 +164,7 @@ void main() {
       final sessao = await montarApp(tester, repo: repo);
       revogada = true;
       await irPara(tester, 'Publicações');
-      await tester.tap(find.byTooltip('Atualizar (buscar novas no PJe)'));
+      await tester.tap(find.byKey(const Key('publicacoes-buscar-novas')));
       await tester.pumpAndSettle();
       expect(find.text('Chave de acesso incorreta'), findsOneWidget);
       await tester.tap(find.text('Abrir Configuração'));
@@ -153,10 +178,10 @@ void main() {
       final repo = FakePjeRepository(
           simularErro: (op) => op == 'sincronizar' ? erroLimite : null);
       await montarApp(tester, repo: repo);
-      await tester.tap(find.byTooltip('Atualizar (buscar novas no PJe)'));
+      await tester.tap(find.byKey(const Key('resumo-buscar-novas')));
       await tester.pumpAndSettle();
       expect(find.text('O PJe pediu para esperar. Tente em instantes.'), findsOneWidget);
-      expect(find.text('Resumo de hoje'), findsOneWidget);
+      expect(find.byKey(const Key('resumo-frase')), findsOneWidget);
     });
 
     testWidgets('perfil sem publicações: histórico vazio explica o que fazer',
@@ -164,17 +189,17 @@ void main() {
       final repo = FakePjeRepository(comPerfil: false);
       await montarApp(tester, repo: repo);
       await tester.enterText(find.byKey(const Key('perfil-nome')), 'Fulano Sem Publicações');
-      await tester.tap(find.byKey(const Key('perfil-salvar')));
-      await tester.pumpAndSettle();
+      await tocarNoFormulario(tester, find.byKey(const Key('perfil-salvar')));
       await irPara(tester, 'Publicações');
-      expect(find.text('Nenhuma publicação salva ainda'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, 'Atualizar'), findsOneWidget);
+      expect(find.text('Ainda não separei nada, chefe'), findsOneWidget);
+      expect(find.text(Voz.subtituloPublicacoes), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Buscar novas'), findsOneWidget);
     });
 
     testWidgets('busca ao vivo sem resultados', (tester) async {
       await montarApp(tester);
       await irPara(tester, 'Buscar');
-      await tester.enterText(find.byKey(const Key('busca-nome')), 'Ninguém Existe');
+      await tester.enterText(find.byKey(const Key('busca-principal')), 'Ninguém Existe');
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
       await tester.pumpAndSettle();
       expect(find.text('Nada encontrado no PJe'), findsOneWidget);
@@ -183,14 +208,14 @@ void main() {
     testWidgets('selo de não lidas na navegação acompanha a leitura', (tester) async {
       final sessao = await montarApp(tester);
       final n = sessao.perfil.naoLidas;
-      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('$n')),
-          findsOneWidget);
-      await tester.tap(find.text('Nova').first);
+      Finder selo(int x) => find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.label == '$x não lidas');
+      expect(selo(n), findsOneWidget);
+      await tester.tap(find.byKey(const Key('marca-nova')).first);
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Voltar'));
       await tester.pumpAndSettle();
-      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('${n - 1}')),
-          findsOneWidget);
+      expect(selo(n - 1), findsOneWidget);
     });
   });
 

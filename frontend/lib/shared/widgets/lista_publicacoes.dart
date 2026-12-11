@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/erros.dart';
 import '../../data/models/publicacao.dart';
 import '../lista_paginada.dart';
+import '../painel_detalhe.dart';
 import 'publicacao_card.dart';
 import 'salvar.dart';
 
@@ -47,6 +48,7 @@ class ListaPublicacoes extends StatelessWidget {
             publicacao: p,
             aoTocar: () => aoTocar(p),
             mostrarEstado: mostrarEstado,
+            selecionado: estaAberta(context, p),
             acao: acaoDoItem?.call(p) ??
                 (aoSalvar == null
                     ? null

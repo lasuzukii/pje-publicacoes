@@ -46,7 +46,7 @@ void main() {
     expect(rota(), 'POST /api/perfis?sincronizar=true');
     expect(jsonDecode(pedidos.last.body), {
       'nome': 'Maria Souza', 'oab_numero': '123456', 'oab_uf': 'SP',
-      'email': '', 'receber_email': true,
+      'email': '', 'receber_email': true, 'estagiario': 'otavio',
     });
 
     await repo.atualizarPerfil(1, const PerfilEntrada(nome: 'Maria'));

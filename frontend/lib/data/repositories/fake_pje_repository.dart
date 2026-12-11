@@ -220,6 +220,7 @@ class FakePjeRepository implements PjeRepository {
       oabUf: e.oabNumero.isEmpty ? '' : e.oabUf,
       email: e.email.trim(),
       receberEmail: e.receberEmail,
+      estagiario: e.estagiario,
       criadoEm: DateTime.now(),
     ));
     _perfis[id] = p;
@@ -329,6 +330,7 @@ class FakePjeRepository implements PjeRepository {
           oabUf: entrada.oabNumero.isEmpty ? '' : entrada.oabUf,
           email: entrada.email.trim(),
           receberEmail: entrada.receberEmail,
+          estagiario: entrada.estagiario,
         );
         return _comContagem(p);
       });

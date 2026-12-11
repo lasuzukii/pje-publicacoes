@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 
 import '../../core/constantes.dart';
 import '../../core/erros.dart';
+import '../../core/estagiarios.dart';
 import '../../data/models/perfil.dart';
+import '../../shared/widgets/escolha_estagiario.dart';
 import '../../shared/widgets/estados.dart';
 import '../sessao/sessao_controller.dart';
 
@@ -28,6 +30,7 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
   late final _email = TextEditingController(text: widget.existente?.email);
   late String _uf = widget.existente?.oabUf ?? '';
   late bool _receberEmail = widget.existente?.receberEmail ?? true;
+  late Estagiario _estagiario = Estagiario.porId(widget.existente?.estagiario);
   bool _salvando = false;
   String? _erro;
 
@@ -47,6 +50,7 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
         oabUf: _oab.text.trim().isEmpty ? '' : _uf,
         email: _email.text.trim(),
         receberEmail: _receberEmail,
+        estagiario: _estagiario.id,
       );
 
   Future<void> _salvar() async {
@@ -70,7 +74,11 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
         await sessao.criarPerfil(entrada);
       }
       if (!mounted) return;
-      mostrarAviso(context, _editando ? 'Perfil atualizado.' : 'Perfil criado.');
+      mostrarAviso(
+          context,
+          _editando
+              ? 'Perfil atualizado, chefe.'
+              : '${_estagiario.nome} contratado e já trabalhando, chefe.');
       if (nav.canPop()) nav.pop();
     } on ApiException catch (e) {
       if (mounted) setState(() => _erro = e.mensagem);
@@ -98,20 +106,20 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
       ),
       body: _salvando && !_editando
           ? const Carregando(
-              mensagem: 'Criando o perfil e buscando no PJe as publicações '
-                  'dos últimos 30 dias...\nIsso pode levar até um minuto.')
+              mensagem: 'Estou lendo o Diário dos últimos 30 dias, chefe...'
+                  '\nIsso pode levar até um minuto.')
           : LarguraLimitada(
               largura: 560,
               child: Form(
                 key: _form,
                 child: ListView(padding: const EdgeInsets.all(20), children: [
                   if (widget.primeiroAcesso) ...[
-                    Text('Quem você quer acompanhar?',
+                    Text('Muito prazer, chefe! Quem eu devo acompanhar?',
                         style: tema.textTheme.headlineSmall),
                     const SizedBox(height: 6),
                     Text(
-                      'O app guarda tudo que sair no PJe com este nome ou OAB '
-                      'e monta um resumo toda manhã.',
+                      'Guardo tudo que sair no Diário de Justiça com este nome '
+                      'ou OAB e monto um resumo toda manhã.',
                       style: tema.textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 20),
@@ -198,6 +206,17 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
                     title: const Text('Receber o resumo por e-mail'),
                     value: _receberEmail,
                     onChanged: (v) => setState(() => _receberEmail = v),
+                  ),
+                  const SizedBox(height: 16),
+                  Text('Seu estagiário', style: tema.textTheme.titleLarge),
+                  const SizedBox(height: 4),
+                  Text('Escolha quem vai trabalhar para você. A cor do app '
+                      'muda com ele; dá para trocar depois no Perfil.',
+                      style: tema.textTheme.bodySmall),
+                  const SizedBox(height: 12),
+                  EscolhaEstagiario(
+                    escolhido: _estagiario,
+                    aoEscolher: (e) => setState(() => _estagiario = e),
                   ),
                   if (_erro != null) ...[
                     const SizedBox(height: 8),

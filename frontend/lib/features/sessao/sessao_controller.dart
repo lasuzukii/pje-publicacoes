@@ -6,6 +6,7 @@ import '../../core/api_client.dart';
 import '../../core/armazenamento_local.dart';
 import '../../core/config_store.dart';
 import '../../core/erros.dart';
+import '../../core/estagiarios.dart';
 import '../../data/models/perfil.dart';
 import '../../data/repositories/cache_pje_repository.dart';
 import '../../data/repositories/fake_pje_repository.dart';
@@ -94,6 +95,40 @@ class SessaoController extends ChangeNotifier {
   Perfil? _perfil;
   Perfil get perfil => _perfil!;
   Perfil? get perfilOuNulo => _perfil;
+
+  /// "Procurar no Diário oficial": leva o termo para a aba Buscar no PJe.
+  String? _buscaPendente;
+  int _pedidoBusca = 0;
+  int get pedidoBusca => _pedidoBusca;
+
+  void pedirBuscaNoPje(String termo) {
+    _buscaPendente = termo.trim();
+    _pedidoBusca++;
+    notifyListeners();
+  }
+
+  /// A aba de busca pega o termo pedido (uma vez só).
+  String? pegarBuscaPendente() {
+    final t = _buscaPendente;
+    _buscaPendente = null;
+    return t;
+  }
+
+  /// Estagiário do perfil atual (define cor e voz do app).
+  Estagiario get estagiario => Estagiario.porId(_perfil?.estagiario);
+
+  /// Troca o estagiário do perfil atual e salva no servidor.
+  Future<void> escolherEstagiario(Estagiario e) async {
+    final p = perfil;
+    await atualizarPerfil(PerfilEntrada(
+      nome: p.nome,
+      oabNumero: p.oabNumero,
+      oabUf: p.oabUf,
+      email: p.email,
+      receberEmail: p.receberEmail,
+      estagiario: e.id,
+    ));
+  }
 
   ApiException? _erro;
   /// Erro que levou a [EtapaSessao.erroConexao] ou à configuração.

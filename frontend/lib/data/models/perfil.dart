@@ -8,6 +8,7 @@ class Perfil {
     this.oabUf = '',
     this.email = '',
     this.receberEmail = false,
+    this.estagiario = 'otavio',
     this.criadoEm,
     this.ultimaSincronizacao,
     this.total = 0,
@@ -20,6 +21,9 @@ class Perfil {
   final String oabUf;
   final String email;
   final bool receberEmail;
+
+  /// Id do estagiário escolhido (ver core/estagiarios.dart).
+  final String estagiario;
   final DateTime? criadoEm;
   final DateTime? ultimaSincronizacao;
   final int total;
@@ -37,6 +41,7 @@ class Perfil {
         oabUf: j['oab_uf'] as String? ?? '',
         email: j['email'] as String? ?? '',
         receberEmail: j['receber_email'] as bool? ?? false,
+        estagiario: j['estagiario'] as String? ?? 'otavio',
         criadoEm: lerDataHora(j['criado_em']),
         ultimaSincronizacao: lerDataHora(j['ultima_sincronizacao']),
         total: j['total'] as int? ?? 0,
@@ -50,6 +55,7 @@ class Perfil {
         'oab_uf': oabUf,
         'email': email,
         'receber_email': receberEmail,
+        'estagiario': estagiario,
         'criado_em': criadoEm?.toIso8601String(),
         'ultima_sincronizacao': ultimaSincronizacao?.toIso8601String(),
         'total': total,
@@ -62,6 +68,7 @@ class Perfil {
     String? oabUf,
     String? email,
     bool? receberEmail,
+    String? estagiario,
     DateTime? ultimaSincronizacao,
     int? total,
     int? naoLidas,
@@ -73,6 +80,7 @@ class Perfil {
         oabUf: oabUf ?? this.oabUf,
         email: email ?? this.email,
         receberEmail: receberEmail ?? this.receberEmail,
+        estagiario: estagiario ?? this.estagiario,
         criadoEm: criadoEm,
         ultimaSincronizacao: ultimaSincronizacao ?? this.ultimaSincronizacao,
         total: total ?? this.total,
@@ -88,6 +96,7 @@ class PerfilEntrada {
     this.oabUf = '',
     this.email = '',
     this.receberEmail = true,
+    this.estagiario = 'otavio',
   });
 
   final String nome;
@@ -95,6 +104,7 @@ class PerfilEntrada {
   final String oabUf;
   final String email;
   final bool receberEmail;
+  final String estagiario;
 
   Map<String, dynamic> toJson() => {
         'nome': nome,
@@ -102,6 +112,7 @@ class PerfilEntrada {
         'oab_uf': oabUf,
         'email': email,
         'receber_email': receberEmail,
+        'estagiario': estagiario,
       };
 
   /// Mesmas regras do servidor (docs/API.md). Devolve a mensagem do 1º erro.

@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/constantes.dart';
 import '../../core/formatos.dart';
+import '../../core/voz.dart';
 import '../../data/models/filtros.dart';
 import '../../data/models/publicacao.dart';
 import '../../data/models/respostas.dart';
 import '../../shared/lista_paginada.dart';
+import '../../shared/painel_detalhe.dart';
 import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
 import '../../shared/widgets/salvar.dart';
@@ -23,13 +24,14 @@ class BuscaPage extends StatefulWidget {
 }
 
 class _BuscaPageState extends State<BuscaPage> {
-  final _nome = TextEditingController();
-  final _oab = TextEditingController();
+  /// Campo principal: nome do advogado, OAB ou nº do processo.
+  final _principal = TextEditingController();
   final _parte = TextEditingController();
   final _processo = TextEditingController();
   final _texto = TextEditingController();
-  String _uf = '';
   String _tribunal = '';
+  bool _maisFiltros = false;
+  int _pedidoVisto = 0;
   DateTime? _inicio;
   DateTime? _fim;
   String? _erroFormulario;
@@ -51,29 +53,38 @@ class _BuscaPageState extends State<BuscaPage> {
 
   @override
   void dispose() {
-    for (final c in [_nome, _oab, _parte, _processo, _texto]) {
+    for (final c in [_principal, _parte, _processo, _texto]) {
       c.dispose();
     }
     _lista.dispose();
     super.dispose();
   }
 
-  FiltroBusca _montarFiltro() => FiltroBusca(
-        nome: _nome.text.trim(),
-        oab: _oab.text.trim(),
-        uf: _uf,
+  FiltroBusca _montarFiltro() {
+    final t = TermoBusca.interpretar(_principal.text);
+    return FiltroBusca(
+        nome: t.nome,
+        oab: t.oab,
+        uf: t.uf,
         parte: _parte.text.trim(),
-        processo: _processo.text.trim(),
+        processo: t.processo.isNotEmpty ? t.processo : _processo.text.trim(),
         tribunal: _tribunal,
         inicio: _inicio,
         fim: _fim,
         texto: _texto.text.trim(),
       );
+  }
 
   void _buscar() {
     FocusScope.of(context).unfocus();
     final f = _montarFiltro();
-    final erro = f.validar();
+    var erro = f.validar();
+    if (erro == 'Escolha a UF da OAB.') {
+      erro = 'Chefe, preciso da UF junto com a OAB. Ex.: 123456/SP.';
+    } else if (erro != null && !f.temFiltro && f.inicio == null) {
+      erro = 'Diga um nome, uma OAB ou um nº de processo, chefe. '
+          'Ou abra "Mais filtros".';
+    }
     setState(() => _erroFormulario = erro);
     if (erro != null) return;
     _filtroAtual = f;
@@ -126,19 +137,36 @@ class _BuscaPageState extends State<BuscaPage> {
   void _usarMeusDados() {
     final p = _sessao.perfil;
     setState(() {
-      _nome.text = p.nome;
-      _oab.text = p.oabNumero;
-      _uf = p.oabUf;
+      _principal.text = p.oab.isNotEmpty ? p.oab : p.nome;
       _erroFormulario = null;
     });
   }
 
+  /// Termo vindo de "Procurar no Diário oficial" (aba Publicações).
+  void _receberPedido(SessaoController sessao) {
+    if (sessao.pedidoBusca == _pedidoVisto) return;
+    _pedidoVisto = sessao.pedidoBusca;
+    final termo = sessao.pegarBuscaPendente();
+    if (termo == null || termo.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _limpar();
+      final t = TermoBusca.interpretar(termo);
+      if (t.processo.isNotEmpty || t.oab.isNotEmpty) {
+        _principal.text = termo;
+      } else {
+        _parte.text = termo;
+        setState(() => _maisFiltros = true);
+      }
+      _buscar();
+    });
+  }
+
   void _limpar() {
-    for (final c in [_nome, _oab, _parte, _processo, _texto]) {
+    for (final c in [_principal, _parte, _processo, _texto]) {
       c.clear();
     }
     setState(() {
-      _uf = '';
       _tribunal = '';
       _inicio = null;
       _fim = null;
@@ -178,15 +206,17 @@ class _BuscaPageState extends State<BuscaPage> {
 
   @override
   Widget build(BuildContext context) {
+    final sessao = context.watch<SessaoController>();
+    _receberPedido(sessao);
     return Scaffold(
       appBar: AppBar(title: const Text('Buscar no PJe')),
-      body: context.watch<SessaoController>().offline
+      body: sessao.offline
           ? EstadoVazio(
               icone: Icons.wifi_off,
               titulo: 'A busca no PJe precisa de internet',
-              texto: 'Sem conexão, a busca direto no site fica desligada. '
-                  'Você pode procurar nas publicações guardadas no aparelho, '
-                  'na aba Publicações.',
+              texto: 'Sem conexão eu não consigo pesquisar no Diário oficial, '
+                  'chefe. Mas posso procurar no que já separei, na aba '
+                  'Publicações.',
               acao: FilledButton.icon(
                 onPressed: () => context.read<SessaoController>().tentarReconectar(),
                 icon: const Icon(Icons.refresh),
@@ -199,9 +229,20 @@ class _BuscaPageState extends State<BuscaPage> {
           listenable: _lista,
           builder: (context, _) {
             if (largo) {
+              // Depois da 1ª busca o formulário vira uma faixa no topo e
+              // lista + detalhe ocupam a tela.
+              if (!_formAberto && _filtroAtual != null) {
+                return Column(children: [
+                  _resumoDaBusca(context),
+                  Expanded(
+                    child: ListaComDetalhe(
+                        lista: _resultado(context, cabecalhoForm: false)),
+                  ),
+                ]);
+              }
               return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 SizedBox(
-                  width: 380,
+                  width: 400,
                   child: SingleChildScrollView(child: _formulario(context)),
                 ),
                 const VerticalDivider(width: 1),
@@ -217,128 +258,123 @@ class _BuscaPageState extends State<BuscaPage> {
   }
 
   Widget _formulario(BuildContext context) {
+    final tema = Theme.of(context);
     final temPerfil = context.watch<SessaoController>().perfilOuNulo != null;
+    final avancados = _parte.text.isNotEmpty ||
+        _processo.text.isNotEmpty ||
+        _texto.text.isNotEmpty ||
+        _tribunal.isNotEmpty ||
+        _inicio != null;
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(
-          'Pesquisa direto no Comunica PJe. Preencha qualquer campo. '
-          'Sem período, procura nos últimos 30 dias.',
-          style: Theme.of(context).textTheme.bodySmall,
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.travel_explore,
+              size: 18, color: tema.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(Voz.subtituloBusca,
+                key: const Key('subtitulo-aba'),
+                style: tema.textTheme.bodySmall
+                    ?.copyWith(color: tema.colorScheme.onSurfaceVariant)),
+          ),
+        ]),
+        const SizedBox(height: 14),
+        TextField(
+          key: const Key('busca-principal'),
+          controller: _principal,
+          textInputAction: TextInputAction.search,
+          onSubmitted: (_) => _buscar(),
+          decoration: const InputDecoration(
+            labelText: 'Nome, OAB ou nº do processo',
+            hintText: 'Ex.: Maria Souza · 123456/SP · 0001234-56.2026.8.26.0100',
+            prefixIcon: Icon(Icons.search),
+          ),
         ),
         if (temPerfil) ...[
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
-            child: FilledButton.tonalIcon(
+            child: TextButton.icon(
               onPressed: _usarMeusDados,
               icon: const Icon(Icons.person_search_outlined),
               label: const Text('Usar meus dados'),
             ),
           ),
         ],
-        const SizedBox(height: 12),
-        TextField(
-          key: const Key('busca-nome'),
-          controller: _nome,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(
-              labelText: 'Nome do advogado', border: OutlineInputBorder()),
-        ),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(
-            flex: 3,
-            child: TextField(
-              key: const Key('busca-oab'),
-              controller: _oab,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                  labelText: 'Nº da OAB', border: OutlineInputBorder()),
-            ),
+        const SizedBox(height: 4),
+        Theme(
+          data: tema.copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            key: const Key('busca-mais-filtros'),
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(bottom: 8),
+            initiallyExpanded: _maisFiltros || avancados,
+            onExpansionChanged: (v) => _maisFiltros = v,
+            title: Text(avancados ? 'Mais filtros (em uso)' : 'Mais filtros'),
+            subtitle: const Text('Parte, período, tribunal, palavra no texto'),
+            children: [
+              TextField(
+                key: const Key('busca-parte'),
+                controller: _parte,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Nome da parte'),
+              ),
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                InputChip(
+                  avatar: const Icon(Icons.date_range, size: 18),
+                  label: Text(_inicio == null
+                      ? 'Últimos 30 dias'
+                      : periodo(_inicio, _fim)),
+                  selected: _inicio != null,
+                  onPressed: _periodo,
+                  onDeleted: _inicio == null
+                      ? null
+                      : () => setState(() {
+                            _inicio = null;
+                            _fim = null;
+                          }),
+                  deleteButtonTooltipMessage: 'Remover período',
+                ),
+                InputChip(
+                  avatar: const Icon(Icons.account_balance_outlined, size: 18),
+                  label: Text(_tribunal.isEmpty ? 'Todos os tribunais' : _tribunal),
+                  selected: _tribunal.isNotEmpty,
+                  onPressed: _escolherTribunal,
+                  onDeleted: _tribunal.isEmpty
+                      ? null
+                      : () => setState(() => _tribunal = ''),
+                  deleteButtonTooltipMessage: 'Remover tribunal',
+                ),
+              ]),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('busca-texto'),
+                controller: _texto,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _buscar(),
+                decoration: const InputDecoration(
+                    labelText: 'Palavra no texto',
+                    helperText: 'Funciona melhor junto com nome, OAB ou tribunal',
+                    helperMaxLines: 2),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            flex: 2,
-            child: DropdownButtonFormField<String>(
-              key: const Key('busca-uf'),
-              initialValue: _uf.isEmpty ? null : _uf,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                  labelText: 'UF', border: OutlineInputBorder()),
-              items: [
-                for (final uf in Constantes.ufs)
-                  DropdownMenuItem(value: uf, child: Text(uf)),
-              ],
-              onChanged: (v) => setState(() => _uf = v ?? ''),
-            ),
-          ),
-        ]),
-        const SizedBox(height: 12),
-        TextField(
-          key: const Key('busca-parte'),
-          controller: _parte,
-          textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(
-              labelText: 'Nome da parte', border: OutlineInputBorder()),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          key: const Key('busca-processo'),
-          controller: _processo,
-          decoration: const InputDecoration(
-              labelText: 'Nº do processo',
-              hintText: '0000000-00.0000.0.00.0000',
-              border: OutlineInputBorder()),
-        ),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          InputChip(
-            avatar: const Icon(Icons.date_range, size: 18),
-            label: Text(_inicio == null ? 'Últimos 30 dias' : periodo(_inicio, _fim)),
-            selected: _inicio != null,
-            onPressed: _periodo,
-            onDeleted: _inicio == null
-                ? null
-                : () => setState(() {
-                      _inicio = null;
-                      _fim = null;
-                    }),
-            deleteButtonTooltipMessage: 'Remover período',
-          ),
-          InputChip(
-            avatar: const Icon(Icons.account_balance_outlined, size: 18),
-            label: Text(_tribunal.isEmpty ? 'Todos os tribunais' : _tribunal),
-            selected: _tribunal.isNotEmpty,
-            onPressed: _escolherTribunal,
-            onDeleted:
-                _tribunal.isEmpty ? null : () => setState(() => _tribunal = ''),
-            deleteButtonTooltipMessage: 'Remover tribunal',
-          ),
-        ]),
-        const SizedBox(height: 12),
-        TextField(
-          key: const Key('busca-texto'),
-          controller: _texto,
-          textInputAction: TextInputAction.search,
-          onSubmitted: (_) => _buscar(),
-          decoration: const InputDecoration(
-              labelText: 'Palavra no texto',
-              helperText: 'Busca do próprio PJe no texto das publicações',
-              helperMaxLines: 2,
-              border: OutlineInputBorder()),
         ),
         if (_erroFormulario != null) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 4),
           Text(_erroFormulario!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              key: const Key('busca-erro'),
+              style: TextStyle(color: tema.colorScheme.error)),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         FilledButton.icon(
           key: const Key('botao-buscar-pje'),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
           onPressed: _lista.carregando ? null : _buscar,
           icon: const Icon(Icons.travel_explore),
-          label: const Text('Buscar no PJe'),
+          label: const Text('Pesquisar no Diário agora'),
         ),
         const SizedBox(height: 8),
         Center(
@@ -354,34 +390,53 @@ class _BuscaPageState extends State<BuscaPage> {
     if (l.carregando) {
       estado = const Padding(
         padding: EdgeInsets.all(32),
-        child: Carregando(mensagem: 'Consultando o PJe...'),
+        child: Carregando(mensagem: 'Pesquisando no Diário oficial, chefe...'),
       );
     } else if (l.erro != null) {
       estado = EstadoErro(erro: l.erro!, aoTentarDeNovo: l.carregar);
     } else if (!l.carregouAlgumaVez) {
       estado = const EstadoVazio(
         icone: Icons.travel_explore,
-        titulo: 'Busque direto no PJe',
-        texto: 'Encontre publicações por advogado, OAB, parte ou processo e '
-            'salve as que interessam no seu perfil.',
+        titulo: 'Pesquisa ao vivo no Diário oficial',
+        texto: 'Procuro por advogado, OAB, parte ou processo, mesmo o que não '
+            'é seu. Só fica guardado o que você salvar.',
       );
     } else if (l.itens.isEmpty) {
       estado = const EstadoVazio(
         icone: Icons.search_off,
         titulo: 'Nada encontrado no PJe',
-        texto: 'Confira os dados ou tente um período maior.',
+        texto: Voz.nadaNaBusca,
       );
     }
 
     final contagem = l.carregouAlgumaVez && l.itens.isNotEmpty && !l.carregando
         ? Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-            child: Text(
-              l.temMais
-                  ? '${l.itens.length} resultados (há mais)'
-                  : plural(l.itens.length, 'resultado', 'resultados'),
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+            child: Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text('Ao vivo do PJe',
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onPrimaryContainer)),
+                  ),
+                  Text(
+                    l.temMais
+                        ? '${l.itens.length} resultados (há mais)'
+                        : plural(l.itens.length, 'resultado', 'resultados'),
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                ]),
           )
         : null;
 

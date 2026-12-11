@@ -47,7 +47,6 @@ dependencies:
   hive_ce: ^2.25.0
   hive_ce_flutter: ^2.6.2
   file_selector: ^1.1.0
-
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -68,6 +67,13 @@ flutter:
   # DejaVu Sans (licença livre, ver assets/fontes/LICENCA.txt): acentos no PDF.
   assets:
     - assets/fontes/
+    - assets/estagiarios/
+
+  # Source Serif 4 (licença livre, ver assets/fontes/LICENCA.txt): títulos.
+  fonts:
+    - family: SourceSerif4
+      fonts:
+        - asset: assets/fontes/SourceSerif4.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

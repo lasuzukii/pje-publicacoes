@@ -42,9 +42,16 @@ void main() {
       // Busca local funcionou.
       expect(find.textContaining('tutela de urgência'), findsWidgets);
       // Atualizar desligado com explicação.
-      final atualizar = tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.sync));
+      final atualizar = tester.widget<TextButton>(
+          find.byKey(const Key('publicacoes-buscar-novas')));
       expect(atualizar.onPressed, isNull);
-      expect(atualizar.tooltip, contains('Sem internet'));
+      expect(
+          tester
+              .widget<Tooltip>(find.ancestor(
+                  of: find.byKey(const Key('publicacoes-buscar-novas')),
+                  matching: find.byType(Tooltip)).first)
+              .message,
+          contains('Sem internet'));
       // Busca ao vivo explica que precisa de internet.
       await irPara(tester, 'Buscar');
       expect(find.text('A busca no PJe precisa de internet'), findsOneWidget);
@@ -56,7 +63,7 @@ void main() {
       await cairRede(tester);
       await irPara(tester, 'Hoje');
       final antes = repo.chamadas['atualizarPublicacao'] ?? 0;
-      await tocarVisivel(tester, find.text('Nova').first);
+      await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
       expect(find.byType(PublicacaoDetalhePage), findsOneWidget);
       expect(find.text('Lida'), findsOneWidget);
       await tester.tap(find.byTooltip('Voltar'));
@@ -82,7 +89,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       final sessao = await montarApp(tester, repo: r, armazenamento: disco);
       expect(sessao.offline, isTrue);
-      expect(find.text('Resumo de hoje'), findsOneWidget);
+      expect(find.byKey(const Key('resumo-frase')), findsOneWidget);
       expect(find.byKey(const Key('faixa-offline')), findsOneWidget);
     });
   });

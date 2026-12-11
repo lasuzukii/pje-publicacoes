@@ -3,10 +3,12 @@ import 'package:provider/provider.dart';
 
 import '../../core/erros.dart';
 import '../../core/formatos.dart';
+import '../../core/voz.dart';
 import '../../data/models/filtros.dart';
 import '../../data/models/publicacao.dart';
 import '../../data/models/respostas.dart';
 import '../../shared/lista_paginada.dart';
+import '../../shared/painel_detalhe.dart';
 import '../../shared/recarregar_ao_mudar.dart';
 import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
@@ -122,23 +124,33 @@ class _PublicacoesPageState extends State<PublicacoesPage>
             icon: const Icon(Icons.picture_as_pdf_outlined),
             onPressed: _baixarPdf,
           ),
-          IconButton(
-            tooltip: context.watch<SessaoController>().offline
-                ? 'Sem internet: Atualizar volta quando a conexão voltar'
-                : 'Atualizar (buscar novas no PJe)',
-            onPressed: _sincronizando || context.watch<SessaoController>().offline
-                ? null
-                : _sincronizar,
-            icon: _sincronizando
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.sync),
+          Tooltip(
+            message: context.watch<SessaoController>().offline
+                ? 'Sem internet, chefe. Busco quando a conexão voltar.'
+                : 'Leio o Diário de novo e guardo o que for seu',
+            child: TextButton.icon(
+              key: const Key('publicacoes-buscar-novas'),
+              onPressed:
+                  _sincronizando || context.watch<SessaoController>().offline
+                      ? null
+                      : _sincronizar,
+              icon: _sincronizando
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.sync),
+              label: const Text('Buscar novas'),
+            ),
           ),
+          const SizedBox(width: 4),
         ],
       ),
-      body: LarguraLimitada(
+      body: ListaComDetalhe(
+        lista: LarguraLimitada(
         child: Column(children: [
+          const _Subtitulo(
+              icone: Icons.inventory_2_outlined,
+              texto: Voz.subtituloPublicacoes),
           _filtros(context),
           Expanded(
             child: ListenableBuilder(
@@ -147,6 +159,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
             ),
           ),
         ]),
+        ),
       ),
     );
   }
@@ -162,7 +175,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
           textInputAction: TextInputAction.search,
           onSubmitted: (_) => _pesquisar(),
           decoration: InputDecoration(
-            hintText: 'Palavra, nº do processo ou nome da parte',
+            hintText: 'Procurar no que já separei',
             prefixIcon: const Icon(Icons.search),
             border: const OutlineInputBorder(),
             isDense: true,
@@ -237,23 +250,41 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     if (l.itens.isEmpty && !l.carregando) {
       return _filtro.vazio
           ? EstadoVazio(
-              icone: Icons.inbox_outlined,
-              titulo: 'Nenhuma publicação salva ainda',
-              texto: 'Toque em Atualizar para buscar no PJe as publicações '
-                  'com seu nome ou OAB.',
+              icone: Icons.inventory_2_outlined,
+              titulo: 'Ainda não separei nada, chefe',
+              texto: 'Toque em Buscar novas e eu leio o Diário atrás do seu '
+                  'nome ou OAB.',
               acao: context.watch<SessaoController>().offline ? null : FilledButton.icon(
                 onPressed: _sincronizando ? null : _sincronizar,
                 icon: const Icon(Icons.sync),
-                label: const Text('Atualizar'),
+                label: const Text('Buscar novas'),
               ),
             )
           : EstadoVazio(
               icone: Icons.search_off,
               titulo: 'Nada encontrado',
-              texto: 'Nenhuma publicação com esses filtros. Tente outras '
-                  'palavras ou um período maior.',
-              acao: OutlinedButton(
-                  onPressed: _limpar, child: const Text('Limpar filtros')),
+              texto: _filtro.q.trim().isEmpty
+                  ? 'Nenhuma publicação com esses filtros. Tente um período '
+                      'maior.'
+                  : Voz.nadaNoGuardado,
+              acao: Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  if (_filtro.q.trim().isNotEmpty)
+                    FilledButton.icon(
+                      key: const Key('procurar-no-diario'),
+                      onPressed: () => context
+                          .read<SessaoController>()
+                          .pedirBuscaNoPje(_filtro.q),
+                      icon: const Icon(Icons.travel_explore),
+                      label: const Text('Procurar no Diário oficial'),
+                    ),
+                  OutlinedButton(
+                      onPressed: _limpar, child: const Text('Limpar filtros')),
+                ],
+              ),
             );
     }
     return Column(children: [
@@ -279,5 +310,30 @@ class _PublicacoesPageState extends State<PublicacoesPage>
         ),
       ),
     ]);
+  }
+}
+
+/// Explica de onde vem o que a aba mostra (Publicações x Buscar no PJe).
+class _Subtitulo extends StatelessWidget {
+  const _Subtitulo({required this.icone, required this.texto});
+  final IconData icone;
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+      child: Row(children: [
+        Icon(icone, size: 18, color: tema.colorScheme.onSurfaceVariant),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(texto,
+              key: const Key('subtitulo-aba'),
+              style: tema.textTheme.bodySmall
+                  ?.copyWith(color: tema.colorScheme.onSurfaceVariant)),
+        ),
+      ]),
+    );
   }
 }

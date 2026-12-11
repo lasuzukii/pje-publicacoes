@@ -53,7 +53,7 @@ Define a cor do app e a voz dos textos e do e-mail (ver "Estagiários" abaixo). 
 ```json
 { "nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP", "email": "", "receber_email": true, "estagiario": "otavio" }
 ```
-Regras: `estagiario` opcional (ausente = mantém o atual; no POST, `otavio`); valor fora da lista → 422 `dados_invalidos`. `nome` obrigatório (mín. 3 letras). `oab_numero` só dígitos (pode ser vazio se só quiser acompanhar pelo nome). `oab_uf` 2 letras maiúsculas, obrigatório se houver `oab_numero`.
+Regras: `estagiario` opcional (ausente = mantém o atual; no POST, `otavio`); valor fora da lista → 422 `parametros_invalidos`. `nome` obrigatório (mín. 3 letras). `oab_numero` só dígitos (pode ser vazio se só quiser acompanhar pelo nome). `oab_uf` 2 letras maiúsculas, obrigatório se houver `oab_numero`.
 
 ### Publicacao
 ```json
@@ -104,8 +104,11 @@ O usuário escolhe um estagiário; ele fala com o usuário como "chefe" no app e
 | `helena` | Helena | a ágil | `#0F6670` | `#DDF0F1` |
 | `joaquim` | Joaquim | o veterano do 12º semestre | `#5B3F8C` | `#ECE6F5` |
 
-E-mail diário: remetente "`<Nome>`, seu estagiário"; assunto "Chefe, N publicações hoje (M com prazo ou audiência)"
-(sem a parte entre parênteses quando M = 0; "Chefe, nada novo hoje" quando N = 0); cabeçalho na cor do estagiário;
+E-mail diário: remetente "`<Nome>`, seu estagiário" (ou "sua estagiária"); assunto "Chefe, N publicações hoje (M com prazo ou audiência)"
+(sem a parte entre parênteses quando M = 0; "Chefe, nada novo hoje" quando N = 0); cabeçalho na cor do estagiário
+com o "perfil" dele: foto à esquerda (PNG redondo de 72 px, anexo inline `cid:`, arquivos `estagiario-<id>.png` em
+`/mnt/project-files/design/estagiarios/`; e-mail não mostra SVG) e, à direita, o nome em destaque, "Seu estagiário ·
+<jeito>" ("Sua estagiária" para Beatriz e Helena) e, menor, "Digníssimo Estagiário · Resumo de <data>";
 fecho "Respeitosamente, `<Nome>`". Destaques de prazo/audiência em âmbar (`#8A5A00` sobre `#FFF4DC`), sempre com
 "confira no texto". Rodapé: os prazos são encontrados automaticamente no texto; confira a publicação original.
 

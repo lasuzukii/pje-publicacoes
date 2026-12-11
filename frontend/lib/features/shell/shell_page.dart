@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constantes.dart';
+import '../../core/estagiarios.dart';
 import '../busca/busca_page.dart';
 import '../perfil/perfil_page.dart';
 import '../publicacoes/publicacoes_page.dart';
@@ -21,6 +22,8 @@ class ShellPage extends StatefulWidget {
 
 class _ShellPageState extends State<ShellPage> {
   int _indice = 0;
+  int _pedidoVisto = 0;
+  static const _indiceBusca = 3;
 
   static const _paginas = [
     ResumoPage(),
@@ -35,12 +38,23 @@ class _ShellPageState extends State<ShellPage> {
     final sessao = context.watch<SessaoController>();
     final naoLidas = sessao.perfil.naoLidas;
 
+    // "Procurar no Diário oficial" vindo de outra aba.
+    if (sessao.pedidoBusca != _pedidoVisto) {
+      _pedidoVisto = sessao.pedidoBusca;
+      _indice = _indiceBusca;
+    }
+
+    // Ponto (sem número): o total de não lidas difere do "novas hoje" da
+    // tela Hoje e confundia.
     Widget iconePublicacoes(bool selecionado) {
-      final icone = Icon(selecionado ? Icons.inbox : Icons.inbox_outlined);
+      final icone =
+          Icon(selecionado ? Icons.inventory_2 : Icons.inventory_2_outlined);
       if (naoLidas == 0) return icone;
       return Badge(
-        label: Text(naoLidas > 99 ? '99+' : '$naoLidas'),
-        child: icone,
+        smallSize: 9,
+        backgroundColor: Theme.of(context).colorScheme.primary,
+        child: Semantics(
+            label: plural(naoLidas, 'não lida', 'não lidas'), child: icone),
       );
     }
 
@@ -79,15 +93,19 @@ class _ShellPageState extends State<ShellPage> {
             onDestinationSelected: (i) => setState(() => _indice = i),
             labelType: NavigationRailLabelType.all,
             leading: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Icon(Icons.gavel_rounded,
-                  color: Theme.of(context).colorScheme.primary,
-                  semanticLabel: Constantes.nomeApp),
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Tooltip(
+                message: '${Constantes.nomeApp} · ${sessao.estagiario.nome}, '
+                    '${sessao.estagiario.seuEstagiario}',
+                child: RostoEstagiario(sessao.estagiario, tamanho: 48),
+              ),
             ),
             destinations: [
               for (final (icone, sel, rotulo) in destinos)
                 NavigationRailDestination(
-                    icon: icone, selectedIcon: sel, label: Text(rotulo)),
+                    icon: icone,
+                    selectedIcon: sel,
+                    label: Text(rotulo == 'Buscar' ? 'Buscar no PJe' : rotulo)),
             ],
           ),
           const VerticalDivider(width: 1),

@@ -1,9 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatos.dart';
+import '../../core/prazos.dart';
+import '../../core/tema.dart';
+import '../../core/texto.dart';
 import '../../data/models/publicacao.dart';
+import '../painel_detalhe.dart';
 
 /// Cartão de uma publicação nas listas (resumo, histórico, busca).
+///
+/// Ordem de leitura: tipo do ato, prazo/audiência (se o texto tiver),
+/// partes, tribunal e nº do processo, começo do texto.
 class PublicacaoCard extends StatelessWidget {
   const PublicacaoCard({
     super.key,
@@ -11,41 +18,57 @@ class PublicacaoCard extends StatelessWidget {
     required this.aoTocar,
     this.mostrarEstado = true,
     this.acao,
+    this.selecionado = false,
   });
 
   final Publicacao publicacao;
   final VoidCallback aoTocar;
 
-  /// Mostra "Nova" e a estrela (não faz sentido na busca sem perfil).
+  /// Mostra "nova" (não faz sentido na busca sem perfil).
   final bool mostrarEstado;
 
-  /// Botão extra à direita (ex.: salvar no perfil).
+  /// Botão extra à direita (ex.: salvar).
   final Widget? acao;
+
+  /// Aberta no painel ao lado (computador).
+  final bool selecionado;
 
   @override
   Widget build(BuildContext context) {
     final p = publicacao;
     final tema = Theme.of(context);
     final cores = tema.colorScheme;
+    final fixas = CoresFixas.de(context);
     final nova = mostrarEstado && p.salva && !p.lida;
-    final partes = p.destinatarios.map((d) => d.nome).join(' × ');
+    final partes =
+        p.destinatarios.map((d) => nomeProprio(d.nome)).join(' × ');
+    final destaque = encontrarDestaque(p.texto);
+    final data = dataAmigavel(p.dataDisponibilizacao);
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      elevation: 0,
-      color: nova ? cores.primaryContainer.withValues(alpha: .35) : null,
+      color: selecionado ? cores.primaryContainer : fixas.cartao,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: nova ? cores.primary : cores.outlineVariant),
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+            color: selecionado ? cores.primary : fixas.borda,
+            width: selecionado ? 2 : 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: Semantics(
         button: true,
-        label: '${nova ? 'Nova. ' : ''}${p.titulo}, ${p.tribunal}, '
-            'processo ${p.processo}, ${dataAmigavel(p.dataDisponibilizacao)}',
+        selected: selecionado,
+        label: [
+          if (nova) 'Nova',
+          p.titulo,
+          if (destaque != null) destaque.rotulo,
+          if (partes.isNotEmpty) partes,
+          '${p.tribunal}, processo ${p.processo}',
+          data,
+        ].join('. '),
         excludeSemantics: false,
         child: InkWell(
-          onTap: aoTocar,
+          onTap: () => PainelDetalhe.tocarCartao(context, aoTocar),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -53,36 +76,56 @@ class PublicacaoCard extends StatelessWidget {
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          if (nova) _Selo('Nova', cores.primary, cores.onPrimary),
-                          _Selo(p.tribunal, cores.secondaryContainer,
-                              cores.onSecondaryContainer),
-                          Text(dataAmigavel(p.dataDisponibilizacao),
-                              style: tema.textTheme.labelMedium
-                                  ?.copyWith(color: cores.onSurfaceVariant)),
-                          if (p.nota.isNotEmpty)
-                            Icon(Icons.sticky_note_2_outlined, size: 16,
-                                color: cores.onSurfaceVariant,
-                                semanticLabel: 'Tem anotação'),
+                      Row(children: [
+                        if (nova) ...[
+                          Container(
+                            key: const Key('marca-nova'),
+                            width: 9,
+                            height: 9,
+                            decoration: BoxDecoration(
+                                color: cores.primary, shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 8),
                         ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(p.titulo,
-                          style: tema.textTheme.titleSmall?.copyWith(
-                              fontWeight: nova ? FontWeight.w700 : FontWeight.w600)),
-                      Text(p.processo,
-                          style: tema.textTheme.bodySmall
-                              ?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-                      if (partes.isNotEmpty)
+                        Expanded(
+                          child: Text(p.titulo,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: tema.textTheme.titleSmall?.copyWith(
+                                  fontWeight:
+                                      nova ? FontWeight.w700 : FontWeight.w600)),
+                        ),
+                        const SizedBox(width: 8),
+                        if (p.nota.isNotEmpty) ...[
+                          Icon(Icons.sticky_note_2_outlined,
+                              size: 16,
+                              color: cores.onSurfaceVariant,
+                              semanticLabel: 'Tem anotação'),
+                          const SizedBox(width: 6),
+                        ],
+                        Text(data,
+                            style: tema.textTheme.labelMedium
+                                ?.copyWith(color: cores.onSurfaceVariant)),
+                      ]),
+                      if (destaque != null) ...[
+                        const SizedBox(height: 8),
+                        SeloDestaque(destaque),
+                      ],
+                      if (partes.isNotEmpty) ...[
+                        const SizedBox(height: 8),
                         Text(partes,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: tema.textTheme.bodySmall
-                                ?.copyWith(color: cores.onSurfaceVariant)),
+                            style: tema.textTheme.bodyLarge
+                                ?.copyWith(fontWeight: FontWeight.w500)),
+                      ] else
+                        const SizedBox(height: 6),
+                      Text('${p.tribunal} · ${p.processo}',
+                          style: tema.textTheme.bodySmall?.copyWith(
+                              color: cores.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ])),
                       const SizedBox(height: 6),
                       Text(p.texto,
                           maxLines: 2,
@@ -99,21 +142,33 @@ class PublicacaoCard extends StatelessWidget {
   }
 }
 
-class _Selo extends StatelessWidget {
-  const _Selo(this.texto, this.fundo, this.frente);
-  final String texto;
-  final Color fundo;
-  final Color frente;
+/// Selo âmbar "Prazo: 15 dias" / "Audiência: 20/01/2027 às 14h".
+class SeloDestaque extends StatelessWidget {
+  const SeloDestaque(this.destaque, {super.key, this.grande = false});
+  final Destaque destaque;
+  final bool grande;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(
-            color: fundo, borderRadius: BorderRadius.circular(20)),
-        child: Text(texto,
-            style: Theme.of(context)
-                .textTheme
-                .labelSmall
-                ?.copyWith(color: frente, fontWeight: FontWeight.w600)),
-      );
+  Widget build(BuildContext context) {
+    final fixas = CoresFixas.de(context);
+    final estilo = (grande
+            ? Theme.of(context).textTheme.titleSmall
+            : Theme.of(context).textTheme.labelLarge)
+        ?.copyWith(color: fixas.prazoTexto, fontWeight: FontWeight.w700);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+          color: fixas.prazoFundo, borderRadius: BorderRadius.circular(8)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(
+            destaque.tipo == TipoDestaque.audiencia
+                ? Icons.event_outlined
+                : Icons.schedule,
+            size: grande ? 18 : 15,
+            color: fixas.prazoTexto),
+        const SizedBox(width: 6),
+        Flexible(child: Text(destaque.rotulo, style: estilo)),
+      ]),
+    );
+  }
 }

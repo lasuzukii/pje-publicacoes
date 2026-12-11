@@ -74,7 +74,9 @@ Future<SessaoController> montarApp(
 Finder naNavegacao(String rotulo) => find.descendant(
       of: find.byWidgetPredicate(
           (w) => w is NavigationBar || w is NavigationRail),
-      matching: find.text(rotulo),
+      matching: find.byWidgetPredicate((w) =>
+          w is Text &&
+          (w.data == rotulo || (rotulo == 'Buscar' && w.data == 'Buscar no PJe'))),
     );
 
 Future<void> irPara(WidgetTester tester, String aba) async {
@@ -100,6 +102,18 @@ Future<void> tocarVisivel(WidgetTester tester, Finder alvo, {Type? pagina}) asyn
             .descendant(of: find.byType(pagina), matching: find.byType(Scrollable))
             .first);
   }
+  await Scrollable.ensureVisible(tester.element(alvo), alignment: 0.5);
+  await tester.pumpAndSettle();
+  await tester.tap(alvo);
+  await tester.pumpAndSettle();
+}
+
+/// Rola o formulário de perfil até o botão e toca nele.
+Future<void> tocarNoFormulario(WidgetTester tester, Finder alvo) async {
+  await tester.scrollUntilVisible(alvo, 200,
+      scrollable: find
+          .descendant(of: find.byType(Form), matching: find.byType(Scrollable))
+          .first);
   await Scrollable.ensureVisible(tester.element(alvo), alignment: 0.5);
   await tester.pumpAndSettle();
   await tester.tap(alvo);
