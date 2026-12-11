@@ -205,12 +205,19 @@ void main() {
       final zip = ZipDecoder().decodeBytes(arquivos.single.$2);
       final nomes = [for (final f in zip.files) f.name];
       expect(nomes.where((n) => n.endsWith('00-lista.pdf')), hasLength(1));
-      expect(nomes.where((n) => n.endsWith('.pdf') && !n.contains('/originais/')).length,
-          pag.total + 1);
+      expect(
+        nomes
+            .where((n) => n.endsWith('.pdf') && !n.contains('/originais/'))
+            .length,
+        pag.total + 1,
+      );
       expect(nomes.where((n) => n.endsWith('foto.jpg')), hasLength(1));
       // Originais do PJe numa pasta própria (os indisponíveis ficam de fora).
       final comOriginal = pag.itens.where((p) => p.id % 5 != 0).length;
-      expect(nomes.where((n) => n.contains('/originais/')), hasLength(comOriginal));
+      expect(
+        nomes.where((n) => n.contains('/originais/')),
+        hasLength(comOriginal),
+      );
     });
 
     testWidgets('ordenar publicações por prazo e por data', (tester) async {
@@ -221,7 +228,7 @@ void main() {
       await tester.tap(find.byKey(const Key('ordem-prazo')));
       await tester.pumpAndSettle();
 
-      expect(find.widgetWithText(FilledButton, 'Prazo mais próximo'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Prazo'), findsOneWidget);
       // Na lista aparece a data, não os dias.
       expect(find.textContaining(RegExp(r'Prazo: \d+ dia')), findsNothing);
 
@@ -229,17 +236,21 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('ordem-data_asc')));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(FilledButton, 'Mais antigas primeiro'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Antigas'), findsOneWidget);
 
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('selecionar várias no Hoje: pasta, ZIP e compartilhar',
-        (tester) async {
+    testWidgets('selecionar várias no Hoje: pasta, ZIP e compartilhar', (
+      tester,
+    ) async {
       final repo = FakePjeRepository();
       final arquivos = <(String, List<int>)>[];
-      final sessao =
-          await montarApp(tester, repo: repo, arquivosGerados: arquivos);
+      final sessao = await montarApp(
+        tester,
+        repo: repo,
+        arquivosGerados: arquivos,
+      );
       // Segurar o dedo num cartão entra no modo de seleção.
       await tester.longPress(find.byType(PublicacaoCard).first);
       await tester.pumpAndSettle();
@@ -257,10 +268,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('lote-pasta-confirmar')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('3 publicações guardadas em Citação'),
-          findsOneWidget);
+      expect(
+        find.textContaining('3 publicações guardadas em Citação'),
+        findsOneWidget,
+      );
       final naPasta = await repo.listarPublicacoes(
-          sessao.perfil.id, FiltroPublicacoes(pastaId: citacao.id));
+        sessao.perfil.id,
+        FiltroPublicacoes(pastaId: citacao.id),
+      );
       expect(naPasta.total, 3);
       await tester.pump(const Duration(seconds: 5)); // aviso some
       await tester.pumpAndSettle();
@@ -277,9 +292,11 @@ void main() {
       expect(arquivos.single.$1, endsWith('.zip'));
       final zip = ZipDecoder().decodeBytes(arquivos.single.$2);
       expect(
-          zip.files.where((f) =>
-              f.name.endsWith('.pdf') && !f.name.contains('/originais/')),
-          hasLength(4));
+        zip.files.where(
+          (f) => f.name.endsWith('.pdf') && !f.name.contains('/originais/'),
+        ),
+        hasLength(4),
+      );
 
       await tester.tap(find.byKey(const Key('lote-compartilhar')));
       await tester.pumpAndSettle();
@@ -291,8 +308,9 @@ void main() {
       expect(find.byKey(const Key('barra-selecao')), findsNothing);
     });
 
-    testWidgets('categoria em todo cartão e filtro por categoria',
-        (tester) async {
+    testWidgets('categoria em todo cartão e filtro por categoria', (
+      tester,
+    ) async {
       final repo = FakePjeRepository();
       final sessao = await montarApp(tester, repo: repo);
       // Nada vem salvo sozinho nem há pastas prontas.
@@ -309,10 +327,12 @@ void main() {
       // Cada cartão tem a etiqueta da sua categoria.
       for (final p in antes) {
         expect(
-            find.descendant(
-                of: find.byKey(ValueKey('pub-${p.id}')),
-                matching: find.byKey(Key('categoria-${p.categoria.id}'))),
-            findsOneWidget);
+          find.descendant(
+            of: find.byKey(ValueKey('pub-${p.id}')),
+            matching: find.byKey(Key('categoria-${p.categoria.id}')),
+          ),
+          findsOneWidget,
+        );
       }
       await filtrar(tester, () async {
         await tester.tap(find.byKey(const Key('filtro-categoria-citacao')));

@@ -117,9 +117,11 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     if (pendente != _notaSalva && _p.salva && id != null) {
       // Saiu da tela com texto não salvo: salva em segundo plano.
       final aoAlterar = widget.aoAlterar;
-      _sessao.repo
-          .atualizarPublicacao(id, _p.id, nota: pendente)
-          .then((nova) => aoAlterar?.call(nova), onError: (_) {});
+      final sessao = _sessao;
+      sessao.repo.atualizarPublicacao(id, _p.id, nota: pendente).then((nova) {
+        aoAlterar?.call(nova);
+        sessao.publicacaoAlterada(nova);
+      }, onError: (_) {});
     }
     _nota.dispose();
     super.dispose();
@@ -149,6 +151,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
 
   void _aplicar(Publicacao nova) {
     widget.aoAlterar?.call(nova);
+    _sessao.publicacaoAlterada(nova);
     if (!mounted) return;
     setState(() => _p = nova);
   }
@@ -171,7 +174,6 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
         nota: nota,
       );
       _aplicar(nova);
-      sessao.atualizarContadores();
       if (!silencioso && mounted) {
         mostrarAviso(
           context,
@@ -193,7 +195,6 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     if (nova == null || !mounted) return;
     _aplicar(nova);
     avisarSalva(context, antes, nova);
-    _sessao.atualizarContadores();
     _carregarPastas();
   }
 
@@ -311,11 +312,11 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
   }
 
   void _compartilhar() => abrirExportar(
-        context,
-        _p,
-        gerarPdf: _baixarPdf,
-        podeCompartilharPdf: ExportadorPdf.de(context).podeCompartilhar,
-      );
+    context,
+    _p,
+    gerarPdf: _baixarPdf,
+    podeCompartilharPdf: ExportadorPdf.de(context).podeCompartilhar,
+  );
 
   Future<void> _copiarProcesso() async {
     await Clipboard.setData(ClipboardData(text: _p.processo));
@@ -341,15 +342,29 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     final temPerfil = _perfilId != null;
     final destaque = encontrarDestaque(p.texto);
     final estagiario = context.watch<SessaoController>().estagiario;
+    final offline = context.watch<SessaoController>().offline;
 
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: !widget.embutido,
         title: const Text('Publicação'),
         actions: [
-          const BotaoAjuda(falas: Ajudas.detalhe),
+          // No painel ao lado da lista, a ajuda e o menu da lista bastam:
+          // aqui fica só o botão de desfazer a leitura.
+          if (!widget.embutido) const BotaoAjuda(falas: Ajudas.detalhe),
+          if (p.salva && widget.embutido)
+            IconButton(
+              key: const Key('detalhe-nao-lida'),
+              tooltip: p.lida ? 'Marcar como não lida' : 'Marcar como lida',
+              icon: Icon(
+                p.lida
+                    ? Icons.mark_email_unread_outlined
+                    : Icons.mark_email_read_outlined,
+              ),
+              onPressed: () => _alterar(lida: !p.lida),
+            ),
           // Abrir já marca como lida; o menu só serve para desfazer.
-          if (p.salva)
+          if (p.salva && !widget.embutido)
             PopupMenuButton<String>(
               key: const Key('detalhe-menu'),
               tooltip: 'Mais opções',
@@ -456,7 +471,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                             const SizedBox(height: 2),
                             Text(
                               'Vence por volta de ${dataCurta(pr.data)} '
-                              '(aprox., sem contar feriados).',
+                              '(dias úteis, sem feriados locais).',
                               key: const Key('detalhe-prazo-data'),
                               style: tema.textTheme.bodyMedium?.copyWith(
                                 color: fixas.prazoTexto,
@@ -593,7 +608,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
                   key: const Key('detalhe-anexar'),
-                  onPressed: _anexando ? null : _anexar,
+                  onPressed: _anexando || offline ? null : _anexar,
                   icon: _anexando
                       ? const SizedBox.square(
                           dimension: 18,
@@ -605,6 +620,15 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                   ),
                 ),
               ),
+              if (offline)
+                Padding(
+                  padding: const EdgeInsets.only(left: 12),
+                  child: Text(
+                    'Anexar precisa de internet.',
+                    key: const Key('detalhe-anexar-offline'),
+                    style: tema.textTheme.bodySmall,
+                  ),
+                ),
             ],
           ],
         ),

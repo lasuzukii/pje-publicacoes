@@ -97,13 +97,17 @@ class FakePjeRepository implements PjeRepository {
     final rnd = Random(42);
     var id = 456789000;
     Publicacao gerar(DateTime data, AdvogadoPublicacao adv, {int? modelo}) {
-      final trib = tribunaisDemo.keys.elementAt(rnd.nextInt(tribunaisDemo.length));
+      final trib = tribunaisDemo.keys.elementAt(
+        rnd.nextInt(tribunaisDemo.length),
+      );
       final (segmento, orgaos) = tribunaisDemo[trib]!;
       final (tipo, doc, base) =
           modelosDemo[modelo ?? rnd.nextInt(modelosDemo.length)];
       final a = partesDemo[rnd.nextInt(partesDemo.length)];
       var b = partesDemo[rnd.nextInt(partesDemo.length)];
-      if (b == a) b = partesDemo[(partesDemo.indexOf(a) + 1) % partesDemo.length];
+      if (b == a) {
+        b = partesDemo[(partesDemo.indexOf(a) + 1) % partesDemo.length];
+      }
       final texto = base
           .replaceAll('{A}', a)
           .replaceAll('{B}', b)
@@ -159,7 +163,10 @@ class FakePjeRepository implements PjeRepository {
       }
       if (rnd.nextBool()) {
         add(
-          gerar(data, outrosAdvogadosDemo[rnd.nextInt(outrosAdvogadosDemo.length)]),
+          gerar(
+            data,
+            outrosAdvogadosDemo[rnd.nextInt(outrosAdvogadosDemo.length)],
+          ),
         );
       }
     }
@@ -177,13 +184,13 @@ class FakePjeRepository implements PjeRepository {
         receberEmail: e.receberEmail,
         estagiario: e.estagiario,
         resumoHora: e.resumoHora,
+        tratamento: e.tratamento ?? Tratamento.doutor,
         criadoEm: DateTime.now(),
       ),
     );
     _perfis[id] = p;
     return p;
   }
-
 
   bool _ehDoPerfil(Perfil perfil, Publicacao pub) {
     final nome = normalizar(perfil.nome);
@@ -225,6 +232,7 @@ class FakePjeRepository implements PjeRepository {
   Perfil _comContagem(_PerfilFake p) => p.dados.copyWith(
     total: p.vinculos.length,
     naoLidas: p.vinculos.values.where((v) => !v.lida).length,
+    salvas: p.vinculos.values.where((v) => v.favorita).length,
   );
 
   Publicacao _comVinculo(Publicacao pub, _PerfilFake? p) {
@@ -305,6 +313,7 @@ class FakePjeRepository implements PjeRepository {
           receberEmail: entrada.receberEmail,
           estagiario: entrada.estagiario,
           resumoHora: entrada.resumoHora,
+          tratamento: entrada.tratamento,
         );
         return _comContagem(p);
       });
@@ -741,11 +750,14 @@ class FakePjeRepository implements PjeRepository {
         _vinculoOu404(_perfil(perfilId), publicacaoId);
         // Como no servidor: algumas não têm original (sem hash).
         if (publicacaoId % 5 == 0) {
-          throw const ApiException(CodigosErro.originalIndisponivel,
-              'O documento original não está disponível.',
-              status: 404);
+          throw const ApiException(
+            CodigosErro.originalIndisponivel,
+            'O documento original não está disponível.',
+            status: 404,
+          );
         }
         return pdfDeExemplo(
-            'Documento original da publicacao $publicacaoId (demonstracao)');
+          'Documento original da publicacao $publicacaoId (demonstracao)',
+        );
       });
 }

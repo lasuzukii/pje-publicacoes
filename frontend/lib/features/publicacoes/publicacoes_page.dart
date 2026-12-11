@@ -21,6 +21,7 @@ import '../exportar/acoes_selecao.dart';
 import '../exportar/exportador_pdf.dart';
 import '../../shared/selecao.dart';
 import 'publicacao_detalhe_page.dart';
+import '../../shared/widgets/acao_topo.dart';
 
 /// Histórico salvo do perfil, com busca por texto e filtros.
 class PublicacoesPage extends StatefulWidget {
@@ -34,7 +35,8 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     with RecarregarAoMudarDados {
   final _busca = TextEditingController();
   FiltroPublicacoes _filtro = const FiltroPublicacoes();
-  late final ListaPaginada _lista = ListaPaginada(_buscarPagina);
+  late final ListaPaginada _lista = ListaPaginada(_buscarPagina)
+    ..acompanhar(_sessao.alteracoes);
   bool _sincronizando = false;
   final _selecao = SelecaoPublicacoes();
 
@@ -135,10 +137,20 @@ class _PublicacoesPageState extends State<PublicacoesPage>
         title: const Text('Buscar'),
         actions: [
           const BotaoAjuda(falas: Ajudas.buscar),
-          IconButton(
-            tooltip: 'Baixar PDF desta lista',
-            icon: const Icon(Icons.picture_as_pdf_outlined),
-            onPressed: _baixarPdf,
+          // No computador não há "puxar para baixo": botão Atualizar.
+          if (telaLarga(context))
+            AcaoTopo(
+              key: const Key('publicacoes-atualizar-topo'),
+              icone: Icons.refresh,
+              rotulo: 'Atualizar',
+              dica: 'Procurar publicações novas',
+              aoTocar: _sincronizando ? null : _atualizar,
+            ),
+          AcaoTopo(
+            icone: Icons.picture_as_pdf_outlined,
+            rotulo: 'PDF',
+            dica: 'Baixar PDF desta lista',
+            aoTocar: _baixarPdf,
           ),
           BotaoSelecionar(selecao: _selecao),
           const SizedBox(width: 4),

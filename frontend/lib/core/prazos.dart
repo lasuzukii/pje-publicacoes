@@ -26,9 +26,22 @@ class Destaque {
 }
 
 const _numerosPorExtenso = {
-  'um': 1, 'dois': 2, 'tres': 3, 'quatro': 4, 'cinco': 5, 'seis': 6,
-  'sete': 7, 'oito': 8, 'dez': 10, 'doze': 12, 'quinze': 15, 'vinte': 20,
-  'trinta': 30, 'quarenta': 40, 'sessenta': 60, 'noventa': 90,
+  'um': 1,
+  'dois': 2,
+  'tres': 3,
+  'quatro': 4,
+  'cinco': 5,
+  'seis': 6,
+  'sete': 7,
+  'oito': 8,
+  'dez': 10,
+  'doze': 12,
+  'quinze': 15,
+  'vinte': 20,
+  'trinta': 30,
+  'quarenta': 40,
+  'sessenta': 60,
+  'noventa': 90,
 };
 
 final _numero = '(\\d{1,3}|${_numerosPorExtenso.keys.join('|')})';
@@ -36,11 +49,13 @@ final _numero = '(\\d{1,3}|${_numerosPorExtenso.keys.join('|')})';
 // Regras (o servidor usa as mesmas para o assunto do e-mail; ver docs/API.md).
 // O texto é normalizado antes (sem acento, minúsculo).
 final _reAudiencia = RegExp(
-    r'audiencia[^.;]{0,120}?(\d{1,2})/(\d{1,2})/(\d{2,4})'
-    r'(?:[^.;\d]{0,25}?(\d{1,2})\s*(?:h|:)\s*(\d{2})?)?');
+  r'audiencia[^.;]{0,120}?(\d{1,2})/(\d{1,2})/(\d{2,4})'
+  r'(?:[^.;\d]{0,25}?(\d{1,2})\s*(?:h|:)\s*(\d{2})?)?',
+);
 final _rePrazo = RegExp(
-    '(?:prazo\\s+(?:legal\\s+)?(?:de\\s+)?|no\\s+prazo\\s+de\\s+|em\\s+|dentro\\s+de\\s+)'
-    '$_numero\\s*(?:\\([^)]{1,20}\\)\\s*)?dias?(\\s+(?:uteis|corridos))?');
+  '(?:prazo\\s+(?:legal\\s+)?(?:de\\s+)?|no\\s+prazo\\s+de\\s+|em\\s+|dentro\\s+de\\s+)'
+  '$_numero\\s*(?:\\([^)]{1,20}\\)\\s*)?dias?(\\s+(?:uteis|corridos))?',
+);
 
 /// Procura no texto o primeiro destaque. Audiência tem prioridade sobre prazo.
 Destaque? encontrarDestaque(String texto) {
@@ -72,7 +87,9 @@ Destaque? encontrarDestaque(String texto) {
       _ => '',
     };
     return Destaque(
-        TipoDestaque.prazo, 'Prazo: $n ${n == 1 ? 'dia' : 'dias'}$sufixo');
+      TipoDestaque.prazo,
+      'Prazo: $n ${n == 1 ? 'dia' : 'dias'}$sufixo',
+    );
   }
   return null;
 }
@@ -93,11 +110,18 @@ PrazoPublicacao? estimarPrazo(String texto, DateTime disponibilizacao) {
     final data = DateTime(ano, mes, dia);
     if (data.month != mes) return null;
     return PrazoPublicacao(
-        tipo: 'audiencia', rotulo: d.rotulo, data: data, estimada: false);
+      tipo: 'audiencia',
+      rotulo: d.rotulo,
+      data: data,
+      estimada: false,
+    );
   }
   final m = RegExp(r'(\d+) dias?( corridos)?').firstMatch(d.rotulo)!;
-  final fim = dataFinalEstimada(disponibilizacao, int.parse(m.group(1)!),
-      uteis: m.group(2) == null);
+  final fim = dataFinalEstimada(
+    disponibilizacao,
+    int.parse(m.group(1)!),
+    uteis: m.group(2) == null,
+  );
   return PrazoPublicacao(tipo: 'prazo', rotulo: d.rotulo, data: fim);
 }
 
@@ -106,8 +130,11 @@ PrazoPublicacao? estimarPrazo(String texto, DateTime disponibilizacao) {
 /// úteis por padrão (art. 219), corridos só quando o texto disser; o recesso
 /// de 20/12 a 20/01 não conta (art. 220); fim em dia que não conta vai para o
 /// próximo que conta. Feriados estaduais e municipais não entram.
-DateTime dataFinalEstimada(DateTime disponibilizacao, int dias,
-    {bool uteis = true}) {
+DateTime dataFinalEstimada(
+  DateTime disponibilizacao,
+  int dias, {
+  bool uteis = true,
+}) {
   final publicacao = _proximo(_dia(disponibilizacao), diaUtil);
   if (uteis) {
     var d = publicacao;
@@ -146,19 +173,24 @@ final _feriadosCache = <int, Set<DateTime>>{};
 
 /// Feriados nacionais (fixos, carnaval seg/ter, sexta-feira santa e Corpus
 /// Christi). Estaduais e municipais não entram.
-Set<DateTime> feriadosNacionais(int ano) =>
-    _feriadosCache.putIfAbsent(ano, () {
-      final p = _pascoa(ano);
-      const fixos = [
-        (1, 1), (4, 21), (5, 1), (9, 7), (10, 12), (11, 2), (11, 15),
-        (11, 20), (12, 25)
-      ];
-      return {
-        for (final (m, d) in fixos) DateTime(ano, m, d),
-        for (final n in [-48, -47, -2, 60])
-          DateTime(p.year, p.month, p.day + n),
-      };
-    });
+Set<DateTime> feriadosNacionais(int ano) => _feriadosCache.putIfAbsent(ano, () {
+  final p = _pascoa(ano);
+  const fixos = [
+    (1, 1),
+    (4, 21),
+    (5, 1),
+    (9, 7),
+    (10, 12),
+    (11, 2),
+    (11, 15),
+    (11, 20),
+    (12, 25),
+  ];
+  return {
+    for (final (m, d) in fixos) DateTime(ano, m, d),
+    for (final n in [-48, -47, -2, 60]) DateTime(p.year, p.month, p.day + n),
+  };
+});
 
 /// Suspensão dos prazos de 20/12 a 20/01, inclusive (CPC art. 220).
 bool emRecesso(DateTime d) =>
@@ -187,8 +219,10 @@ PrazoPublicacao? prazoDe(Publicacao p) =>
 /// Ordena uma lista. Com [OrdemPublicacoes.prazo] ficam só as que têm prazo
 /// ou audiência a partir de [hoje], da mais próxima para a mais distante.
 List<Publicacao> ordenarLista(
-    List<Publicacao> lista, OrdemPublicacoes ordem,
-    {DateTime? hoje}) {
+  List<Publicacao> lista,
+  OrdemPublicacoes ordem, {
+  DateTime? hoje,
+}) {
   int porData(Publicacao a, Publicacao b) {
     final c = a.dataDisponibilizacao.compareTo(b.dataDisponibilizacao);
     return c != 0 ? c : a.id.compareTo(b.id);
@@ -202,13 +236,15 @@ List<Publicacao> ordenarLista(
     case OrdemPublicacoes.prazo:
       final h = hoje ?? DateTime.now();
       final dia = DateTime(h.year, h.month, h.day);
-      final comPrazo = [
-        for (final p in lista)
-          if (prazoDe(p) case final pr? when !pr.data.isBefore(dia)) (p, pr)
-      ]..sort((a, b) {
-          final c = a.$2.data.compareTo(b.$2.data);
-          return c != 0 ? c : porData(b.$1, a.$1);
-        });
+      final comPrazo =
+          [
+            for (final p in lista)
+              if (prazoDe(p) case final pr? when !pr.data.isBefore(dia))
+                (p, pr),
+          ]..sort((a, b) {
+            final c = a.$2.data.compareTo(b.$2.data);
+            return c != 0 ? c : porData(b.$1, a.$1);
+          });
       return [for (final (p, _) in comPrazo) p];
   }
 }

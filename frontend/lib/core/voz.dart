@@ -1,3 +1,4 @@
+import '../data/models/perfil.dart';
 import 'formatos.dart';
 import 'texto.dart';
 
@@ -5,18 +6,42 @@ import 'texto.dart';
 /// patrão), com
 /// educação e sem gírias. Erros e prazos: clareza antes de graça.
 abstract final class Voz {
-  /// "Olá, doutor Maria." (o mesmo a qualquer hora).
+  /// Tratamento do perfil atual. O [SessaoController] atualiza ao trocar de
+  /// perfil; as falas escritas com "doutor" e "patrão" passam por [tratar].
+  static Tratamento tratamento = Tratamento.doutor;
+
+  static final _doutor = RegExp(r'\b([Dd])outor\b');
+
+  /// Ajusta a fala ao tratamento: "doutor" vira "doutora" e "patrão" vira
+  /// "patroa" quando o perfil pediu "doutora".
+  static String tratar(String fala) {
+    if (tratamento == Tratamento.doutor) return fala;
+    return fala
+        .replaceAllMapped(_doutor, (m) => '${m[1]}outora')
+        .replaceAll('patrão', 'patroa')
+        .replaceAll('Patrão', 'Patroa');
+  }
+
+  /// "Olá, doutora Maria." (o mesmo a qualquer hora).
   static String saudacao(String primeiroNome) {
     final n = nomeProprio(primeiroNome.trim());
-    return n.isEmpty ? 'Olá, doutor.' : 'Olá, doutor $n.';
+    final t = tratamento.name;
+    return n.isEmpty ? 'Olá, $t.' : 'Olá, $t $n.';
   }
 
   /// Frase-resumo da tela Hoje.
-  static String resumo(
-      {required int total,
-      required int novas,
-      required int comDestaque,
-      bool outroDia = false}) {
+  static String resumo({
+    required int total,
+    required int novas,
+    required int comDestaque,
+    bool outroDia = false,
+    int achadasNoCadastro = 0,
+  }) {
+    if (total == 0 && achadasNoCadastro > 0 && !outroDia) {
+      // Primeiro dia: o cadastro já trouxe os últimos 30 dias.
+      return 'Achei ${plural(achadasNoCadastro, 'publicação', 'publicações')} '
+          'nos últimos 30 dias. Veja em Buscar.';
+    }
     if (total == 0) {
       return outroDia
           ? 'Nada saiu no Diário neste dia.'
@@ -24,7 +49,7 @@ abstract final class Voz {
     }
     final quando = outroDia ? 'neste dia' : 'para hoje';
     final partes = <String>[
-      'Separei ${plural(total, 'publicação', 'publicações')} $quando.'
+      'Separei ${plural(total, 'publicação', 'publicações')} $quando.',
     ];
     final extras = <String>[
       if (novas > 0)
@@ -42,7 +67,8 @@ abstract final class Voz {
     return partes.join(' ');
   }
 
-  static const confiraNoTexto = 'Encontrei isto no texto, doutor. '
+  static const confiraNoTexto =
+      'Encontrei isto no texto, doutor. '
       'Confira antes de contar o prazo.';
 
   static const nadaNoGuardado =

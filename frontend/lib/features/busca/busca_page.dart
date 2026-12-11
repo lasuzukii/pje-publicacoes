@@ -19,6 +19,8 @@ import '../../shared/widgets/seletores.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
 import '../../shared/selecao.dart';
 import '../exportar/acoes_selecao.dart';
+import '../exportar/exportador_pdf.dart';
+import '../../shared/widgets/acao_topo.dart';
 import '../sessao/sessao_controller.dart';
 
 /// Aba "Geral": busca ao vivo no Comunica PJe, feita pelo servidor.
@@ -50,7 +52,8 @@ class _BuscaPageState extends State<BuscaPage> {
   /// aparecerem logo; "Alterar busca" abre de novo.
   bool _formAberto = true;
 
-  late final ListaPaginada _lista = ListaPaginada(_buscarPagina);
+  late final ListaPaginada _lista = ListaPaginada(_buscarPagina)
+    ..acompanhar(_sessao.alteracoes);
   final _selecao = SelecaoPublicacoes();
 
   SessaoController get _sessao => context.read<SessaoController>();
@@ -122,6 +125,14 @@ class _BuscaPageState extends State<BuscaPage> {
     setState(() => _formAberto = false);
     _lista.carregar();
   }
+
+  /// PDF com os resultados já carregados, na ordem e no filtro da tela.
+  Future<void> _baixarPdf() => ExportadorPdf.de(context).lista(
+    context,
+    titulo: 'Busca geral',
+    subtitulo: _filtroAtual == null ? '' : descreverBusca(_filtroAtual!),
+    publicacoes: _organizar(_lista.itens),
+  );
 
   Widget _resumoDaBusca(BuildContext context) {
     final tema = Theme.of(context);
@@ -242,6 +253,16 @@ class _BuscaPageState extends State<BuscaPage> {
         title: const Text('Geral'),
         actions: [
           const BotaoAjuda(falas: Ajudas.geral),
+          ListenableBuilder(
+            listenable: _lista,
+            builder: (context, _) => AcaoTopo(
+              key: const Key('busca-pdf'),
+              icone: Icons.picture_as_pdf_outlined,
+              rotulo: 'PDF',
+              dica: 'Baixar PDF desta lista',
+              aoTocar: _lista.itens.isEmpty ? null : _baixarPdf,
+            ),
+          ),
           BotaoSelecionar(selecao: _selecao),
         ],
       ),
@@ -254,11 +275,11 @@ class _BuscaPageState extends State<BuscaPage> {
       body: sessao.offline
           ? EstadoVazio(
               icone: Icons.wifi_off,
-              titulo: 'A busca no PJe precisa de internet',
+              titulo: 'A busca geral precisa de internet',
               texto:
                   'Sem conexão eu não consigo pesquisar no Diário oficial, '
                   'chefe. Mas posso procurar no que já separei, na aba '
-                  'Publicações.',
+                  'Buscar.',
               acao: FilledButton.icon(
                 onPressed: () =>
                     context.read<SessaoController>().tentarReconectar(),
@@ -318,14 +339,14 @@ class _BuscaPageState extends State<BuscaPage> {
 
   /// Filtra pelas categorias escolhidas e ordena (itens já carregados).
   List<Publicacao> _organizar(List<Publicacao> itens) => ordenarLista(
-        _categorias.isEmpty
-            ? itens
-            : [
-                for (final p in itens)
-                  if (_categorias.contains(p.categoria.id)) p,
-              ],
-        _ordem,
-      );
+    _categorias.isEmpty
+        ? itens
+        : [
+            for (final p in itens)
+              if (_categorias.contains(p.categoria.id)) p,
+          ],
+    _ordem,
+  );
 
   Future<void> _abrirFiltrar() async {
     final f = await abrirFiltrar(
@@ -421,9 +442,7 @@ class _BuscaPageState extends State<BuscaPage> {
             controller: _texto,
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => _buscar(),
-            decoration: const InputDecoration(
-              labelText: 'Palavra no texto',
-            ),
+            decoration: const InputDecoration(labelText: 'Palavra no texto'),
           ),
           if (_erroFormulario != null) ...[
             const SizedBox(height: 4),
@@ -529,7 +548,8 @@ class _BuscaPageState extends State<BuscaPage> {
                   ordem: _ordem,
                   aoOrdenar: _abrirOrdenar,
                 ),
-                if (_ordem == OrdemPublicacoes.prazo && _organizar(l.itens).isEmpty)
+                if (_ordem == OrdemPublicacoes.prazo &&
+                    _organizar(l.itens).isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(

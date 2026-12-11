@@ -50,8 +50,14 @@ void main() {
         'estagiario_icone': 'chanel',
         'estagiario_cor': 'oliva',
       });
-      expect(p.estagiario,
-          const Estagiario(nome: 'Ana', icone: IconeEstagiario.chanel, corPrincipal: CorEstagiario.oliva));
+      expect(
+        p.estagiario,
+        const Estagiario(
+          nome: 'Ana',
+          icone: IconeEstagiario.chanel,
+          corPrincipal: CorEstagiario.oliva,
+        ),
+      );
       final j = p.toJson();
       expect(j['estagiario_nome'], 'Ana');
       expect(j['estagiario_icone'], 'chanel');
@@ -67,36 +73,55 @@ void main() {
   });
 
   group('montar o estagiário', () {
-    testWidgets('nome em branco mostra Pedro em cinza; salvar muda a cor do app',
-        (tester) async {
-      final repo = FakePjeRepository();
-      final sessao = await montarApp(tester, repo: repo);
-      await irPara(tester, 'Perfil');
-      await tocarVisivel(tester, find.byKey(const Key('perfil-estagiario')));
+    testWidgets(
+      'nome em branco mostra Pedro em cinza; salvar muda a cor do app',
+      (tester) async {
+        final repo = FakePjeRepository();
+        final sessao = await montarApp(tester, repo: repo);
+        await irPara(tester, 'Perfil');
+        await tocarVisivel(tester, find.byKey(const Key('perfil-estagiario')));
 
-      final campo = tester.widget<TextField>(find.byKey(const Key('estagiario-nome')));
-      expect(campo.decoration?.hintText, 'Pedro');
-      expect(campo.controller?.text, '');
+        final campo = tester.widget<TextField>(
+          find.byKey(const Key('estagiario-nome')),
+        );
+        expect(campo.decoration?.hintText, 'Ex.: Pedro');
+        expect(campo.controller?.text, '');
 
-      await tester.enterText(find.byKey(const Key('estagiario-nome')), 'Ana');
-      await tester.pump();
-      await tocarVisivel(tester, find.byKey(const Key('estagiario-icone-coque')),
-          pagina: EscolherEstagiarioPage);
-      await tocarVisivel(tester, find.byKey(const Key('estagiario-cor-vinho')),
-          pagina: EscolherEstagiarioPage);
-      expect(find.textContaining('Eu sou a Ana'), findsOneWidget);
+        await tester.enterText(find.byKey(const Key('estagiario-nome')), 'Ana');
+        await tester.pump();
+        await tocarVisivel(
+          tester,
+          find.byKey(const Key('estagiario-icone-coque')),
+          pagina: EscolherEstagiarioPage,
+        );
+        await tocarVisivel(
+          tester,
+          find.byKey(const Key('estagiario-cor-vinho')),
+          pagina: EscolherEstagiarioPage,
+        );
+        expect(find.textContaining('Eu sou a Ana'), findsOneWidget);
 
-      await tocarVisivel(tester, find.byKey(const Key('estagiario-salvar')),
-          pagina: EscolherEstagiarioPage);
+        await tocarVisivel(
+          tester,
+          find.byKey(const Key('estagiario-salvar')),
+          pagina: EscolherEstagiarioPage,
+        );
 
-      expect(sessao.estagiario,
-          const Estagiario(nome: 'Ana', icone: IconeEstagiario.coque, corPrincipal: CorEstagiario.vinho));
-      final perfis = await repo.listarPerfis();
-      expect(perfis.first.estagiario.nome, 'Ana');
-      final contexto = tester.element(find.byType(Scaffold).first);
-      expect(Theme.of(contexto).colorScheme.primary, CorEstagiario.vinho.cor);
-      expect(find.text('Seu estagiário: Ana'), findsOneWidget);
-    });
+        expect(
+          sessao.estagiario,
+          const Estagiario(
+            nome: 'Ana',
+            icone: IconeEstagiario.coque,
+            corPrincipal: CorEstagiario.vinho,
+          ),
+        );
+        final perfis = await repo.listarPerfis();
+        expect(perfis.first.estagiario.nome, 'Ana');
+        final contexto = tester.element(find.byType(Scaffold).first);
+        expect(Theme.of(contexto).colorScheme.primary, CorEstagiario.vinho.cor);
+        expect(find.text('Seu estagiário: Ana'), findsOneWidget);
+      },
+    );
 
     testWidgets('apagar o nome volta para Pedro', (tester) async {
       final repo = FakePjeRepository();
@@ -107,8 +132,11 @@ void main() {
       await tocarVisivel(tester, find.byKey(const Key('perfil-estagiario')));
       await tester.enterText(find.byKey(const Key('estagiario-nome')), '');
       await tester.pump();
-      await tocarVisivel(tester, find.byKey(const Key('estagiario-salvar')),
-          pagina: EscolherEstagiarioPage);
+      await tocarVisivel(
+        tester,
+        find.byKey(const Key('estagiario-salvar')),
+        pagina: EscolherEstagiarioPage,
+      );
       expect(sessao.estagiario.nome, 'Pedro');
     });
   });

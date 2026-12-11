@@ -7,15 +7,30 @@ import '../../data/models/publicacao.dart';
 import '../../features/sessao/sessao_controller.dart';
 import 'estados.dart';
 
-/// Abre a folha "Salvar": marcar como salva e escolher pastas (com "Nova
-/// pasta" ali mesmo). Devolve a publicação atualizada, ou null se nada mudou.
-Future<Publicacao?> abrirFolhaSalvar(BuildContext context, Publicacao p) {
-  return showModalBottomSheet<Publicacao>(
+/// Abre a folha "Salvar". Abrir já salva a publicação; a chave e as pastas
+/// gravam na hora, então fechar arrastando não perde nada. Devolve a
+/// publicação atualizada, ou null se nada mudou.
+Future<Publicacao?> abrirFolhaSalvar(BuildContext context, Publicacao p) async {
+  final sessao = context.read<SessaoController>();
+  final resultado = _Resultado(p);
+  await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _FolhaSalvar(publicacao: p),
+    builder: (_) => _FolhaSalvar(publicacao: p, resultado: resultado),
   );
+  await resultado.pendente;
+  final r = resultado.atual;
+  if (identical(r, p)) return null;
+  sessao.salvasAlteradas();
+  sessao.publicacaoAlterada(r);
+  return r;
+}
+
+class _Resultado {
+  _Resultado(this.atual);
+  Publicacao atual;
+  Future<void> pendente = Future.value();
 }
 
 /// Bolinha colorida da pasta.
@@ -63,8 +78,9 @@ class BotaoSalvar extends StatelessWidget {
 }
 
 class _FolhaSalvar extends StatefulWidget {
-  const _FolhaSalvar({required this.publicacao});
+  const _FolhaSalvar({required this.publicacao, required this.resultado});
   final Publicacao publicacao;
+  final _Resultado resultado;
 
   @override
   State<_FolhaSalvar> createState() => _FolhaSalvarState();
@@ -86,6 +102,11 @@ class _FolhaSalvarState extends State<_FolhaSalvar> {
   void initState() {
     super.initState();
     _carregar();
+    if (!widget.publicacao.favorita) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _gravarSalva(true);
+      });
+    }
   }
 
   @override
@@ -103,6 +124,67 @@ class _FolhaSalvarState extends State<_FolhaSalvar> {
     }
   }
 
+  /// Grava uma mudança no servidor, uma de cada vez, na ordem dos toques.
+  void _gravar(Future<Publicacao> Function(Publicacao atual) passo) {
+    final res = widget.resultado;
+    setState(() {
+      _gravando = true;
+      _erro = null;
+    });
+    late final Future<void> esta;
+    esta = res.pendente.then((_) async {
+      try {
+        res.atual = await passo(res.atual);
+      } on ApiException catch (e) {
+        if (mounted) setState(() => _erro = e.mensagem);
+      } finally {
+        if (mounted && identical(res.pendente, esta)) {
+          setState(() => _gravando = false);
+        }
+      }
+    });
+    res.pendente = esta;
+  }
+
+  void _gravarSalva(bool salva) {
+    final repo = _sessao.repo;
+    final perfilId = _sessao.perfil.id;
+    setState(() {
+      _salva = salva;
+      if (!salva) _sel.clear();
+    });
+    _gravar((a) async {
+      var r = a;
+      if (!salva) {
+        if (r.favorita || r.pastas.isNotEmpty) {
+          r = await repo.atualizarPublicacao(perfilId, r.id, favorita: false);
+        }
+        return r;
+      }
+      if (!r.salva) r = await repo.salvarPublicacao(perfilId, r.id);
+      if (!r.favorita) {
+        r = await repo.atualizarPublicacao(perfilId, r.id, favorita: true);
+      }
+      return r;
+    });
+  }
+
+  void _gravarPastas() {
+    final repo = _sessao.repo;
+    final perfilId = _sessao.perfil.id;
+    final ids = _sel.toList()..sort();
+    _salva = true;
+    _gravar((a) async {
+      var r = a;
+      if (!r.salva) r = await repo.salvarPublicacao(perfilId, r.id);
+      r = await repo.definirPastas(perfilId, r.id, ids);
+      if (!r.favorita) {
+        r = await repo.atualizarPublicacao(perfilId, r.id, favorita: true);
+      }
+      return r;
+    });
+  }
+
   Future<void> _criarPasta() async {
     final nome = _novaPasta.text.trim();
     if (nome.isEmpty) return;
@@ -114,53 +196,22 @@ class _FolhaSalvarState extends State<_FolhaSalvar> {
         cor: Pasta.cores[usadas % Pasta.cores.length],
       );
       _novaPasta.clear();
+      if (!mounted) return;
       setState(() {
         _pastas = [...?_pastas, x];
         _sel.add(x.id);
-        _salva = true;
         _erro = null;
       });
+      _gravarPastas();
     } on ApiException catch (e) {
       setState(() => _erro = e.mensagem);
     }
   }
 
   Future<void> _concluir() async {
-    final p = widget.publicacao;
-    final repo = _sessao.repo;
-    final perfilId = _sessao.perfil.id;
-    setState(() {
-      _gravando = true;
-      _erro = null;
-    });
-    try {
-      var r = p;
-      if (!_salva) {
-        if (p.favorita || p.pastas.isNotEmpty) {
-          r = await repo.atualizarPublicacao(perfilId, p.id, favorita: false);
-        }
-      } else {
-        final mudouPastas =
-            !(_sel.length == p.pastas.length && _sel.containsAll(p.pastas));
-        if (!p.salva && _sel.isEmpty) {
-          r = await repo.salvarPublicacao(perfilId, p.id);
-        }
-        if (mudouPastas) {
-          r = await repo.definirPastas(perfilId, p.id, _sel.toList()..sort());
-        }
-        if (!r.favorita) {
-          r = await repo.atualizarPublicacao(perfilId, p.id, favorita: true);
-        }
-      }
-      final sessao = _sessao;
-      if (!mounted) return;
-      Navigator.pop(context, identical(r, p) ? null : r);
-      sessao.salvasAlteradas();
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _erro = e.mensagem);
-    } finally {
-      if (mounted) setState(() => _gravando = false);
-    }
+    final nav = Navigator.of(context);
+    await widget.resultado.pendente;
+    if (mounted && _erro == null) nav.pop();
   }
 
   @override
@@ -190,10 +241,7 @@ class _FolhaSalvarState extends State<_FolhaSalvar> {
                       title: const Text('Salva'),
                       subtitle: const Text('Aparece na aba Salvas'),
                       value: _salva,
-                      onChanged: (v) => setState(() {
-                        _salva = v;
-                        if (!v) _sel.clear();
-                      }),
+                      onChanged: _gravarSalva,
                     ),
                     const Divider(),
                     Text('Pastas', style: tema.textTheme.titleSmall),
@@ -227,14 +275,13 @@ class _FolhaSalvarState extends State<_FolhaSalvar> {
                                     : CorPasta(x),
                                 label: Text(x.nome),
                                 selected: _sel.contains(x.id),
-                                onSelected: (v) => setState(() {
-                                  if (v) {
-                                    _sel.add(x.id);
-                                    _salva = true;
-                                  } else {
-                                    _sel.remove(x.id);
-                                  }
-                                }),
+                                onSelected: (v) {
+                                  setState(
+                                    () =>
+                                        v ? _sel.add(x.id) : _sel.remove(x.id),
+                                  );
+                                  _gravarPastas();
+                                },
                               ),
                           ],
                         ),
@@ -278,8 +325,13 @@ class _FolhaSalvarState extends State<_FolhaSalvar> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                 child: FilledButton(
                   key: const Key('salvar-concluir'),
-                  onPressed: _gravando ? null : _concluir,
-                  child: const Text('Concluir'),
+                  onPressed: _concluir,
+                  child: _gravando
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Concluir'),
                 ),
               ),
             ],

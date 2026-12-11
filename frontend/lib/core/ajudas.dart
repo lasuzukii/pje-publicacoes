@@ -4,9 +4,11 @@ abstract final class Ajudas {
   static const hoje = [
     'Aqui fica o resumo do dia, doutor: tudo o que saiu no Diário com o seu '
         'nome ou a sua OAB.',
-    'Para eu ler o Diário de novo, é só arrastar a lista para baixo, chefe.',
-    'Toque numa publicação para ler tudo. Segure o dedo em uma para marcar '
-        'várias e fazer ZIP, PDF, pôr em pasta ou compartilhar.',
+    'Para eu ler o Diário de novo, é só arrastar a lista para baixo, chefe. '
+        'No computador, use o botão Atualizar no topo.',
+    'Toque numa publicação para ler tudo. Para marcar várias e fazer ZIP, PDF, '
+        'pôr em pasta ou compartilhar, toque no botão Selecionar no topo (ou '
+        'segure o dedo numa publicação, no celular).',
     'Quer ver outro dia, patrão? Toque na data.',
   ];
 
@@ -16,10 +18,13 @@ abstract final class Ajudas {
     'Digite um texto, o número do processo ou algo da sua anotação. Em Filtrar '
         'dá para escolher a categoria (intimação, citação...), o período, o '
         'tribunal ou só as não lidas.',
-    'Em Ordenar, chefe, dá para ver o prazo mais próximo primeiro. O prazo em '
-        'dias é aproximado, sem feriados: confira sempre no texto.',
+    'Em Ordenar, chefe, dá para ver o prazo mais próximo primeiro. Conto dias '
+        'úteis, pulo os feriados nacionais e o recesso de 20/12 a 20/01, mas '
+        'feriados locais ficam de fora: confira sempre no texto.',
+    'Para marcar várias publicações, toque em Selecionar no topo.',
     'Para procurar em todo o Diário oficial, de qualquer advogado, use a aba '
-        'Geral, patrão. Arrastar a lista para baixo também me faz ler o Diário.',
+        'Geral, patrão. Arrastar a lista para baixo (ou o botão Atualizar, no '
+        'computador) também me faz ler o Diário.',
   ];
 
   static const geral = [
@@ -44,7 +49,8 @@ abstract final class Ajudas {
     'Aqui ficam os seus dados e os meus, doutor. Toque na minha foto para '
         'mudar meu nome, desenho ou cor.',
     'Para eu ler o Diário de novo, arraste a lista para baixo em Hoje ou '
-        'Buscar, chefe. Aqui dá para eu reler um período maior.',
+        'Buscar (no computador, botão Atualizar), chefe. Aqui dá para eu reler '
+        'um período maior.',
     'Todo dia, no horário escolhido, mando por e-mail tudo o que saiu desde o '
         'último e-mail, patrão.',
   ];

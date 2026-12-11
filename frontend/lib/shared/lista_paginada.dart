@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../data/models/publicacao.dart';
@@ -67,6 +69,14 @@ class ListaPaginada extends ChangeNotifier {
     _avisar();
   }
 
+  StreamSubscription<Publicacao>? _sub;
+
+  /// Troca o cartão quando a publicação muda em outra aba.
+  void acompanhar(Stream<Publicacao> alteracoes) =>
+      _sub ??= alteracoes.listen((p) {
+        if (itens.any((x) => x.id == p.id)) substituir(p);
+      });
+
   void substituir(Publicacao p) {
     itens = [for (final x in itens) x.id == p.id ? p : x];
     _avisar();
@@ -90,6 +100,7 @@ class ListaPaginada extends ChangeNotifier {
   @override
   void dispose() {
     _descartado = true;
+    _sub?.cancel();
     super.dispose();
   }
 }

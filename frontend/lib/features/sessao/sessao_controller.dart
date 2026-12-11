@@ -7,8 +7,10 @@ import '../../core/armazenamento_local.dart';
 import '../../core/config_store.dart';
 import '../../core/erros.dart';
 import '../../core/estagiarios.dart';
+import '../../core/voz.dart';
 import '../../data/models/pasta.dart';
 import '../../data/models/perfil.dart';
+import '../../data/models/publicacao.dart';
 import '../../data/repositories/cache_pje_repository.dart';
 import '../../data/repositories/fake_pje_repository.dart';
 import '../../data/repositories/http_pje_repository.dart';
@@ -61,16 +63,41 @@ class SessaoController extends ChangeNotifier {
       (novo as EstadoConexao).addListener(_conexaoMudou);
     }
     _estavaOffline = false;
+    _pendentesAntes = pendentes;
+    _recusadasAntes = _conexao?.recusadas ?? 0;
   }
 
   bool _estavaOffline = false;
+  int _pendentesAntes = 0;
+  int _recusadasAntes = 0;
 
   void _conexaoMudou() {
     final agora = offline;
     final voltou = _estavaOffline && !agora;
+    // A fila acabou de ser enviada: os números do servidor mudaram.
+    final filaEnviada = !agora && _pendentesAntes > 0 && pendentes == 0;
+    final recusadas = _conexao?.recusadas ?? 0;
+    if (recusadas > _recusadasAntes) {
+      final n = recusadas - _recusadasAntes;
+      _avisoFila = n == 1
+          ? 'O servidor recusou 1 alteração feita sem internet. '
+                'Confira a publicação e faça de novo.'
+          : 'O servidor recusou $n alterações feitas sem internet. '
+                'Confira as publicações e faça de novo.';
+    }
+    _recusadasAntes = recusadas;
     _estavaOffline = agora;
+    _pendentesAntes = pendentes;
     notifyListeners();
-    if (voltou) unawaited(dadosAlterados());
+    if (voltou || filaEnviada) unawaited(dadosAlterados());
+  }
+
+  /// Aviso para mostrar uma vez (ex.: alteração offline recusada).
+  String? _avisoFila;
+  String? pegarAvisoFila() {
+    final a = _avisoFila;
+    _avisoFila = null;
+    return a;
   }
 
   EstadoConexao? get _conexao =>
@@ -137,8 +164,16 @@ class SessaoController extends ChangeNotifier {
         receberEmail: p.receberEmail,
         estagiario: e,
         resumoHora: p.resumoHora,
+        tratamento: p.tratamento,
       ),
     );
+  }
+
+  @override
+  void notifyListeners() {
+    // As falas do estagiário seguem o tratamento do perfil atual.
+    Voz.tratamento = _perfil?.tratamento ?? Tratamento.doutor;
+    super.notifyListeners();
   }
 
   ApiException? _erro;
@@ -159,6 +194,24 @@ class SessaoController extends ChangeNotifier {
     _versaoSalvas++;
     notifyListeners();
     unawaited(carregarPastas());
+    unawaited(atualizarContadores());
+  }
+
+  /// Publicações alteradas (lida, salva, anotação, pastas). Todas as listas
+  /// abertas ouvem e trocam o cartão na hora, sem recarregar.
+  final _alteracoes = StreamController<Publicacao>.broadcast();
+  Stream<Publicacao> get alteracoes => _alteracoes.stream;
+
+  /// Avisa as outras abas e relê os contadores (não lidas, salvas).
+  void publicacaoAlterada(Publicacao p) {
+    if (!_alteracoes.isClosed) _alteracoes.add(p);
+    unawaited(atualizarContadores());
+  }
+
+  @override
+  void dispose() {
+    _alteracoes.close();
+    super.dispose();
   }
 
   /// Pastas do perfil atual (os nomes aparecem como etiquetas nas publicações).

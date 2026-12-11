@@ -8,7 +8,7 @@ import 'seletores.dart';
 /// Explica a ordem por prazo (aparece acima da lista).
 const textoOrdemPrazo =
     'Só as que têm prazo ou audiência ainda por vir, da mais próxima para a '
-    'mais distante. Prazo em dias é aproximado (sem feriados): confira no texto.';
+    'mais distante. Prazo em dias é estimado (dias úteis, sem feriados locais): confira no texto.';
 
 /// Os dois botões das listas: "Filtrar" (com quantos filtros estão ligados)
 /// e "Ordenar" (com a ordem atual). Cada um abre a sua janela.
@@ -62,7 +62,7 @@ class BotoesFiltrarOrdenar extends StatelessWidget {
         botao(
           'botao-ordenar',
           Icons.swap_vert,
-          ordem == OrdemPublicacoes.dataDesc ? 'Ordenar' : ordem.rotulo,
+          ordem == OrdemPublicacoes.dataDesc ? 'Ordenar' : ordem.curto,
           ordem != OrdemPublicacoes.dataDesc,
           aoOrdenar,
         ),

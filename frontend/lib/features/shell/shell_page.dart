@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -63,6 +64,14 @@ class _ShellPageState extends State<ShellPage> {
     final sessao = context.watch<SessaoController>();
     final naoLidas = sessao.perfil.naoLidas;
 
+    // Alteração feita sem internet que o servidor recusou: avisa uma vez.
+    final aviso = sessao.pegarAvisoFila();
+    if (aviso != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) mostrarAviso(context, aviso, erro: true);
+      });
+    }
+
     // "Procurar no Diário oficial" vindo de outra aba.
     if (sessao.pedidoBusca != _pedidoVisto) {
       _pedidoVisto = sessao.pedidoBusca;
@@ -78,61 +87,84 @@ class _ShellPageState extends State<ShellPage> {
         smallSize: 9,
         backgroundColor: Theme.of(context).colorScheme.primary,
         child: Semantics(
-            label: plural(naoLidas, 'não lida', 'não lidas'), child: icone),
+          label: plural(naoLidas, 'não lida', 'não lidas'),
+          child: icone,
+        ),
       );
     }
 
     final destinos = <(Widget, Widget, String)>[
       (const Icon(Icons.today_outlined), const Icon(Icons.today), 'Hoje'),
       (iconePublicacoes(false), iconePublicacoes(true), 'Buscar'),
-      (const Icon(Icons.bookmarks_outlined), const Icon(Icons.bookmarks), 'Salvas'),
-      (const Icon(Icons.travel_explore_outlined), const Icon(Icons.travel_explore), 'Geral'),
+      (
+        const Icon(Icons.bookmarks_outlined),
+        const Icon(Icons.bookmarks),
+        'Salvas',
+      ),
+      (
+        const Icon(Icons.travel_explore_outlined),
+        const Icon(Icons.travel_explore),
+        'Geral',
+      ),
       (const Icon(Icons.person_outline), const Icon(Icons.person), 'Perfil'),
     ];
 
-    final conteudo = Column(children: [
-      Expanded(child: IndexedStack(index: _indice, children: _paginas)),
-      if (sessao.offline) const _FaixaOffline(),
-      if (sessao.modoDemo) const _FaixaDemo(),
-    ]);
+    final conteudo = Column(
+      children: [
+        Expanded(
+          child: IndexedStack(index: _indice, children: _paginas),
+        ),
+        if (sessao.offline) const _FaixaOffline(),
+        if (sessao.modoDemo) const _FaixaDemo(),
+      ],
+    );
 
-    return LayoutBuilder(builder: (context, c) {
-      if (c.maxWidth < Constantes.larguraMenuLateral) {
+    return LayoutBuilder(
+      builder: (context, c) {
+        if (c.maxWidth < Constantes.larguraMenuLateral) {
+          return Scaffold(
+            body: conteudo,
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: _indice,
+              onDestinationSelected: (i) => setState(() => _indice = i),
+              destinations: [
+                for (final (icone, sel, rotulo) in destinos)
+                  NavigationDestination(
+                    icon: icone,
+                    selectedIcon: sel,
+                    label: rotulo,
+                  ),
+              ],
+            ),
+          );
+        }
         return Scaffold(
-          body: conteudo,
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _indice,
-            onDestinationSelected: (i) => setState(() => _indice = i),
-            destinations: [
-              for (final (icone, sel, rotulo) in destinos)
-                NavigationDestination(icon: icone, selectedIcon: sel, label: rotulo),
+          body: Row(
+            children: [
+              NavigationRail(
+                selectedIndex: _indice,
+                onDestinationSelected: (i) => setState(() => _indice = i),
+                labelType: NavigationRailLabelType.all,
+                leading: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: const FotoEstagiarioEditavel(tamanho: 48),
+                ),
+                destinations: [
+                  for (final (icone, sel, rotulo) in destinos)
+                    NavigationRailDestination(
+                      icon: icone,
+                      selectedIcon: sel,
+                      label: Text(rotulo),
+                    ),
+                ],
+              ),
+              const VerticalDivider(width: 1),
+              Expanded(child: conteudo),
             ],
           ),
         );
-      }
-      return Scaffold(
-        body: Row(children: [
-          NavigationRail(
-            selectedIndex: _indice,
-            onDestinationSelected: (i) => setState(() => _indice = i),
-            labelType: NavigationRailLabelType.all,
-            leading: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: const FotoEstagiarioEditavel(tamanho: 48),
-            ),
-            destinations: [
-              for (final (icone, sel, rotulo) in destinos)
-                NavigationRailDestination(
-                    icon: icone,
-                    selectedIcon: sel,
-                    label: Text(rotulo)),
-            ],
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(child: conteudo),
-        ]),
-      );
-    });
+      },
+    );
   }
 }
 
@@ -145,19 +177,29 @@ class _FaixaDemo extends StatelessWidget {
     return Material(
       color: cores.tertiaryContainer,
       child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: Row(children: [
-            Icon(Icons.info_outline, size: 18, color: cores.onTertiaryContainer),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Row(
+          children: [
+            Icon(
+              Icons.info_outline,
+              size: 18,
+              color: cores.onTertiaryContainer,
+            ),
             const SizedBox(width: 8),
             Expanded(
-              child: Text('Modo demonstração: dados fictícios',
-                  style: TextStyle(color: cores.onTertiaryContainer)),
+              child: Text(
+                'Demonstração: dados fictícios',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: cores.onTertiaryContainer),
+              ),
             ),
             TextButton(
               onPressed: context.read<SessaoController>().abrirConfiguracao,
-              child: const Text('Conectar ao servidor'),
+              child: const Text('Conectar'),
             ),
-          ]),
+          ],
+        ),
       ),
     );
   }
@@ -179,9 +221,13 @@ class _FaixaOfflineState extends State<_FaixaOffline> {
     final ok = await context.read<SessaoController>().tentarReconectar();
     if (!mounted) return;
     setState(() => _tentando = false);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(ok ? 'Conexão de volta. Dados atualizados.' : 'Ainda sem conexão.'),
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok ? 'Conexão de volta. Dados atualizados.' : 'Ainda sem conexão.',
+        ),
+      ),
+    );
   }
 
   @override
@@ -190,28 +236,39 @@ class _FaixaOfflineState extends State<_FaixaOffline> {
     final cores = Theme.of(context).colorScheme;
     final quando = sessao.salvoEm;
     final pend = sessao.pendentes;
-    final texto = StringBuffer('Sem conexão, mostrando dados salvos')
-      ..write(quando == null ? '.' : ' em ${dataHora(quando)}.');
+    // Curta para caber em uma ou duas linhas no celular pequeno.
+    final texto = StringBuffer('Sem internet')
+      ..write(
+        quando == null
+            ? ''
+            : ' · dados de ${DateFormat('dd/MM, HH:mm').format(quando)}',
+      );
     if (pend > 0) {
-      texto.write(' ${plural(pend, 'alteração será enviada', 'alterações serão enviadas')} quando a conexão voltar.');
+      texto.write(
+        ' · ${plural(pend, 'alteração na fila', 'alterações na fila')}',
+      );
     }
     return Material(
       color: cores.errorContainer,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        child: Row(children: [
-          Icon(Icons.wifi_off, size: 18, color: cores.onErrorContainer),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(texto.toString(),
+        child: Row(
+          children: [
+            Icon(Icons.wifi_off, size: 18, color: cores.onErrorContainer),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                texto.toString(),
                 key: const Key('faixa-offline'),
-                style: TextStyle(color: cores.onErrorContainer)),
-          ),
-          TextButton(
-            onPressed: _tentando ? null : _tentar,
-            child: const Text('Tentar de novo'),
-          ),
-        ]),
+                style: TextStyle(color: cores.onErrorContainer),
+              ),
+            ),
+            TextButton(
+              onPressed: _tentando ? null : _tentar,
+              child: const Text('Tentar'),
+            ),
+          ],
+        ),
       ),
     );
   }

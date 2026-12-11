@@ -2,13 +2,16 @@ import '../../core/formatos.dart';
 
 /// Ordem das listas (`ordem` em `/publicacoes` e `/busca`).
 enum OrdemPublicacoes {
-  dataDesc('data_desc', 'Mais recentes primeiro'),
-  dataAsc('data_asc', 'Mais antigas primeiro'),
-  prazo('prazo', 'Prazo mais próximo');
+  dataDesc('data_desc', 'Mais recentes primeiro', 'Recentes'),
+  dataAsc('data_asc', 'Mais antigas primeiro', 'Antigas'),
+  prazo('prazo', 'Prazo mais próximo', 'Prazo');
 
-  const OrdemPublicacoes(this.api, this.rotulo);
+  const OrdemPublicacoes(this.api, this.rotulo, this.curto);
   final String api;
   final String rotulo;
+
+  /// Cabe no botão "Ordenar" do celular.
+  final String curto;
 }
 
 /// Filtros da busca no histórico salvo (`GET /perfis/{id}/publicacoes`).
@@ -66,7 +69,8 @@ class FiltroPublicacoes {
     'pasta_id': pastaId,
     if (semPasta) 'sem_pasta': true,
     if (ordem != OrdemPublicacoes.dataDesc) 'ordem': ordem.api,
-    if (categorias.isNotEmpty) 'categoria': (categorias.toList()..sort()).join(','),
+    if (categorias.isNotEmpty)
+      'categoria': (categorias.toList()..sort()).join(','),
   };
 
   FiltroPublicacoes copyWith({
@@ -147,8 +151,9 @@ class FiltroBusca {
     }
     if (temFiltro) return null;
     if (inicio == null && fim == null) {
-      return 'Preencha pelo menos um campo: nome, OAB, parte, nº do processo, '
-          'tribunal, período ou palavra.';
+      // O período padrão (últimos 30 dias) sozinho traria o Diário inteiro.
+      return 'Preencha nome, OAB, parte ou nº do processo '
+          '(ou tribunal ou palavra).';
     }
     // Sem período o servidor usa os últimos 30 dias (cabe no limite).
     if (inicio != null &&
@@ -235,11 +240,11 @@ class TermoBusca {
 
 /// Texto curto com o que foi pedido na busca ao vivo.
 String descreverBusca(FiltroBusca f) => [
-      if (f.nome.isNotEmpty) f.nome,
-      if (f.oab.isNotEmpty) 'OAB ${f.oab}/${f.uf}',
-      if (f.parte.isNotEmpty) 'Parte: ${f.parte}',
-      if (f.processo.isNotEmpty) 'Processo ${f.processo}',
-      if (f.tribunal.isNotEmpty) f.tribunal,
-      f.inicio == null ? 'Últimos 30 dias' : periodo(f.inicio, f.fim),
-      if (f.texto.isNotEmpty) '"${f.texto}"',
-    ].join(' · ');
+  if (f.nome.isNotEmpty) f.nome,
+  if (f.oab.isNotEmpty) 'OAB ${f.oab}/${f.uf}',
+  if (f.parte.isNotEmpty) 'Parte: ${f.parte}',
+  if (f.processo.isNotEmpty) 'Processo ${f.processo}',
+  if (f.tribunal.isNotEmpty) f.tribunal,
+  f.inicio == null ? 'Últimos 30 dias' : periodo(f.inicio, f.fim),
+  if (f.texto.isNotEmpty) '"${f.texto}"',
+].join(' · ');
