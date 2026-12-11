@@ -1,11 +1,9 @@
-// Modo offline, aba Salvas (pastas) e e-mail de teste.
+// Modo offline e aba Salvas (pastas).
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pje_publicacoes/core/armazenamento_local.dart';
-import 'package:pje_publicacoes/core/erros.dart';
 import 'package:pje_publicacoes/data/models/filtros.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
-import 'package:pje_publicacoes/features/perfil/perfil_page.dart';
 import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
 import 'package:pje_publicacoes/features/salvas/lista_filtrada_page.dart';
 
@@ -207,36 +205,9 @@ void main() {
     });
   });
 
-  testWidgets('e-mail de teste no perfil', (tester) async {
-    final repo = FakePjeRepository();
-    await montarApp(tester, repo: repo);
+  testWidgets('perfil não tem mais o e-mail de teste', (tester) async {
+    await montarApp(tester, repo: FakePjeRepository());
     await irPara(tester, 'Perfil');
-    await tocarVisivel(
-      tester,
-      find.text('Enviar e-mail de teste'),
-      pagina: PerfilPage,
-    );
-    expect(repo.emailsDeTeste, ['maria@exemplo.com']);
-    expect(find.textContaining('E-mail de teste enviado'), findsOneWidget);
-  });
-
-  testWidgets('falha de SMTP mostra a mensagem do servidor', (tester) async {
-    final repo = FakePjeRepository(
-      simularErro: (op) => op == 'enviarEmailTeste'
-          ? const ApiException(
-              'email_falhou',
-              'O servidor de e-mail recusou a senha.',
-              status: 502,
-            )
-          : null,
-    );
-    await montarApp(tester, repo: repo);
-    await irPara(tester, 'Perfil');
-    await tocarVisivel(
-      tester,
-      find.text('Enviar e-mail de teste'),
-      pagina: PerfilPage,
-    );
-    expect(find.text('O servidor de e-mail recusou a senha.'), findsOneWidget);
+    expect(find.text('Enviar e-mail de teste'), findsNothing);
   });
 }

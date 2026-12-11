@@ -187,61 +187,64 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
     final perfil = sessao.perfil;
     final offline = sessao.offline;
     final r = _resumo;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_data == null ? 'Hoje' : 'Resumo do dia'),
-        actions: [
-          const BotaoAjuda(falas: Ajudas.hoje),
-          // No computador não há "puxar para baixo": botão Atualizar.
-          if (telaLarga(context))
-            AcaoTopo(
-              key: const Key('resumo-atualizar-topo'),
-              icone: Icons.refresh,
-              rotulo: 'Atualizar',
-              dica: 'Procurar publicações novas',
-              aoTocar: _carregando ? null : _atualizar,
-            ),
-          BotaoSelecionar(selecao: _selecao),
-          PopupMenuButton<String>(
-            tooltip: 'Mais opções',
-            onSelected: (v) => switch (v) {
-              'lidas' => _marcarTodas(),
-              'pdf' => _baixarPdf(),
-              _ => _enviarEmail(),
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: 'pdf',
-                enabled: r != null,
-                child: const Text('Baixar PDF do resumo'),
+    // No computador, a barra fica na coluna da lista (ver ListaComDetalhe).
+    return ListaComDetalhe(
+      lista: Scaffold(
+        appBar: AppBar(
+          title: Text(_data == null ? 'Hoje' : 'Resumo do dia'),
+          actions: [
+            const BotaoAjuda(falas: Ajudas.hoje),
+            // No computador não há "puxar para baixo": botão Atualizar.
+            if (telaLarga(context))
+              AcaoTopo(
+                key: const Key('resumo-atualizar-topo'),
+                icone: Icons.refresh,
+                rotulo: 'Atualizar',
+                dica: 'Procurar publicações novas',
+                aoTocar: _carregando ? null : _atualizar,
               ),
-              PopupMenuItem(
-                value: 'lidas',
-                enabled: (r?.novas ?? 0) > 0,
-                child: const Text('Marcar todas do dia como lidas'),
-              ),
-              PopupMenuItem(
-                value: 'email',
-                enabled: perfil.email.isNotEmpty && r != null && !offline,
-                child: Text(
-                  perfil.email.isEmpty
-                      ? 'Enviar por e-mail (cadastre um e-mail no perfil)'
-                      : 'Enviar resumo por e-mail',
+            BotaoSelecionar(selecao: _selecao),
+            PopupMenuButton<String>(
+              tooltip: 'Mais opções',
+              onSelected: (v) => switch (v) {
+                'lidas' => _marcarTodas(),
+                'pdf' => _baixarPdf(),
+                _ => _enviarEmail(),
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'pdf',
+                  enabled: r != null,
+                  child: const Text('Baixar PDF do resumo'),
                 ),
-              ),
-            ],
-          ),
-        ],
-      ),
-      bottomNavigationBar: BarraSelecao(
-        selecao: _selecao,
-        titulo: _data == null ? 'Hoje' : 'Resumo de ${dataCurta(_data!)}',
-        todas: () => _resumo?.publicacoes ?? const [],
-        aoAlterar: (_) => recarregar(),
-      ),
-      body: ListenableBuilder(
-        listenable: _selecao,
-        builder: (_, _) => _corpo(r),
+                PopupMenuItem(
+                  value: 'lidas',
+                  enabled: (r?.novas ?? 0) > 0,
+                  child: const Text('Marcar todas do dia como lidas'),
+                ),
+                PopupMenuItem(
+                  value: 'email',
+                  enabled: perfil.email.isNotEmpty && r != null && !offline,
+                  child: Text(
+                    perfil.email.isEmpty
+                        ? 'Enviar por e-mail (cadastre um e-mail no perfil)'
+                        : 'Enviar resumo por e-mail',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        bottomNavigationBar: BarraSelecao(
+          selecao: _selecao,
+          titulo: _data == null ? 'Hoje' : 'Resumo de ${dataCurta(_data!)}',
+          todas: () => _resumo?.publicacoes ?? const [],
+          aoAlterar: (_) => recarregar(),
+        ),
+        body: ListenableBuilder(
+          listenable: _selecao,
+          builder: (_, _) => _corpo(r),
+        ),
       ),
     );
   }
@@ -317,7 +320,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
         ),
       ),
     );
-    return ListaComDetalhe(lista: lista);
+    return lista;
   }
 }
 

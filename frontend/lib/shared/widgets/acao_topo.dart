@@ -26,7 +26,7 @@ class AcaoTopo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!telaLarga(context)) {
+    if (!RotulosTopo.mostrar(context)) {
       return IconButton(
         tooltip: dica,
         isSelected: selecionado,
@@ -50,4 +50,23 @@ class AcaoTopo extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Diz aos botões do topo se cabem os nomes. No computador, a barra fica
+/// na coluna da lista (mais estreita que a tela): lá quem decide é a
+/// largura da coluna.
+class RotulosTopo extends InheritedWidget {
+  const RotulosTopo({super.key, required this.cabem, required super.child});
+
+  final bool cabem;
+
+  /// Largura de coluna a partir da qual os nomes cabem ao lado dos ícones.
+  static const larguraMinima = 560.0;
+
+  static bool mostrar(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<RotulosTopo>()?.cabem ??
+      telaLarga(context);
+
+  @override
+  bool updateShouldNotify(RotulosTopo old) => old.cabem != cabem;
 }

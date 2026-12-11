@@ -41,28 +41,49 @@ abstract interface class PjeRepository {
   /// Define a lista completa de pastas da publicação (qualquer pasta já a
   /// deixa salva; funciona com item da busca ao vivo).
   Future<Publicacao> definirPastas(
-      int perfilId, int publicacaoId, List<int> pastas);
+    int perfilId,
+    int publicacaoId,
+    List<int> pastas,
+  );
 
   Future<List<Pasta>> listarPastas(int perfilId);
   Future<Pasta> criarPasta(int perfilId, String nome, {String cor = ''});
-  Future<Pasta> atualizarPasta(int perfilId, int pastaId,
-      {required String nome, String cor = ''});
+  Future<Pasta> atualizarPasta(
+    int perfilId,
+    int pastaId, {
+    required String nome,
+    String cor = '',
+  });
   Future<void> excluirPasta(int perfilId, int pastaId);
 
   Future<Resumo> resumo(int perfilId, {DateTime? data});
   Future<Resumo> enviarResumo(int perfilId, {DateTime? data});
 
   /// Busca ao vivo no PJe, feita pelo servidor no Brasil.
-  Future<Pagina> buscarNoPje(FiltroBusca filtro, {int? perfilId, int pagina = 1});
+  Future<Pagina> buscarNoPje(
+    FiltroBusca filtro, {
+    int? perfilId,
+    int pagina = 1,
+  });
 
   /// Encaminha a publicação por e-mail, na voz do estagiário (texto completo,
   /// anotação e, se [incluirAnexos], os anexos).
-  Future<void> encaminharPorEmail(int perfilId, int publicacaoId,
-      {required String para, String mensagem = '', bool incluirAnexos = true});
+  Future<void> encaminharPorEmail(
+    int perfilId,
+    int publicacaoId, {
+    required String para,
+    String mensagem = '',
+    bool incluirAnexos = true,
+  });
 
   /// Anexa foto ou documento à anotação (até 10 MB). Guarda a publicação no perfil.
-  Future<Anexo> anexar(int perfilId, int publicacaoId,
-      {required String nome, required List<int> bytes, required String tipo});
+  Future<Anexo> anexar(
+    int perfilId,
+    int publicacaoId, {
+    required String nome,
+    required List<int> bytes,
+    required String tipo,
+  });
   Future<Uint8List> baixarAnexo(int perfilId, int publicacaoId, int anexoId);
   Future<void> excluirAnexo(int perfilId, int publicacaoId, int anexoId);
 

@@ -18,9 +18,17 @@ const celularPequeno = Size(320, 568);
 const tablet = Size(820, 1180);
 const computador = Size(1366, 768);
 
-const erroChave = ApiException(CodigosErro.chaveInvalida, MensagensErro.chaveInvalida, status: 401);
+const erroChave = ApiException(
+  CodigosErro.chaveInvalida,
+  MensagensErro.chaveInvalida,
+  status: 401,
+);
 const erroRede = ApiException(CodigosErro.semConexao, MensagensErro.semConexao);
-const erroLimite = ApiException(CodigosErro.pjeLimite, MensagensErro.pjeLimite, status: 503);
+const erroLimite = ApiException(
+  CodigosErro.pjeLimite,
+  MensagensErro.pjeLimite,
+  status: 503,
+);
 
 Future<void> prepararFormatos() => iniciarFormatos();
 
@@ -36,9 +44,11 @@ void definirTamanho(WidgetTester tester, Size tamanho) {
 Future<void> salvarExemplos(FakePjeRepository repo, {int perfilId = 1}) async {
   final audiencia = await repo.criarPasta(perfilId, 'Audiência');
   final citacao = await repo.criarPasta(perfilId, 'Citação');
-  final todas = (await repo.listarPublicacoes(perfilId, const FiltroPublicacoes(),
-          itensPorPagina: 100))
-      .itens;
+  final todas = (await repo.listarPublicacoes(
+    perfilId,
+    const FiltroPublicacoes(),
+    itensPorPagina: 100,
+  )).itens;
   var n = 0;
   for (final p in todas) {
     if (p.texto.contains('audiência')) {
@@ -68,7 +78,10 @@ Future<SessaoController> montarApp(
 }) async {
   definirTamanho(tester, tamanho);
   SharedPreferences.setMockInitialValues(
-      conectado ? {'servidor': 'http://servidor-teste', 'chave': 'chave-teste'} : {});
+    conectado
+        ? {'servidor': 'http://servidor-teste', 'chave': 'chave-teste'}
+        : {},
+  );
   final prefs = await SharedPreferences.getInstance();
   final r = repo ?? FakePjeRepository();
   final sessao = SessaoController(
@@ -77,19 +90,28 @@ Future<SessaoController> montarApp(
     criarDemo: FakePjeRepository.new,
     armazenamento: armazenamento,
   );
-  await tester.pumpWidget(MediaQuery(
-    data: MediaQueryData(size: tamanho, textScaler: TextScaler.linear(escalaTexto)),
-    child: PjeApp(
-      sessao: sessao,
-      exportador: ExportadorPdf(podeCompartilhar: true, salvar: (bytes, nome) async {
-        pdfsGerados?.add((nome, bytes.length));
-        return nome;
-      }, salvarArquivo: (bytes, nome, tipo) async {
-        arquivosGerados?.add((nome, bytes));
-        return nome;
-      }),
+  await tester.pumpWidget(
+    MediaQuery(
+      data: MediaQueryData(
+        size: tamanho,
+        textScaler: TextScaler.linear(escalaTexto),
+      ),
+      child: PjeApp(
+        sessao: sessao,
+        exportador: ExportadorPdf(
+          podeCompartilhar: true,
+          salvar: (bytes, nome) async {
+            pdfsGerados?.add((nome, bytes.length));
+            return nome;
+          },
+          salvarArquivo: (bytes, nome, tipo) async {
+            arquivosGerados?.add((nome, bytes));
+            return nome;
+          },
+        ),
+      ),
     ),
-  ));
+  );
   if (!esperar) {
     sessao.iniciar();
     await tester.pump();
@@ -102,29 +124,32 @@ Future<SessaoController> montarApp(
 
 /// Encontra um rótulo dentro da barra/menu de navegação.
 Finder naNavegacao(String rotulo) => find.descendant(
-      of: find.byWidgetPredicate(
-          (w) => w is NavigationBar || w is NavigationRail),
-      matching: find.byWidgetPredicate((w) =>
-          w is Text &&
-          w.data == rotulo),
-    );
+  of: find.byWidgetPredicate((w) => w is NavigationBar || w is NavigationRail),
+  matching: find.byWidgetPredicate((w) => w is Text && w.data == rotulo),
+);
 
 /// Arrasta a lista da tela visível para baixo (puxar para atualizar).
 Future<void> puxarParaAtualizar(WidgetTester tester) async {
   await tester.fling(
-      find.descendant(
-              of: find.byType(RefreshIndicator), matching: find.byType(Scrollable))
-          .first,
-      const Offset(0, 400),
-      1000);
+    find
+        .descendant(
+          of: find.byType(RefreshIndicator),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+    const Offset(0, 400),
+    1000,
+  );
   await tester.pumpAndSettle();
 }
 
 /// Publicações mostradas nos cartões da tela (o cartão não mostra o texto).
 List<Publicacao> cartoes(WidgetTester tester) => [
-      for (final c in tester.widgetList<PublicacaoCard>(find.byType(PublicacaoCard)))
-        c.publicacao,
-    ];
+  for (final c in tester.widgetList<PublicacaoCard>(
+    find.byType(PublicacaoCard),
+  ))
+    c.publicacao,
+];
 
 /// Abre a janela Filtrar, deixa [mexer] escolher e aplica.
 Future<void> filtrar(WidgetTester tester, Future<void> Function() mexer) async {
@@ -140,23 +165,40 @@ Future<void> irPara(WidgetTester tester, String aba) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> escolherNoDropdown(WidgetTester tester, Key campo, String valor) async {
+Future<void> escolherNoDropdown(
+  WidgetTester tester,
+  Key campo,
+  String valor,
+) async {
   await tester.ensureVisible(find.byKey(campo));
   await tester.tap(find.byKey(campo));
   await tester.pumpAndSettle();
-  await tester.scrollUntilVisible(find.text(valor).hitTestable(), 48,
-      scrollable: find.byType(Scrollable).last);
+  await tester.scrollUntilVisible(
+    find.text(valor).hitTestable(),
+    48,
+    scrollable: find.byType(Scrollable).last,
+  );
   await tester.tap(find.text(valor).hitTestable().last);
   await tester.pumpAndSettle();
 }
 
 /// Rola até o elemento ficar no meio da tela e toca nele.
-Future<void> tocarVisivel(WidgetTester tester, Finder alvo, {Type? pagina}) async {
+Future<void> tocarVisivel(
+  WidgetTester tester,
+  Finder alvo, {
+  Type? pagina,
+}) async {
   if (alvo.evaluate().isEmpty && pagina != null) {
-    await tester.scrollUntilVisible(alvo, 120,
-        scrollable: find
-            .descendant(of: find.byType(pagina), matching: find.byType(Scrollable))
-            .first);
+    await tester.scrollUntilVisible(
+      alvo,
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(pagina),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
   }
   await Scrollable.ensureVisible(tester.element(alvo), alignment: 0.5);
   await tester.pumpAndSettle();
@@ -166,10 +208,13 @@ Future<void> tocarVisivel(WidgetTester tester, Finder alvo, {Type? pagina}) asyn
 
 /// Rola o formulário de perfil até o botão e toca nele.
 Future<void> tocarNoFormulario(WidgetTester tester, Finder alvo) async {
-  await tester.scrollUntilVisible(alvo, 200,
-      scrollable: find
-          .descendant(of: find.byType(Form), matching: find.byType(Scrollable))
-          .first);
+  await tester.scrollUntilVisible(
+    alvo,
+    200,
+    scrollable: find
+        .descendant(of: find.byType(Form), matching: find.byType(Scrollable))
+        .first,
+  );
   await Scrollable.ensureVisible(tester.element(alvo), alignment: 0.5);
   await tester.pumpAndSettle();
   await tester.tap(alvo);

@@ -15,7 +15,8 @@ String textoDoLink(Publicacao p) => [
 ].where((s) => s.isNotEmpty).join('\n');
 
 /// Botão "Exportar": compartilhar o PDF (com anotação e anexos), baixar o
-/// PDF no aparelho ou compartilhar o link (título e link).
+/// PDF no aparelho, baixar o documento original (PDF oficial, quando há
+/// [baixarOriginal]) ou compartilhar o link (título e link).
 /// [gerarPdf] recebe `baixar: true` para guardar em vez de compartilhar.
 /// Sem [podeCompartilharPdf] (computador, navegador) só aparece Baixar.
 Future<void> abrirExportar(
@@ -23,6 +24,7 @@ Future<void> abrirExportar(
   Publicacao p, {
   required Future<void> Function({bool baixar}) gerarPdf,
   bool podeCompartilharPdf = true,
+  Future<void> Function()? baixarOriginal,
 }) async {
   final escolha = await showModalBottomSheet<String>(
     context: context,
@@ -54,6 +56,16 @@ Future<void> abrirExportar(
             subtitle: const Text('Guarda o PDF completo neste aparelho'),
             onTap: () => Navigator.pop(ctx, 'baixar'),
           ),
+          if (baixarOriginal != null)
+            ListTile(
+              key: const Key('exportar-original'),
+              leading: const Icon(Icons.verified_outlined),
+              title: const Text('Baixar documento original'),
+              subtitle: const Text(
+                'PDF oficial da comunicação, como saiu no Diário',
+              ),
+              onTap: () => Navigator.pop(ctx, 'original'),
+            ),
           ListTile(
             key: const Key('compartilhar-link'),
             leading: const Icon(Icons.link),
@@ -71,6 +83,10 @@ Future<void> abrirExportar(
     ),
   );
   if (escolha == null || !context.mounted) return;
+  if (escolha == 'original') {
+    await baixarOriginal?.call();
+    return;
+  }
   if (escolha == 'pdf' || escolha == 'baixar') {
     await gerarPdf(baixar: escolha == 'baixar');
     return;

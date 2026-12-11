@@ -76,51 +76,52 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      bottomNavigationBar: BarraSelecao(
-        selecao: _selecao,
-        titulo: widget.titulo,
-        todas: () => _lista.itens,
-        aoAlterar: (novas) => novas.forEach(_lista.substituir),
-      ),
-      appBar: AppBar(
-        title: Text(widget.titulo),
-        actions: [
-          BotaoSelecionar(selecao: _selecao),
-          AcaoTopo(
-            icone: Icons.picture_as_pdf_outlined,
-            rotulo: 'PDF',
-            dica: 'Baixar PDF desta lista',
-            aoTocar: _pdf,
-          ),
-          AcaoTopo(
-            key: const Key('lista-zip'),
-            icone: Icons.folder_zip_outlined,
-            rotulo: 'ZIP',
-            dica: 'Baixar ZIP (PDFs e anexos)',
-            aoTocar: () => baixarZip(context, widget.titulo, widget.filtro),
-          ),
-        ],
-      ),
-      body: ListenableBuilder(
-        listenable: _lista,
-        builder: (context, _) {
-          final l = _lista;
-          if (l.carregando && !l.carregouAlgumaVez) return const Carregando();
-          if (l.erro != null) {
-            return EstadoErro(erro: l.erro!, aoTentarDeNovo: l.carregar);
-          }
-          if (l.itens.isEmpty) {
-            return const EstadoVazio(
-              icone: Icons.bookmark_border,
-              titulo: 'Nada aqui ainda',
-              texto:
-                  'Toque no marcador de uma publicação para salvá-la e '
-                  'escolher a pasta.',
-            );
-          }
-          return ListaComDetalhe(
-            lista: LarguraLimitada(
+    // No computador, a barra fica na coluna da lista (ver ListaComDetalhe).
+    return ListaComDetalhe(
+      lista: Scaffold(
+        bottomNavigationBar: BarraSelecao(
+          selecao: _selecao,
+          titulo: widget.titulo,
+          todas: () => _lista.itens,
+          aoAlterar: (novas) => novas.forEach(_lista.substituir),
+        ),
+        appBar: AppBar(
+          title: Text(widget.titulo),
+          actions: [
+            BotaoSelecionar(selecao: _selecao),
+            AcaoTopo(
+              icone: Icons.picture_as_pdf_outlined,
+              rotulo: 'PDF',
+              dica: 'Baixar PDF desta lista',
+              aoTocar: _pdf,
+            ),
+            AcaoTopo(
+              key: const Key('lista-zip'),
+              icone: Icons.folder_zip_outlined,
+              rotulo: 'ZIP',
+              dica: 'Baixar ZIP (PDFs e anexos)',
+              aoTocar: () => baixarZip(context, widget.titulo, widget.filtro),
+            ),
+          ],
+        ),
+        body: ListenableBuilder(
+          listenable: _lista,
+          builder: (context, _) {
+            final l = _lista;
+            if (l.carregando && !l.carregouAlgumaVez) return const Carregando();
+            if (l.erro != null) {
+              return EstadoErro(erro: l.erro!, aoTentarDeNovo: l.carregar);
+            }
+            if (l.itens.isEmpty) {
+              return const EstadoVazio(
+                icone: Icons.bookmark_border,
+                titulo: 'Nada aqui ainda',
+                texto:
+                    'Toque no marcador de uma publicação para salvá-la e '
+                    'escolher a pasta.',
+              );
+            }
+            return LarguraLimitada(
               child: ListaPublicacoes(
                 selecao: _selecao,
                 lista: l,
@@ -128,9 +129,9 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
                     abrirDetalhe(context, p, aoAlterar: l.substituir),
                 aoSalvar: _mudou,
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

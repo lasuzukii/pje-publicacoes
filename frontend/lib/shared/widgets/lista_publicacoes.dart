@@ -44,7 +44,9 @@ class ListaPublicacoes extends StatelessWidget {
     final sel = selecao;
     if (sel == null) return _lista(context);
     return ListenableBuilder(
-        listenable: sel, builder: (context, _) => _lista(context));
+      listenable: sel,
+      builder: (context, _) => _lista(context),
+    );
   }
 
   Widget _lista(BuildContext context) {
@@ -68,7 +70,8 @@ class ListaPublicacoes extends StatelessWidget {
             selecionado: estaAberta(context, p),
             marcada: sel != null && sel.ativa ? sel.contem(p) : null,
             aoMarcar: sel == null ? null : () => sel.alternar(p),
-            acao: acaoDoItem?.call(p) ??
+            acao:
+                acaoDoItem?.call(p) ??
                 (aoSalvar == null
                     ? null
                     : BotaoSalvar(publicacao: p, aoMudar: aoSalvar!)),
@@ -95,11 +98,15 @@ class _Rodape extends StatelessWidget {
     if (lista.erroMais != null) {
       return Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(children: [
-          Text(mensagemDeErro(lista.erroMais!), textAlign: TextAlign.center),
-          TextButton(
-              onPressed: lista.carregarMais, child: const Text('Tentar de novo')),
-        ]),
+        child: Column(
+          children: [
+            Text(mensagemDeErro(lista.erroMais!), textAlign: TextAlign.center),
+            TextButton(
+              onPressed: lista.carregarMais,
+              child: const Text('Tentar de novo'),
+            ),
+          ],
+        ),
       );
     }
     if (lista.temMais) {

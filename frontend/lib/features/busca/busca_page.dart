@@ -249,6 +249,26 @@ class _BuscaPageState extends State<BuscaPage> {
   Widget build(BuildContext context) {
     final sessao = context.watch<SessaoController>();
     _receberPedido(sessao);
+    return LayoutBuilder(
+      builder: (context, c) {
+        // Depois da 1ª busca no computador: a barra e os resultados ficam
+        // na coluna da lista e a publicação aberta na coluna da direita.
+        final modoLista =
+            !sessao.offline &&
+            c.maxWidth >= larguraListaDetalhe &&
+            !_formAberto &&
+            _filtroAtual != null;
+        final tela = _tela(context, sessao, modoLista: modoLista);
+        return modoLista ? ListaComDetalhe(lista: tela) : tela;
+      },
+    );
+  }
+
+  Widget _tela(
+    BuildContext context,
+    SessaoController sessao, {
+    required bool modoLista,
+  }) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Geral'),
@@ -294,24 +314,18 @@ class _BuscaPageState extends State<BuscaPage> {
                 return ListenableBuilder(
                   listenable: _lista,
                   builder: (context, _) {
+                    if (modoLista) {
+                      // O formulário vira uma faixa no topo da lista.
+                      return Column(
+                        children: [
+                          _resumoDaBusca(context),
+                          Expanded(
+                            child: _resultado(context, cabecalhoForm: false),
+                          ),
+                        ],
+                      );
+                    }
                     if (largo) {
-                      // Depois da 1ª busca o formulário vira uma faixa no topo e
-                      // lista + detalhe ocupam a tela.
-                      if (!_formAberto && _filtroAtual != null) {
-                        return Column(
-                          children: [
-                            _resumoDaBusca(context),
-                            Expanded(
-                              child: ListaComDetalhe(
-                                lista: _resultado(
-                                  context,
-                                  cabecalhoForm: false,
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      }
                       return DivisaoArrastavel(
                         nome: 'geral-formulario',
                         fracaoInicial: .34,
