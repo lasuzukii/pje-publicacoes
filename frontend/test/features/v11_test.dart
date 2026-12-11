@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pje_publicacoes/core/categorias.dart';
 import 'package:pje_publicacoes/core/prazos.dart';
 import 'package:pje_publicacoes/core/voz.dart';
 import 'package:pje_publicacoes/data/models/filtros.dart';
@@ -158,13 +159,12 @@ void main() {
     testWidgets('baixar ZIP de uma pasta com PDFs e anexos', (tester) async {
       final repo = FakePjeRepository();
       final arquivos = <(String, List<int>)>[];
+      final pasta = await repo.criarPasta(1, 'Cliente Silva');
       final sessao = await montarApp(
         tester,
         repo: repo,
         arquivosGerados: arquivos,
       );
-      final pastas = await repo.listarPastas(sessao.perfil.id);
-      final pasta = pastas.first;
       final todas = await repo.listarPublicacoes(
         sessao.perfil.id,
         const FiltroPublicacoes(),
@@ -216,21 +216,21 @@ void main() {
     testWidgets('ordenar publicações por prazo e por data', (tester) async {
       await montarApp(tester);
       await irPara(tester, 'Buscar');
-      await tester.tap(find.byKey(const Key('ordem')));
+      await tester.tap(find.byKey(const Key('botao-ordenar')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('ordem-prazo')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('aviso-ordem-prazo')), findsOneWidget);
-      expect(find.text('Prazo mais próximo'), findsOneWidget);
+
+      expect(find.widgetWithText(FilledButton, 'Prazo mais próximo'), findsOneWidget);
       // Na lista aparece a data, não os dias.
       expect(find.textContaining(RegExp(r'Prazo: \d+ dia')), findsNothing);
 
-      await tester.tap(find.byKey(const Key('ordem')));
+      await tester.tap(find.byKey(const Key('botao-ordenar')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('ordem-data_asc')));
       await tester.pumpAndSettle();
-      expect(find.text('Mais antigas primeiro'), findsOneWidget);
-      expect(find.byKey(const Key('aviso-ordem-prazo')), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Mais antigas primeiro'), findsOneWidget);
+
       expect(tester.takeException(), isNull);
     });
 
@@ -250,8 +250,7 @@ void main() {
       expect(find.text('3 selecionadas'), findsOneWidget);
 
       // Pôr todas numa pasta pronta.
-      final pastas = await repo.listarPastas(sessao.perfil.id);
-      final citacao = pastas.firstWhere((x) => x.nome == 'Citação');
+      final citacao = await repo.criarPasta(sessao.perfil.id, 'Citação');
       await tester.tap(find.byKey(const Key('lote-pasta')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('lote-pasta-${citacao.id}')));
@@ -292,46 +291,37 @@ void main() {
       expect(find.byKey(const Key('barra-selecao')), findsNothing);
     });
 
-    testWidgets('pastas prontas viram etiqueta e filtro', (tester) async {
+    testWidgets('categoria em todo cartão e filtro por categoria',
+        (tester) async {
       final repo = FakePjeRepository();
       final sessao = await montarApp(tester, repo: repo);
-      final pastas = await repo.listarPastas(sessao.perfil.id);
-      expect(
-        [for (final x in pastas) x.nome],
-        unorderedEquals([
-          'Audiência',
-          'Citação',
-          'Intimação',
-          'Notificação',
-          'Edital',
-          'Sentença',
-          'Decisão',
-          'Despacho',
-        ]),
-      );
-      // Nada vem salvo sozinho.
-      expect(pastas.every((x) => x.total == 0), isTrue);
-      final todas = await repo.listarPublicacoes(
+      // Nada vem salvo sozinho nem há pastas prontas.
+      expect(await repo.listarPastas(sessao.perfil.id), isEmpty);
+      final salvas = await repo.listarPublicacoes(
         sessao.perfil.id,
         const FiltroPublicacoes(somenteFavoritas: true),
       );
-      expect(todas.total, 0);
+      expect(salvas.total, 0);
 
-      final pub = (await repo.listarPublicacoes(
-        sessao.perfil.id,
-        const FiltroPublicacoes(),
-      )).itens.first;
-      await repo.definirPastas(sessao.perfil.id, pub.id, [pastas.first.id]);
       await irPara(tester, 'Buscar');
-      await tester.tap(find.byKey(const Key('filtro-pasta')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(Key('escolher-pasta-${pastas.first.id}')));
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(Key('etiqueta-pasta-${pastas.first.id}')),
-        findsWidgets,
-      );
-      expect(find.text('Audiência'), findsWidgets);
+      final antes = cartoes(tester);
+      expect(antes, isNotEmpty);
+      // Cada cartão tem a etiqueta da sua categoria.
+      for (final p in antes) {
+        expect(
+            find.descendant(
+                of: find.byKey(ValueKey('pub-${p.id}')),
+                matching: find.byKey(Key('categoria-${p.categoria.id}'))),
+            findsOneWidget);
+      }
+      await filtrar(tester, () async {
+        await tester.tap(find.byKey(const Key('filtro-categoria-citacao')));
+        await tester.pumpAndSettle();
+      });
+      final depois = cartoes(tester);
+      expect(depois, isNotEmpty);
+      expect(depois.every((p) => p.categoria == Categoria.citacao), isTrue);
+      expect(find.text('Filtrar (1)'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

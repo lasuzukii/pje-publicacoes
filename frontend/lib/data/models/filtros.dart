@@ -23,7 +23,11 @@ class FiltroPublicacoes {
     this.pastaId,
     this.semPasta = false,
     this.ordem = OrdemPublicacoes.dataDesc,
+    this.categorias = const {},
   });
+
+  /// Só destas categorias (ids de `Categoria`, ex.: intimacao). Vazio = todas.
+  final Set<String> categorias;
 
   /// Com [OrdemPublicacoes.prazo] só vêm as que têm prazo ou audiência por vir.
   final OrdemPublicacoes ordem;
@@ -47,6 +51,7 @@ class FiltroPublicacoes {
       fim == null &&
       tribunal.isEmpty &&
       pastaId == null &&
+      categorias.isEmpty &&
       !semPasta &&
       !somenteNaoLidas &&
       !somenteFavoritas;
@@ -61,6 +66,7 @@ class FiltroPublicacoes {
     'pasta_id': pastaId,
     if (semPasta) 'sem_pasta': true,
     if (ordem != OrdemPublicacoes.dataDesc) 'ordem': ordem.api,
+    if (categorias.isNotEmpty) 'categoria': (categorias.toList()..sort()).join(','),
   };
 
   FiltroPublicacoes copyWith({
@@ -72,6 +78,7 @@ class FiltroPublicacoes {
     bool? somenteFavoritas,
     OrdemPublicacoes? ordem,
     int? Function()? pastaId,
+    Set<String>? categorias,
   }) => FiltroPublicacoes(
     q: q ?? this.q,
     inicio: inicio != null ? inicio() : this.inicio,
@@ -82,7 +89,17 @@ class FiltroPublicacoes {
     pastaId: pastaId != null ? pastaId() : this.pastaId,
     semPasta: semPasta,
     ordem: ordem ?? this.ordem,
+    categorias: categorias ?? this.categorias,
   );
+
+  /// Quantos filtros estão ligados (para o selo do botão Filtrar).
+  int get quantosFiltros =>
+      (inicio != null || fim != null ? 1 : 0) +
+      (tribunal.isNotEmpty ? 1 : 0) +
+      (somenteNaoLidas ? 1 : 0) +
+      (somenteFavoritas ? 1 : 0) +
+      (pastaId != null ? 1 : 0) +
+      categorias.length;
 }
 
 /// Filtros da busca ao vivo no PJe (`GET /busca`).

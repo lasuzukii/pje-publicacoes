@@ -64,6 +64,7 @@ void main() {
   });
 
   test('lida, salva e nota offline vão para a fila e são enviadas na volta', () async {
+    await servidor.criarPasta(1, 'Cliente Silva');
     await cache.preCarregar(1);
     final alvo = (await cache.listarPublicacoes(1, const FiltroPublicacoes(somenteNaoLidas: true))).itens.first;
     final pastas = await cache.listarPastas(1);

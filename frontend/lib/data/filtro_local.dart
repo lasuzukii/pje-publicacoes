@@ -56,6 +56,9 @@ bool bateFiltro(Publicacao p, FiltroPublicacoes f) {
   if (f.somenteNaoLidas && p.lida) return false;
   if (f.somenteFavoritas && !p.favorita) return false;
   if (f.pastaId != null && !p.pastas.contains(f.pastaId)) return false;
+  if (f.categorias.isNotEmpty && !f.categorias.contains(p.categoria.id)) {
+    return false;
+  }
   if (f.semPasta && (!p.favorita || p.pastas.isNotEmpty)) return false;
   return bateTexto(p, f.q);
 }

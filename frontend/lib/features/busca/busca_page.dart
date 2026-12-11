@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/ajudas.dart';
+import '../../shared/widgets/ajuda.dart';
 import '../../core/formatos.dart';
 import '../../core/prazos.dart';
 import '../../core/voz.dart';
@@ -11,7 +13,7 @@ import '../../shared/lista_paginada.dart';
 import '../../shared/painel_detalhe.dart';
 import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
-import '../../shared/widgets/ordem.dart';
+import '../../shared/widgets/filtrar_ordenar.dart';
 import '../../shared/widgets/salvar.dart';
 import '../../shared/widgets/seletores.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
@@ -35,6 +37,9 @@ class _BuscaPageState extends State<BuscaPage> {
   final _texto = TextEditingController();
   String _tribunal = '';
   OrdemPublicacoes _ordem = OrdemPublicacoes.dataDesc;
+
+  /// Filtro por categoria nos resultados carregados.
+  Set<String> _categorias = {};
   int _pedidoVisto = 0;
   DateTime? _inicio;
   DateTime? _fim;
@@ -235,7 +240,10 @@ class _BuscaPageState extends State<BuscaPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Geral'),
-        actions: [BotaoSelecionar(selecao: _selecao)],
+        actions: [
+          const BotaoAjuda(falas: Ajudas.geral),
+          BotaoSelecionar(selecao: _selecao),
+        ],
       ),
       bottomNavigationBar: BarraSelecao(
         selecao: _selecao,
@@ -308,6 +316,32 @@ class _BuscaPageState extends State<BuscaPage> {
     );
   }
 
+  /// Filtra pelas categorias escolhidas e ordena (itens já carregados).
+  List<Publicacao> _organizar(List<Publicacao> itens) => ordenarLista(
+        _categorias.isEmpty
+            ? itens
+            : [
+                for (final p in itens)
+                  if (_categorias.contains(p.categoria.id)) p,
+              ],
+        _ordem,
+      );
+
+  Future<void> _abrirFiltrar() async {
+    final f = await abrirFiltrar(
+      context,
+      FiltroPublicacoes(categorias: _categorias),
+      semTribunalEPeriodo: true,
+      mostrarNaoLidas: false,
+    );
+    if (f != null && mounted) setState(() => _categorias = f.categorias);
+  }
+
+  Future<void> _abrirOrdenar() async {
+    final o = await abrirOrdenar(context, _ordem);
+    if (o != null && mounted) setState(() => _ordem = o);
+  }
+
   Widget _formulario(BuildContext context) {
     final tema = Theme.of(context);
     final temPerfil = context.watch<SessaoController>().perfilOuNulo != null;
@@ -317,33 +351,6 @@ class _BuscaPageState extends State<BuscaPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                Icons.travel_explore,
-                size: 18,
-                color: tema.colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  Voz.subtituloBusca,
-                  key: const Key('subtitulo-aba'),
-                  style: tema.textTheme.bodySmall?.copyWith(
-                    color: tema.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'Não precisa preencher tudo: um campo já basta.',
-            key: const Key('busca-dica'),
-            style: tema.textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 12),
           TextField(
             key: const Key('busca-principal'),
             controller: _principal,
@@ -416,8 +423,6 @@ class _BuscaPageState extends State<BuscaPage> {
             onSubmitted: (_) => _buscar(),
             decoration: const InputDecoration(
               labelText: 'Palavra no texto',
-              helperText: 'Funciona melhor junto com nome, OAB ou tribunal',
-              helperMaxLines: 2,
             ),
           ),
           if (_erroFormulario != null) ...[
@@ -467,7 +472,7 @@ class _BuscaPageState extends State<BuscaPage> {
     if (l.carregando) {
       estado = const Padding(
         padding: EdgeInsets.all(32),
-        child: Carregando(mensagem: 'Pesquisando no Diário oficial, chefe...'),
+        child: Carregando(mensagem: 'Pesquisando no Diário oficial, patrão...'),
       );
     } else if (l.erro != null) {
       estado = EstadoErro(erro: l.erro!, aoTentarDeNovo: l.carregar);
@@ -517,17 +522,18 @@ class _BuscaPageState extends State<BuscaPage> {
                       : plural(l.itens.length, 'resultado', 'resultados'),
                   style: Theme.of(context).textTheme.labelLarge,
                 ),
-                BotaoOrdem(
+                const SizedBox(width: double.infinity, height: 4),
+                BotoesFiltrarOrdenar(
+                  filtrosLigados: _categorias.length,
+                  aoFiltrar: _abrirFiltrar,
                   ordem: _ordem,
-                  aoMudar: (o) => setState(() => _ordem = o),
+                  aoOrdenar: _abrirOrdenar,
                 ),
-                if (_ordem == OrdemPublicacoes.prazo)
+                if (_ordem == OrdemPublicacoes.prazo && _organizar(l.itens).isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                      ordenarLista(l.itens, _ordem).isEmpty
-                          ? 'Nenhum resultado carregado tem prazo ou audiência por vir.'
-                          : textoOrdemPrazo,
+                      'Nenhum resultado carregado tem prazo ou audiência por vir.',
                       key: const Key('aviso-ordem-prazo'),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
@@ -544,9 +550,9 @@ class _BuscaPageState extends State<BuscaPage> {
     return ListaPublicacoes(
       selecao: _selecao,
       lista: l,
-      ordenar: _ordem == OrdemPublicacoes.dataDesc
+      ordenar: _ordem == OrdemPublicacoes.dataDesc && _categorias.isEmpty
           ? null
-          : (itens) => ordenarLista(itens, _ordem),
+          : _organizar,
       aoTocar: (p) => abrirDetalhe(context, p, aoAlterar: l.substituir),
       acaoDoItem: _acaoDoItem,
       cabecalho: cabecalhoForm

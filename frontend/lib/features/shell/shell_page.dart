@@ -1,7 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constantes.dart';
+import '../../core/erros.dart';
+import '../../core/link_app.dart';
+import '../../shared/widgets/estados.dart';
+import '../publicacoes/publicacao_detalhe_page.dart';
 import '../../shared/widgets/escolha_estagiario.dart';
 import '../busca/busca_page.dart';
 import '../perfil/perfil_page.dart';
@@ -32,6 +37,26 @@ class _ShellPageState extends State<ShellPage> {
     BuscaPage(),
     PerfilPage(),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    // Versão web aberta pelo "Abrir no app" do e-mail: vai direto à publicação.
+    final id = kIsWeb ? publicacaoNoEndereco(Uri.base) : null;
+    if (id != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _abrirDoLink(id));
+    }
+  }
+
+  Future<void> _abrirDoLink(int id) async {
+    final sessao = context.read<SessaoController>();
+    try {
+      final p = await sessao.repo.obterPublicacao(sessao.perfil.id, id);
+      if (mounted) await abrirDetalhe(context, p);
+    } on ApiException catch (e) {
+      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

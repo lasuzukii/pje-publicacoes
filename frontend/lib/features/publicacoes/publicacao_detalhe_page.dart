@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/ajudas.dart';
+import '../../shared/widgets/ajuda.dart';
 import '../../core/erros.dart';
 import '../../core/estagiarios.dart';
 import '../../core/formatos.dart';
@@ -195,12 +197,13 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     _carregarPastas();
   }
 
-  Future<void> _baixarPdf() {
+  Future<void> _baixarPdf({bool baixar = false}) {
     final id = _perfilId;
     final repo = _sessao.repo;
     return ExportadorPdf.de(context).publicacao(
       context,
       _p,
+      baixar: baixar,
       baixarAnexo: id == null
           ? null
           : (p, a) => repo.baixarAnexo(id, p.id, a.id),
@@ -220,7 +223,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
       if (mounted) {
         mostrarAviso(
           context,
-          'Não consegui abrir o arquivo, chefe.',
+          'Não consegui abrir o arquivo, patrão.',
           erro: true,
         );
       }
@@ -230,7 +233,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     if (f.bytes.length > _maxAnexo) {
       mostrarAviso(
         context,
-        'Esse arquivo passa de 10 MB, chefe. Escolha um menor.',
+        'Esse arquivo passa de 10 MB, doutor. Escolha um menor.',
         erro: true,
       );
       return;
@@ -307,7 +310,12 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     }
   }
 
-  void _compartilhar() => abrirCompartilhar(context, _p, gerarPdf: _baixarPdf);
+  void _compartilhar() => abrirExportar(
+        context,
+        _p,
+        gerarPdf: _baixarPdf,
+        podeCompartilharPdf: ExportadorPdf.de(context).podeCompartilhar,
+      );
 
   Future<void> _copiarProcesso() async {
     await Clipboard.setData(ClipboardData(text: _p.processo));
@@ -320,7 +328,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
         uri != null &&
         await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      mostrarAviso(context, 'Não consegui abrir o site, chefe.', erro: true);
+      mostrarAviso(context, 'Não consegui abrir o site, doutor.', erro: true);
     }
   }
 
@@ -339,6 +347,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
         automaticallyImplyLeading: !widget.embutido,
         title: const Text('Publicação'),
         actions: [
+          const BotaoAjuda(falas: Ajudas.detalhe),
           // Abrir já marca como lida; o menu só serve para desfazer.
           if (p.salva)
             PopupMenuButton<String>(
@@ -371,6 +380,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
               spacing: 6,
               runSpacing: 6,
               children: [
+                EtiquetaCategoria(p.categoria, grande: true),
                 EtiquetaDetalhe(
                   p.tribunal,
                   fundo: cores.primaryContainer,
@@ -384,9 +394,16 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
             ),
             const SizedBox(height: 10),
             Text(
-              p.titulo.isEmpty ? 'Publicação' : p.titulo,
+              p.tipoDocumento.isEmpty ? p.categoria.nome : p.tipoDocumento,
               style: tema.textTheme.headlineSmall,
             ),
+            if (p.classe.isNotEmpty)
+              Text(
+                p.classe,
+                style: tema.textTheme.titleSmall?.copyWith(
+                  color: cores.onSurfaceVariant,
+                ),
+              ),
             for (final d in p.destinatarios)
               Padding(
                 padding: const EdgeInsets.only(top: 2),

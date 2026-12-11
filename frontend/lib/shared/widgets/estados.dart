@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/erros.dart';
 import '../../features/sessao/sessao_controller.dart';
+import 'fala_estagiario.dart';
 
 class Carregando extends StatelessWidget {
   const Carregando({super.key, this.mensagem});
@@ -47,17 +48,10 @@ class EstadoVazio extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icone, size: 56, color: tema.colorScheme.outline),
-            const SizedBox(height: 16),
-            Text(titulo,
-                style: tema.textTheme.titleMedium, textAlign: TextAlign.center),
-            if (texto != null) ...[
-              const SizedBox(height: 8),
-              Text(texto!,
-                  textAlign: TextAlign.center,
-                  style: tema.textTheme.bodyMedium
-                      ?.copyWith(color: tema.colorScheme.onSurfaceVariant)),
-            ],
+            Icon(icone, size: 40, color: tema.colorScheme.outline),
+            const SizedBox(height: 12),
+            // O estagiário conta o que aconteceu, num balão.
+            FalaEstagiario(titulo: titulo, texto: texto ?? ''),
             if (acao != null) ...[const SizedBox(height: 20), acao!],
           ]),
         ),

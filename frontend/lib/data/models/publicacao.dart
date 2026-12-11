@@ -1,3 +1,4 @@
+import '../../core/categorias.dart';
 import '../../core/formatos.dart';
 import '../../core/texto.dart';
 
@@ -150,6 +151,7 @@ class Publicacao {
     this.pastas = const [],
     this.prazo,
     this.anexos = const [],
+    this.codigoCategoria = '',
   });
 
   final int id;
@@ -181,6 +183,15 @@ class Publicacao {
 
   /// Fotos e documentos anexados à anotação.
   final List<Anexo> anexos;
+
+  /// `categoria` como veio da API (vazio em servidor antigo).
+  final String codigoCategoria;
+
+  /// Categoria obrigatória (Intimação, Citação...). Sem o campo, deduz do
+  /// tipo de comunicação, com a mesma regra do servidor.
+  Categoria get categoria => codigoCategoria.isNotEmpty
+      ? Categoria.porId(codigoCategoria)
+      : Categoria.doTipo(tipoComunicacao);
 
   String get processo => numeroProcessoMascara.isNotEmpty
       ? numeroProcessoMascara
@@ -223,6 +234,7 @@ class Publicacao {
       for (final a in (j['anexos'] as List? ?? const []))
         Anexo.fromJson(a as Map<String, dynamic>),
     ],
+    codigoCategoria: j['categoria'] as String? ?? '',
   );
 
   Map<String, dynamic> toJson() => {
@@ -247,6 +259,7 @@ class Publicacao {
     'pastas': pastas,
     'prazo': prazo?.toJson(),
     'anexos': [for (final a in anexos) a.toJson()],
+    'categoria': categoria.id,
   };
 
   Publicacao copyWith({
@@ -279,5 +292,6 @@ class Publicacao {
     pastas: pastas ?? this.pastas,
     prazo: prazo != null ? prazo() : this.prazo,
     anexos: anexos ?? this.anexos,
+    codigoCategoria: codigoCategoria,
   );
 }

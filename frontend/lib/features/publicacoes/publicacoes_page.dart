@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/ajudas.dart';
+import '../../shared/widgets/ajuda.dart';
 import '../../core/erros.dart';
 import '../../core/formatos.dart';
 import '../../core/voz.dart';
@@ -11,11 +13,9 @@ import '../../shared/lista_paginada.dart';
 import '../../shared/painel_detalhe.dart';
 import '../../shared/recarregar_ao_mudar.dart';
 import '../../shared/widgets/estados.dart';
-import '../../shared/widgets/ordem.dart';
+import '../../shared/widgets/filtrar_ordenar.dart';
 import '../../core/prazos.dart';
-import '../../shared/widgets/salvar.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
-import '../../shared/widgets/seletores.dart';
 import '../sessao/sessao_controller.dart';
 import '../exportar/acoes_selecao.dart';
 import '../exportar/exportador_pdf.dart';
@@ -61,72 +61,16 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     _lista.carregar();
   }
 
-  String? _nomePasta(int? id) {
-    if (id == null) return null;
-    for (final x in context.read<SessaoController>().pastas) {
-      if (x.id == id) return x.nome;
-    }
-    return 'Pasta';
-  }
-
-  Future<void> _escolherPasta() async {
-    final sessao = context.read<SessaoController>();
-    await sessao.carregarPastas();
-    if (!mounted) return;
-    final pastas = sessao.pastas;
-    final r = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text('Mostrar só as salvas na pasta'),
-            ),
-            ListTile(
-              title: const Text('Todas as publicações'),
-              selected: _filtro.pastaId == null,
-              onTap: () => Navigator.pop(ctx, -1),
-            ),
-            if (pastas.isEmpty)
-              const ListTile(
-                title: Text('Nenhuma pasta ainda. Crie em Salvas.'),
-              ),
-            for (final x in pastas)
-              ListTile(
-                key: Key('escolher-pasta-${x.id}'),
-                leading: CorPasta(x, tamanho: 16),
-                title: Text(x.nome),
-                trailing: Text('${x.total}'),
-                selected: _filtro.pastaId == x.id,
-                onTap: () => Navigator.pop(ctx, x.id),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (r == null) return;
-    _aplicar(_filtro.copyWith(pastaId: () => r < 0 ? null : r));
-  }
-
   void _pesquisar() => _aplicar(_filtro.copyWith(q: _busca.text.trim()));
 
-  Future<void> _periodo() async {
-    final r = await escolherPeriodo(
-      context,
-      inicio: _filtro.inicio,
-      fim: _filtro.fim,
-    );
-    if (r == null) return;
-    _aplicar(_filtro.copyWith(inicio: () => r.start, fim: () => r.end));
+  Future<void> _abrirFiltrar() async {
+    final f = await abrirFiltrar(context, _filtro);
+    if (f != null && mounted) _aplicar(f);
   }
 
-  Future<void> _tribunal() async {
-    final t = await escolherTribunal(context, _filtro.tribunal);
-    if (t == null) return;
-    _aplicar(_filtro.copyWith(tribunal: t));
+  Future<void> _abrirOrdenar() async {
+    final o = await abrirOrdenar(context, _filtro.ordem);
+    if (o != null && mounted) _aplicar(_filtro.copyWith(ordem: o));
   }
 
   void _limpar() {
@@ -190,6 +134,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       appBar: AppBar(
         title: const Text('Buscar'),
         actions: [
+          const BotaoAjuda(falas: Ajudas.buscar),
           IconButton(
             tooltip: 'Baixar PDF desta lista',
             icon: const Icon(Icons.picture_as_pdf_outlined),
@@ -209,10 +154,6 @@ class _PublicacoesPageState extends State<PublicacoesPage>
         lista: LarguraLimitada(
           child: Column(
             children: [
-              const _Subtitulo(
-                icone: Icons.inventory_2_outlined,
-                texto: Voz.subtituloPublicacoes,
-              ),
               _filtros(context),
               Expanded(
                 child: ListenableBuilder(
@@ -260,69 +201,12 @@ class _PublicacoesPageState extends State<PublicacoesPage>
             ),
           ),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              BotaoOrdem(
-                ordem: f.ordem,
-                aoMudar: (o) => _aplicar(f.copyWith(ordem: o)),
-              ),
-              InputChip(
-                avatar: const Icon(Icons.date_range, size: 18),
-                label: Text(periodo(f.inicio, f.fim)),
-                selected: f.inicio != null,
-                onPressed: _periodo,
-                onDeleted: f.inicio == null
-                    ? null
-                    : () => _aplicar(
-                        f.copyWith(inicio: () => null, fim: () => null),
-                      ),
-                deleteButtonTooltipMessage: 'Remover período',
-              ),
-              InputChip(
-                avatar: const Icon(Icons.account_balance_outlined, size: 18),
-                label: Text(f.tribunal.isEmpty ? 'Tribunal' : f.tribunal),
-                selected: f.tribunal.isNotEmpty,
-                onPressed: _tribunal,
-                onDeleted: f.tribunal.isEmpty
-                    ? null
-                    : () => _aplicar(f.copyWith(tribunal: '')),
-                deleteButtonTooltipMessage: 'Remover tribunal',
-              ),
-              InputChip(
-                key: const Key('filtro-pasta'),
-                avatar: const Icon(Icons.label_outline, size: 18),
-                label: Text(_nomePasta(f.pastaId) ?? 'Pasta'),
-                selected: f.pastaId != null,
-                onPressed: _escolherPasta,
-                onDeleted: f.pastaId == null
-                    ? null
-                    : () => _aplicar(f.copyWith(pastaId: () => null)),
-                deleteButtonTooltipMessage: 'Remover pasta',
-              ),
-              FilterChip(
-                label: const Text('Não lidas'),
-                selected: f.somenteNaoLidas,
-                onSelected: (v) => _aplicar(f.copyWith(somenteNaoLidas: v)),
-              ),
-              if (!f.vazio)
-                TextButton(
-                  onPressed: _limpar,
-                  child: const Text('Limpar filtros'),
-                ),
-            ],
+          BotoesFiltrarOrdenar(
+            filtrosLigados: f.quantosFiltros,
+            aoFiltrar: _abrirFiltrar,
+            ordem: f.ordem,
+            aoOrdenar: _abrirOrdenar,
           ),
-          if (f.ordem == OrdemPublicacoes.prazo)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                textoOrdemPrazo,
-                key: const Key('aviso-ordem-prazo'),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
         ],
       ),
     );
@@ -340,7 +224,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       if (_filtro.ordem == OrdemPublicacoes.prazo && _filtro.vazio) {
         return const EstadoVazio(
           icone: Icons.event_available_outlined,
-          titulo: 'Nenhum prazo por vir, chefe',
+          titulo: 'Nenhum prazo por vir, doutor',
           texto: 'Não achei prazo nem audiência futura nas publicações que separei.',
         );
       }
@@ -418,36 +302,6 @@ class _PublicacoesPageState extends State<PublicacoesPage>
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Explica de onde vem o que a aba mostra (Buscar x Geral).
-class _Subtitulo extends StatelessWidget {
-  const _Subtitulo({required this.icone, required this.texto});
-  final IconData icone;
-  final String texto;
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-      child: Row(
-        children: [
-          Icon(icone, size: 18, color: tema.colorScheme.onSurfaceVariant),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              texto,
-              key: const Key('subtitulo-aba'),
-              style: tema.textTheme.bodySmall?.copyWith(
-                color: tema.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

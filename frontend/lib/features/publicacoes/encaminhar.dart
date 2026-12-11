@@ -14,28 +14,45 @@ String textoDoLink(Publicacao p) => [
   if (p.link.isNotEmpty) p.link,
 ].where((s) => s.isNotEmpty).join('\n');
 
-/// Botão de carta: escolha entre compartilhar o PDF (com anotação e anexos)
-/// ou o link (título e link).
-Future<void> abrirCompartilhar(
+/// Botão "Exportar": compartilhar o PDF (com anotação e anexos), baixar o
+/// PDF no aparelho ou compartilhar o link (título e link).
+/// [gerarPdf] recebe `baixar: true` para guardar em vez de compartilhar.
+/// Sem [podeCompartilharPdf] (computador, navegador) só aparece Baixar.
+Future<void> abrirExportar(
   BuildContext context,
   Publicacao p, {
-  required Future<void> Function() gerarPdf,
+  required Future<void> Function({bool baixar}) gerarPdf,
+  bool podeCompartilharPdf = true,
 }) async {
   final escolha = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
+    constraints: const BoxConstraints(maxWidth: 560),
     builder: (ctx) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ListTile(
-            key: const Key('compartilhar-pdf'),
-            leading: const Icon(Icons.picture_as_pdf_outlined),
-            title: const Text('Compartilhar PDF'),
-            subtitle: const Text(
-              'Publicação completa, com sua anotação e os anexos',
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text('Exportar', style: Theme.of(ctx).textTheme.titleLarge),
+          ),
+          if (podeCompartilharPdf)
+            ListTile(
+              key: const Key('compartilhar-pdf'),
+              leading: const Icon(Icons.picture_as_pdf_outlined),
+              title: const Text('Compartilhar PDF'),
+              subtitle: const Text(
+                'Publicação completa, com sua anotação e os anexos',
+              ),
+              onTap: () => Navigator.pop(ctx, 'pdf'),
             ),
-            onTap: () => Navigator.pop(ctx, 'pdf'),
+          ListTile(
+            key: const Key('exportar-baixar-pdf'),
+            leading: const Icon(Icons.download_outlined),
+            title: const Text('Baixar PDF'),
+            subtitle: const Text('Guarda o PDF completo neste aparelho'),
+            onTap: () => Navigator.pop(ctx, 'baixar'),
           ),
           ListTile(
             key: const Key('compartilhar-link'),
@@ -54,8 +71,8 @@ Future<void> abrirCompartilhar(
     ),
   );
   if (escolha == null || !context.mounted) return;
-  if (escolha == 'pdf') {
-    await gerarPdf();
+  if (escolha == 'pdf' || escolha == 'baixar') {
+    await gerarPdf(baixar: escolha == 'baixar');
     return;
   }
   await compartilharTexto(

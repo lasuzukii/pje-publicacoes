@@ -180,25 +180,10 @@ class FakePjeRepository implements PjeRepository {
         criadoEm: DateTime.now(),
       ),
     );
-    for (final (nome, cor) in pastasProntas) {
-      final x = Pasta(id: _proximaPasta++, nome: nome, cor: cor);
-      p.pastas[x.id] = x;
-    }
     _perfis[id] = p;
     return p;
   }
 
-  /// Pastas que todo perfil novo já ganha (servem de etiqueta).
-  static const pastasProntas = [
-    ('Audiência', '#E53935'),
-    ('Citação', '#FB8C00'),
-    ('Intimação', '#1E88E5'),
-    ('Notificação', '#43A047'),
-    ('Edital', '#8E24AA'),
-    ('Sentença', '#6D4C41'),
-    ('Decisão', '#FDD835'),
-    ('Despacho', '#546E7A'),
-  ];
 
   bool _ehDoPerfil(Perfil perfil, Publicacao pub) {
     final nome = normalizar(perfil.nome);

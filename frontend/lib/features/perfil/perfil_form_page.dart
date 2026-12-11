@@ -125,7 +125,7 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
       ),
       body: _salvando && !_editando
           ? const Carregando(
-              mensagem: 'Estou lendo o Diário dos últimos 30 dias, chefe...'
+              mensagem: 'Estou lendo o Diário dos últimos 30 dias, doutor...'
                   '\nIsso pode levar até um minuto.')
           : LarguraLimitada(
               largura: 560,

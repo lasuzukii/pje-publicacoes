@@ -6,6 +6,8 @@ import 'package:pje_publicacoes/core/config_store.dart';
 import 'package:pje_publicacoes/core/erros.dart';
 import 'package:pje_publicacoes/core/formatos.dart';
 import 'package:pje_publicacoes/data/models/filtros.dart';
+import 'package:pje_publicacoes/data/models/publicacao.dart';
+import 'package:pje_publicacoes/shared/widgets/publicacao_card.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
 import 'package:pje_publicacoes/features/exportar/exportador_pdf.dart';
 import 'package:pje_publicacoes/features/sessao/sessao_controller.dart';
@@ -28,13 +30,12 @@ void definirTamanho(WidgetTester tester, Size tamanho) {
   addTearDown(tester.view.reset);
 }
 
-/// A demonstração não salva nada sozinha. Nos testes que precisam de salvas,
-/// isto guarda as de audiência na pasta "Audiência", algumas em "Citação" e
+/// A demonstração não salva nada sozinha nem cria pastas. Nos testes que
+/// precisam, isto cria as pastas "Audiência" e "Citação" e guarda as de audiência na pasta "Audiência", algumas em "Citação" e
 /// outras sem pasta.
 Future<void> salvarExemplos(FakePjeRepository repo, {int perfilId = 1}) async {
-  final pastas = await repo.listarPastas(perfilId);
-  final audiencia = pastas.firstWhere((x) => x.nome == 'Audiência');
-  final citacao = pastas.firstWhere((x) => x.nome == 'Citação');
+  final audiencia = await repo.criarPasta(perfilId, 'Audiência');
+  final citacao = await repo.criarPasta(perfilId, 'Citação');
   final todas = (await repo.listarPublicacoes(perfilId, const FiltroPublicacoes(),
           itensPorPagina: 100))
       .itens;
@@ -80,7 +81,7 @@ Future<SessaoController> montarApp(
     data: MediaQueryData(size: tamanho, textScaler: TextScaler.linear(escalaTexto)),
     child: PjeApp(
       sessao: sessao,
-      exportador: ExportadorPdf(salvar: (bytes, nome) async {
+      exportador: ExportadorPdf(podeCompartilhar: true, salvar: (bytes, nome) async {
         pdfsGerados?.add((nome, bytes.length));
         return nome;
       }, salvarArquivo: (bytes, nome, tipo) async {
@@ -116,6 +117,21 @@ Future<void> puxarParaAtualizar(WidgetTester tester) async {
           .first,
       const Offset(0, 400),
       1000);
+  await tester.pumpAndSettle();
+}
+
+/// Publicações mostradas nos cartões da tela (o cartão não mostra o texto).
+List<Publicacao> cartoes(WidgetTester tester) => [
+      for (final c in tester.widgetList<PublicacaoCard>(find.byType(PublicacaoCard)))
+        c.publicacao,
+    ];
+
+/// Abre a janela Filtrar, deixa [mexer] escolher e aplica.
+Future<void> filtrar(WidgetTester tester, Future<void> Function() mexer) async {
+  await tester.tap(find.byKey(const Key('botao-filtrar')).first);
+  await tester.pumpAndSettle();
+  await mexer();
+  await tester.tap(find.byKey(const Key('filtro-aplicar')));
   await tester.pumpAndSettle();
 }
 
