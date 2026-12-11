@@ -127,6 +127,7 @@ class SessaoController extends ChangeNotifier {
       email: p.email,
       receberEmail: p.receberEmail,
       estagiario: e,
+      resumoHora: p.resumoHora,
     ));
   }
 

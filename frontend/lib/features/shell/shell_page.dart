@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constantes.dart';
-import '../../core/estagiarios.dart';
+import '../../shared/widgets/escolha_estagiario.dart';
 import '../busca/busca_page.dart';
 import '../perfil/perfil_page.dart';
 import '../publicacoes/publicacoes_page.dart';
@@ -94,11 +94,7 @@ class _ShellPageState extends State<ShellPage> {
             labelType: NavigationRailLabelType.all,
             leading: Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Tooltip(
-                message: '${Constantes.nomeApp} · ${sessao.estagiario.nome}, '
-                    '${sessao.estagiario.seuEstagiario}',
-                child: RostoEstagiario(sessao.estagiario, tamanho: 48),
-              ),
+              child: const FotoEstagiarioEditavel(tamanho: 48),
             ),
             destinations: [
               for (final (icone, sel, rotulo) in destinos)

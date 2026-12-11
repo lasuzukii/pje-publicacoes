@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/erros.dart';
-import '../../core/estagiarios.dart';
+import '../../shared/widgets/escolha_estagiario.dart';
 import '../../core/formatos.dart';
 import '../../core/prazos.dart';
 import '../../core/voz.dart';
@@ -270,7 +270,7 @@ class _Cabecalho extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          RostoEstagiario(estagiario, tamanho: 48),
+          const FotoEstagiarioEditavel(tamanho: 48),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

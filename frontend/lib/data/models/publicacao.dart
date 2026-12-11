@@ -40,6 +40,81 @@ class AdvogadoPublicacao {
       {'nome': nome, 'numero_oab': numeroOab, 'uf_oab': ufOab};
 }
 
+/// Arquivo (foto ou documento) anexado à anotação da publicação.
+class Anexo {
+  const Anexo({
+    required this.id,
+    required this.nome,
+    this.tipo = '',
+    this.tamanho = 0,
+    this.criadoEm,
+  });
+
+  final int id;
+  final String nome;
+
+  /// Tipo MIME, ex.: "image/jpeg", "application/pdf".
+  final String tipo;
+
+  /// Em bytes.
+  final int tamanho;
+  final DateTime? criadoEm;
+
+  bool get imagem => tipo.startsWith('image/');
+
+  /// "230 KB", "1,4 MB".
+  String get tamanhoLegivel {
+    if (tamanho < 1024) return '$tamanho B';
+    if (tamanho < 1024 * 1024) return '${(tamanho / 1024).round()} KB';
+    return '${(tamanho / (1024 * 1024)).toStringAsFixed(1).replaceAll('.', ',')} MB';
+  }
+
+  factory Anexo.fromJson(Map<String, dynamic> j) => Anexo(
+        id: j['id'] as int,
+        nome: j['nome'] as String? ?? 'arquivo',
+        tipo: j['tipo'] as String? ?? '',
+        tamanho: j['tamanho'] as int? ?? 0,
+        criadoEm: lerDataHora(j['criado_em']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'nome': nome,
+        'tipo': tipo,
+        'tamanho': tamanho,
+        'criado_em': criadoEm?.toIso8601String(),
+      };
+}
+
+/// Prazo ou audiência encontrado no texto, com data (docs/API.md,
+/// "Destaques de prazo e audiência"). Para prazo em dias a data é estimada.
+class PrazoPublicacao {
+  const PrazoPublicacao(
+      {required this.tipo, required this.rotulo, required this.data, this.estimada = true});
+
+  /// "audiencia" ou "prazo".
+  final String tipo;
+  final String rotulo;
+  final DateTime data;
+  final bool estimada;
+
+  bool get audiencia => tipo == 'audiencia';
+
+  factory PrazoPublicacao.fromJson(Map<String, dynamic> j) => PrazoPublicacao(
+        tipo: j['tipo'] as String? ?? 'prazo',
+        rotulo: j['rotulo'] as String? ?? '',
+        data: lerDataApi(j['data'] as String),
+        estimada: j['estimada'] as bool? ?? true,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'tipo': tipo,
+        'rotulo': rotulo,
+        'data': dataApi(data),
+        'estimada': estimada,
+      };
+}
+
 class Publicacao {
   const Publicacao({
     required this.id,
@@ -61,6 +136,8 @@ class Publicacao {
     this.nota = '',
     this.salva = false,
     this.pastas = const [],
+    this.prazo,
+    this.anexos = const [],
   });
 
   final int id;
@@ -85,6 +162,13 @@ class Publicacao {
   /// Ids das pastas onde está (docs/API.md). Na interface, [favorita]
   /// aparece como "Salva".
   final List<int> pastas;
+
+  /// Prazo/audiência com data (null se o texto não tem). Pode vir do servidor
+  /// ou ser estimado no app (core/prazos.dart).
+  final PrazoPublicacao? prazo;
+
+  /// Fotos e documentos anexados à anotação.
+  final List<Anexo> anexos;
 
   String get processo => numeroProcessoMascara.isNotEmpty
       ? numeroProcessoMascara
@@ -121,6 +205,13 @@ class Publicacao {
         nota: j['nota'] as String? ?? '',
         salva: j['salva'] as bool? ?? false,
         pastas: [for (final x in (j['pastas'] as List? ?? const [])) x as int],
+        prazo: j['prazo'] is Map<String, dynamic>
+            ? PrazoPublicacao.fromJson(j['prazo'] as Map<String, dynamic>)
+            : null,
+        anexos: [
+          for (final a in (j['anexos'] as List? ?? const []))
+            Anexo.fromJson(a as Map<String, dynamic>)
+        ],
       );
 
   Map<String, dynamic> toJson() => {
@@ -143,6 +234,8 @@ class Publicacao {
         'nota': nota,
         'salva': salva,
         'pastas': pastas,
+        'prazo': prazo?.toJson(),
+        'anexos': [for (final a in anexos) a.toJson()],
       };
 
   Publicacao copyWith(
@@ -150,7 +243,9 @@ class Publicacao {
           bool? favorita,
           String? nota,
           bool? salva,
-          List<int>? pastas}) =>
+          List<int>? pastas,
+          PrazoPublicacao? Function()? prazo,
+          List<Anexo>? anexos}) =>
       Publicacao(
         id: id,
         dataDisponibilizacao: dataDisponibilizacao,
@@ -171,5 +266,7 @@ class Publicacao {
         nota: nota ?? this.nota,
         salva: salva ?? this.salva,
         pastas: pastas ?? this.pastas,
+        prazo: prazo != null ? prazo() : this.prazo,
+        anexos: anexos ?? this.anexos,
       );
 }

@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 import '../../core/erros.dart';
 import '../../core/formatos.dart';
@@ -16,6 +17,7 @@ class _Vinculo {
   bool favorita = false;
   String nota = '';
   final Set<int> pastas = {};
+  final List<(Anexo, Uint8List)> anexos = [];
 }
 
 class _PerfilFake {
@@ -93,6 +95,10 @@ class FakePjeRepository implements PjeRepository {
   final Map<int, _PerfilFake> _perfis = {};
   int _proximoPerfil = 1;
   int _proximaPasta = 1;
+  int _proximoAnexo = 1;
+
+  /// E-mails encaminhados (para os testes): (para, id da publicação).
+  final List<(String, int)> encaminhados = [];
 
   // ---------------------------------------------------------------- dados
 
@@ -221,6 +227,7 @@ class FakePjeRepository implements PjeRepository {
       email: e.email.trim(),
       receberEmail: e.receberEmail,
       estagiario: e.estagiario,
+      resumoHora: e.resumoHora,
       criadoEm: DateTime.now(),
     ));
     _perfis[id] = p;
@@ -269,7 +276,8 @@ class FakePjeRepository implements PjeRepository {
         favorita: v.favorita,
         nota: v.nota,
         salva: true,
-        pastas: v.pastas.toList()..sort());
+        pastas: v.pastas.toList()..sort(),
+        anexos: [for (final (a, _) in v.anexos) a]);
   }
 
   static ApiException _invalido(String msg) =>
@@ -331,6 +339,7 @@ class FakePjeRepository implements PjeRepository {
           email: entrada.email.trim(),
           receberEmail: entrada.receberEmail,
           estagiario: entrada.estagiario,
+          resumoHora: entrada.resumoHora,
         );
         return _comContagem(p);
       });
@@ -617,5 +626,81 @@ class FakePjeRepository implements PjeRepository {
           ..sort(ordenarPublicacoes);
         // Só período: o PJe devolve no máximo 5 por página.
         return paginar(lista, pagina, f.temFiltro ? 100 : 5);
+      });
+
+  static const tamanhoMaximoAnexo = 10 * 1024 * 1024;
+
+  _Vinculo _vinculoOu404(_PerfilFake p, int publicacaoId) {
+    final v = p.vinculos[publicacaoId];
+    if (v == null) {
+      throw const ApiException(
+          CodigosErro.naoEncontrado, MensagensErro.naoEncontrado,
+          status: 404);
+    }
+    return v;
+  }
+
+  @override
+  Future<void> encaminharPorEmail(int perfilId, int publicacaoId,
+          {required String para,
+          String mensagem = '',
+          bool incluirAnexos = true}) =>
+      _executar('encaminharPorEmail', () {
+        final p = _perfil(perfilId);
+        if (_universo[publicacaoId] == null) {
+          throw const ApiException(
+              CodigosErro.naoEncontrado, MensagensErro.naoEncontrado,
+              status: 404);
+        }
+        if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(para.trim())) {
+          throw _invalido('E-mail inválido.');
+        }
+        p.vinculos.putIfAbsent(publicacaoId, _Vinculo.new);
+        encaminhados.add((para.trim(), publicacaoId));
+      });
+
+  @override
+  Future<Anexo> anexar(int perfilId, int publicacaoId,
+          {required String nome,
+          required List<int> bytes,
+          required String tipo}) =>
+      _executar('anexar', () {
+        final p = _perfil(perfilId);
+        if (_universo[publicacaoId] == null) {
+          throw const ApiException(
+              CodigosErro.naoEncontrado, MensagensErro.naoEncontrado,
+              status: 404);
+        }
+        if (bytes.length > tamanhoMaximoAnexo) {
+          throw _invalido('O arquivo passa de 10 MB.');
+        }
+        final v = p.vinculos.putIfAbsent(publicacaoId, _Vinculo.new);
+        final a = Anexo(
+            id: _proximoAnexo++,
+            nome: nome,
+            tipo: tipo,
+            tamanho: bytes.length,
+            criadoEm: DateTime.now());
+        v.anexos.add((a, Uint8List.fromList(bytes)));
+        return a;
+      });
+
+  @override
+  Future<Uint8List> baixarAnexo(int perfilId, int publicacaoId, int anexoId) =>
+      _executar('baixarAnexo', () {
+        final v = _vinculoOu404(_perfil(perfilId), publicacaoId);
+        for (final (a, b) in v.anexos) {
+          if (a.id == anexoId) return b;
+        }
+        throw const ApiException(
+            CodigosErro.naoEncontrado, MensagensErro.naoEncontrado,
+            status: 404);
+      });
+
+  @override
+  Future<void> excluirAnexo(int perfilId, int publicacaoId, int anexoId) =>
+      _executar('excluirAnexo', () {
+        final v = _vinculoOu404(_perfil(perfilId), publicacaoId);
+        v.anexos.removeWhere((x) => x.$1.id == anexoId);
       });
 }

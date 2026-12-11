@@ -1,4 +1,5 @@
 import '../core/formatos.dart';
+import '../core/prazos.dart';
 import '../core/texto.dart';
 import 'models/filtros.dart';
 import 'models/publicacao.dart';
@@ -69,7 +70,6 @@ Pagina paginar(List<Publicacao> lista, int pagina, int porPagina) {
 
 Pagina filtrarEPaginar(Iterable<Publicacao> todas, FiltroPublicacoes f,
     {int pagina = 1, int itensPorPagina = 20}) {
-  final lista = todas.where((p) => bateFiltro(p, f)).toList()
-    ..sort(ordenarPublicacoes);
+  final lista = ordenarLista(todas.where((p) => bateFiltro(p, f)).toList(), f.ordem);
   return paginar(lista, pagina, itensPorPagina);
 }

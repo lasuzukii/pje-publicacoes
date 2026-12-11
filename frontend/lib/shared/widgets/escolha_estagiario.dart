@@ -283,3 +283,51 @@ class _EscolherEstagiarioPageState extends State<EscolherEstagiarioPage> {
     );
   }
 }
+
+/// Foto do estagiário que abre "Seu estagiário" ao tocar (nome, desenho e cor).
+class FotoEstagiarioEditavel extends StatelessWidget {
+  const FotoEstagiarioEditavel({super.key, this.tamanho = 48});
+  final double tamanho;
+
+  static void abrir(BuildContext context) => Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const EscolherEstagiarioPage()));
+
+  @override
+  Widget build(BuildContext context) {
+    final e = context.watch<SessaoController>().estagiario;
+    final tema = Theme.of(context);
+    return Tooltip(
+      message: 'Editar ${e.nome}',
+      child: Semantics(
+        button: true,
+        label: '${e.nome}, ${e.seuEstagiario}. Toque para editar.',
+        excludeSemantics: true,
+        child: InkResponse(
+          key: const Key('foto-estagiario'),
+          onTap: () => abrir(context),
+          radius: tamanho / 2 + 6,
+          child: SizedBox.square(
+            dimension: tamanho < 48 ? 48 : tamanho,
+            child: Stack(alignment: Alignment.center, children: [
+              RostoEstagiario(e, tamanho: tamanho),
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: tema.colorScheme.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 1.5),
+                  ),
+                  child: const Icon(Icons.edit, size: 10, color: Colors.white),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../models/filtros.dart';
 import '../models/pasta.dart';
 import '../models/perfil.dart';
@@ -52,6 +54,17 @@ abstract interface class PjeRepository {
 
   /// Busca ao vivo no PJe, feita pelo servidor no Brasil.
   Future<Pagina> buscarNoPje(FiltroBusca filtro, {int? perfilId, int pagina = 1});
+
+  /// Encaminha a publicação por e-mail, na voz do estagiário (texto completo,
+  /// anotação e, se [incluirAnexos], os anexos).
+  Future<void> encaminharPorEmail(int perfilId, int publicacaoId,
+      {required String para, String mensagem = '', bool incluirAnexos = true});
+
+  /// Anexa foto ou documento à anotação (até 10 MB). Guarda a publicação no perfil.
+  Future<Anexo> anexar(int perfilId, int publicacaoId,
+      {required String nome, required List<int> bytes, required String tipo});
+  Future<Uint8List> baixarAnexo(int perfilId, int publicacaoId, int anexoId);
+  Future<void> excluirAnexo(int perfilId, int publicacaoId, int anexoId);
 
   /// Envia um e-mail de teste (confere a configuração de SMTP do servidor).
   Future<void> enviarEmailTeste(String para);

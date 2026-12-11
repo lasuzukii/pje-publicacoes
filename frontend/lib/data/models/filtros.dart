@@ -1,3 +1,14 @@
+/// Ordem das listas (`ordem` em `/publicacoes` e `/busca`).
+enum OrdemPublicacoes {
+  dataDesc('data_desc', 'Mais recentes primeiro'),
+  dataAsc('data_asc', 'Mais antigas primeiro'),
+  prazo('prazo', 'Prazo mais próximo');
+
+  const OrdemPublicacoes(this.api, this.rotulo);
+  final String api;
+  final String rotulo;
+}
+
 /// Filtros da busca no histórico salvo (`GET /perfis/{id}/publicacoes`).
 class FiltroPublicacoes {
   const FiltroPublicacoes({
@@ -9,7 +20,11 @@ class FiltroPublicacoes {
     this.somenteFavoritas = false,
     this.pastaId,
     this.semPasta = false,
+    this.ordem = OrdemPublicacoes.dataDesc,
   });
+
+  /// Com [OrdemPublicacoes.prazo] só vêm as que têm prazo ou audiência por vir.
+  final OrdemPublicacoes ordem;
 
   final String q;
   final DateTime? inicio;
@@ -41,6 +56,7 @@ class FiltroPublicacoes {
         if (somenteFavoritas) 'somente_favoritas': true,
         'pasta_id': pastaId,
         if (semPasta) 'sem_pasta': true,
+        if (ordem != OrdemPublicacoes.dataDesc) 'ordem': ordem.api,
       };
 
   FiltroPublicacoes copyWith({
@@ -50,6 +66,7 @@ class FiltroPublicacoes {
     String? tribunal,
     bool? somenteNaoLidas,
     bool? somenteFavoritas,
+    OrdemPublicacoes? ordem,
   }) =>
       FiltroPublicacoes(
         q: q ?? this.q,
@@ -60,6 +77,7 @@ class FiltroPublicacoes {
         somenteFavoritas: somenteFavoritas ?? this.somenteFavoritas,
         pastaId: pastaId,
         semPasta: semPasta,
+        ordem: ordem ?? this.ordem,
       );
 }
 

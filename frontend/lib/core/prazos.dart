@@ -1,3 +1,5 @@
+import '../data/models/filtros.dart';
+import '../data/models/publicacao.dart';
 import 'texto.dart';
 
 /// O que o estagiário encontrou no texto: um prazo ou uma audiência.
@@ -70,4 +72,89 @@ Destaque? encontrarDestaque(String texto) {
         TipoDestaque.prazo, 'Prazo: $n ${n == 1 ? 'dia' : 'dias'}$uteis');
   }
   return null;
+}
+
+/// Prazo com data, a partir do texto: audiência usa a data escrita; prazo em
+/// dias é estimado (docs/API.md): publicação = 1º dia útil depois da
+/// disponibilização; a contagem começa no dia útil seguinte; úteis pulam
+/// sábado e domingo; feriados não entram. Sempre "confira no texto".
+PrazoPublicacao? estimarPrazo(String texto, DateTime disponibilizacao) {
+  final d = encontrarDestaque(texto);
+  if (d == null) return null;
+  final t = normalizar(texto);
+  if (d.tipo == TipoDestaque.audiencia) {
+    final a = _reAudiencia.firstMatch(t)!;
+    var ano = int.parse(a.group(3)!);
+    if (ano < 100) ano += 2000;
+    final mes = int.parse(a.group(2)!);
+    final dia = int.parse(a.group(1)!);
+    if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return null;
+    final data = DateTime(ano, mes, dia);
+    if (data.month != mes) return null;
+    return PrazoPublicacao(
+        tipo: 'audiencia', rotulo: d.rotulo, data: data, estimada: false);
+  }
+  final p = _rePrazo.firstMatch(t)!;
+  final bruto = p.group(1)!;
+  final n = int.tryParse(bruto) ?? _numerosPorExtenso[bruto]!;
+  final uteis = p.group(2) != null;
+  final base = DateTime(
+      disponibilizacao.year, disponibilizacao.month, disponibilizacao.day);
+  final publicacao = _proximoDiaUtil(base);
+  final inicio = _proximoDiaUtil(publicacao);
+  DateTime fim;
+  if (uteis) {
+    fim = inicio;
+    for (var i = 1; i < n; i++) {
+      fim = _proximoDiaUtil(fim);
+    }
+  } else {
+    fim = DateTime(inicio.year, inicio.month, inicio.day + n - 1);
+    if (!_diaUtil(fim)) fim = _proximoDiaUtil(fim);
+  }
+  return PrazoPublicacao(tipo: 'prazo', rotulo: d.rotulo, data: fim);
+}
+
+bool _diaUtil(DateTime d) =>
+    d.weekday != DateTime.saturday && d.weekday != DateTime.sunday;
+
+DateTime _proximoDiaUtil(DateTime d) {
+  var x = DateTime(d.year, d.month, d.day + 1);
+  while (!_diaUtil(x)) {
+    x = DateTime(x.year, x.month, x.day + 1);
+  }
+  return x;
+}
+
+/// Prazo da publicação: o do servidor ou, se não veio, o estimado no app.
+PrazoPublicacao? prazoDe(Publicacao p) =>
+    p.prazo ?? estimarPrazo(p.texto, p.dataDisponibilizacao);
+
+/// Ordena uma lista. Com [OrdemPublicacoes.prazo] ficam só as que têm prazo
+/// ou audiência a partir de [hoje], da mais próxima para a mais distante.
+List<Publicacao> ordenarLista(
+    List<Publicacao> lista, OrdemPublicacoes ordem,
+    {DateTime? hoje}) {
+  int porData(Publicacao a, Publicacao b) {
+    final c = a.dataDisponibilizacao.compareTo(b.dataDisponibilizacao);
+    return c != 0 ? c : a.id.compareTo(b.id);
+  }
+
+  switch (ordem) {
+    case OrdemPublicacoes.dataDesc:
+      return [...lista]..sort((a, b) => porData(b, a));
+    case OrdemPublicacoes.dataAsc:
+      return [...lista]..sort(porData);
+    case OrdemPublicacoes.prazo:
+      final h = hoje ?? DateTime.now();
+      final dia = DateTime(h.year, h.month, h.day);
+      final comPrazo = [
+        for (final p in lista)
+          if (prazoDe(p) case final pr? when !pr.data.isBefore(dia)) (p, pr)
+      ]..sort((a, b) {
+          final c = a.$2.data.compareTo(b.$2.data);
+          return c != 0 ? c : porData(b.$1, a.$1);
+        });
+      return [for (final (p, _) in comPrazo) p];
+  }
 }
