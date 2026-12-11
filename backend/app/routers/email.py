@@ -19,7 +19,7 @@ def email_teste(para: str = Query(..., max_length=200), estado=Depends(get_estad
         raise invalido("E-mail inválido.")
     try:
         estado.enviador(
-            cfg, para.strip(), "Teste do PJe Publicações",
+            cfg, para.strip(), "Teste do Digníssimo Estagiário",
             "Se você recebeu esta mensagem, o envio do resumo diário está funcionando.",
             "<p>Se você recebeu esta mensagem, o envio do <b>resumo diário</b> está funcionando.</p>",
         )

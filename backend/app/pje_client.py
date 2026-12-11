@@ -94,7 +94,7 @@ class PjeClient:
             self._cliente = httpx.Client(
                 timeout=self.timeout,
                 transport=self.transport,
-                headers={"Accept": "application/json", "User-Agent": "pje-publicacoes/1.0"},
+                headers={"Accept": "application/json", "User-Agent": "dignissimo-estagiario/1.0"},
             )
         return self._cliente
 

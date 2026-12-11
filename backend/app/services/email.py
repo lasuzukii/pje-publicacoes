@@ -14,7 +14,7 @@ class EmailErro(Exception):
 
 def enviar_email(cfg: Config, para: str, assunto: str, texto: str, html: str) -> None:
     msg = EmailMessage()
-    msg["From"] = formataddr(("PJe Publicações", cfg.smtp_remetente))
+    msg["From"] = formataddr(("Digníssimo Estagiário", cfg.smtp_remetente))
     msg["To"] = para
     msg["Subject"] = assunto
     msg.set_content(texto)

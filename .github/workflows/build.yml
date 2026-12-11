@@ -84,29 +84,32 @@ jobs:
           echo "v=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')" >> "$GITHUB_OUTPUT"
       - name: Zip portátil
         shell: pwsh
-        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "../PJePublicacoes-${{ steps.versao.outputs.v }}-windows-portatil.zip"
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "../DignissimoEstagiario-${{ steps.versao.outputs.v }}-windows-portatil.zip"
       - name: Instalador (.exe)
         shell: pwsh
         working-directory: deploy/windows
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
-          & $iscc /DVersao=${{ steps.versao.outputs.v }} "/DOrigem=$env:GITHUB_WORKSPACE\frontend\build\windows\x64\runner\Release" instalador.iss
+          $origem = "$env:GITHUB_WORKSPACE\frontend\build\windows\x64\runner\Release"
+          $exe = (Get-ChildItem "$origem\*.exe" | Select-Object -First 1).Name
+          Write-Host "Executável: $exe"
+          & $iscc /DVersao=${{ steps.versao.outputs.v }} "/DOrigem=$origem" "/DExe=$exe" instalador.iss
           Move-Item saida/*.exe $env:GITHUB_WORKSPACE/
       - uses: actions/upload-artifact@v4
         with:
-          name: PJePublicacoes-windows-${{ steps.versao.outputs.v }}
+          name: DignissimoEstagiario-windows-${{ steps.versao.outputs.v }}
           path: |
-            PJePublicacoes-Setup-*.exe
-            PJePublicacoes-*-windows-portatil.zip
+            DignissimoEstagiario-Setup-*.exe
+            DignissimoEstagiario-*-windows-portatil.zip
       - name: Publicar Release (tags v*)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: PJe Publicações ${{ github.ref_name }}
+          name: Digníssimo Estagiário ${{ github.ref_name }}
           files: |
-            PJePublicacoes-Setup-*.exe
-            PJePublicacoes-*-windows-portatil.zip
+            DignissimoEstagiario-Setup-*.exe
+            DignissimoEstagiario-*-windows-portatil.zip
 
   android:
     name: Android (.apk)
@@ -132,17 +135,17 @@ jobs:
         id: versao
         run: |
           echo "v=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')" >> "$GITHUB_OUTPUT"
-      - run: cp build/app/outputs/flutter-apk/app-release.apk "../PJePublicacoes-${{ steps.versao.outputs.v }}.apk"
+      - run: cp build/app/outputs/flutter-apk/app-release.apk "../DignissimoEstagiario-${{ steps.versao.outputs.v }}.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: PJePublicacoes-android-${{ steps.versao.outputs.v }}
-          path: PJePublicacoes-*.apk
+          name: DignissimoEstagiario-android-${{ steps.versao.outputs.v }}
+          path: DignissimoEstagiario-*.apk
       - name: Publicar Release (tags v*)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: PJe Publicações ${{ github.ref_name }}
-          files: PJePublicacoes-*.apk
+          name: Digníssimo Estagiário ${{ github.ref_name }}
+          files: DignissimoEstagiario-*.apk
 
   web:
     name: Web (para o servidor)
