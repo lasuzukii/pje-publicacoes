@@ -30,7 +30,8 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
   late final _email = TextEditingController(text: widget.existente?.email);
   late String _uf = widget.existente?.oabUf ?? '';
   late bool _receberEmail = widget.existente?.receberEmail ?? true;
-  late Estagiario _estagiario = Estagiario.porId(widget.existente?.estagiario);
+  late Estagiario _estagiario =
+      widget.existente?.estagiario ?? Estagiario.padrao;
   bool _salvando = false;
   String? _erro;
 
@@ -50,7 +51,7 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
         oabUf: _oab.text.trim().isEmpty ? '' : _uf,
         email: _email.text.trim(),
         receberEmail: _receberEmail,
-        estagiario: _estagiario.id,
+        estagiario: _estagiario,
       );
 
   Future<void> _salvar() async {
@@ -78,7 +79,7 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
           context,
           _editando
               ? 'Perfil atualizado, chefe.'
-              : '${_estagiario.nome} contratado e já trabalhando, chefe.');
+              : '${_estagiario.nome} ${_estagiario.feminino ? 'contratada' : 'contratado'} e já trabalhando, chefe.');
       if (nav.canPop()) nav.pop();
     } on ApiException catch (e) {
       if (mounted) setState(() => _erro = e.mensagem);
@@ -210,13 +211,13 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
                   const SizedBox(height: 16),
                   Text('Seu estagiário', style: tema.textTheme.titleLarge),
                   const SizedBox(height: 4),
-                  Text('Escolha quem vai trabalhar para você. A cor do app '
-                      'muda com ele; dá para trocar depois no Perfil.',
+                  Text('Escolha o nome, o desenho e a cor de quem vai '
+                      'trabalhar para você. Dá para mudar depois no Perfil.',
                       style: tema.textTheme.bodySmall),
                   const SizedBox(height: 12),
-                  EscolhaEstagiario(
-                    escolhido: _estagiario,
-                    aoEscolher: (e) => setState(() => _estagiario = e),
+                  MontarEstagiario(
+                    valor: _estagiario,
+                    aoMudar: (e) => setState(() => _estagiario = e),
                   ),
                   if (_erro != null) ...[
                     const SizedBox(height: 8),

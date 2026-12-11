@@ -1,3 +1,4 @@
+import '../../core/estagiarios.dart';
 import '../../core/formatos.dart';
 
 class Perfil {
@@ -8,7 +9,7 @@ class Perfil {
     this.oabUf = '',
     this.email = '',
     this.receberEmail = false,
-    this.estagiario = 'otavio',
+    this.estagiario = Estagiario.padrao,
     this.criadoEm,
     this.ultimaSincronizacao,
     this.total = 0,
@@ -22,8 +23,8 @@ class Perfil {
   final String email;
   final bool receberEmail;
 
-  /// Id do estagiário escolhido (ver core/estagiarios.dart).
-  final String estagiario;
+  /// Estagiário que o usuário montou (nome, desenho e cor).
+  final Estagiario estagiario;
   final DateTime? criadoEm;
   final DateTime? ultimaSincronizacao;
   final int total;
@@ -41,7 +42,11 @@ class Perfil {
         oabUf: j['oab_uf'] as String? ?? '',
         email: j['email'] as String? ?? '',
         receberEmail: j['receber_email'] as bool? ?? false,
-        estagiario: j['estagiario'] as String? ?? 'otavio',
+        estagiario: Estagiario.daApi(
+          nome: j['estagiario_nome'] as String?,
+          icone: j['estagiario_icone'] as String?,
+          cor: j['estagiario_cor'] as String?,
+        ),
         criadoEm: lerDataHora(j['criado_em']),
         ultimaSincronizacao: lerDataHora(j['ultima_sincronizacao']),
         total: j['total'] as int? ?? 0,
@@ -55,7 +60,9 @@ class Perfil {
         'oab_uf': oabUf,
         'email': email,
         'receber_email': receberEmail,
-        'estagiario': estagiario,
+        'estagiario_nome': estagiario.nome,
+        'estagiario_icone': estagiario.icone.id,
+        'estagiario_cor': estagiario.corPrincipal.id,
         'criado_em': criadoEm?.toIso8601String(),
         'ultima_sincronizacao': ultimaSincronizacao?.toIso8601String(),
         'total': total,
@@ -68,7 +75,7 @@ class Perfil {
     String? oabUf,
     String? email,
     bool? receberEmail,
-    String? estagiario,
+    Estagiario? estagiario,
     DateTime? ultimaSincronizacao,
     int? total,
     int? naoLidas,
@@ -96,7 +103,7 @@ class PerfilEntrada {
     this.oabUf = '',
     this.email = '',
     this.receberEmail = true,
-    this.estagiario = 'otavio',
+    this.estagiario = Estagiario.padrao,
   });
 
   final String nome;
@@ -104,7 +111,7 @@ class PerfilEntrada {
   final String oabUf;
   final String email;
   final bool receberEmail;
-  final String estagiario;
+  final Estagiario estagiario;
 
   Map<String, dynamic> toJson() => {
         'nome': nome,
@@ -112,7 +119,9 @@ class PerfilEntrada {
         'oab_uf': oabUf,
         'email': email,
         'receber_email': receberEmail,
-        'estagiario': estagiario,
+        'estagiario_nome': estagiario.nome,
+        'estagiario_icone': estagiario.icone.id,
+        'estagiario_cor': estagiario.corPrincipal.id,
       };
 
   /// Mesmas regras do servidor (docs/API.md). Devolve a mensagem do 1º erro.

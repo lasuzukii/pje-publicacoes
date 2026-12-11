@@ -1,123 +1,171 @@
 import 'package:flutter/widgets.dart';
 
-/// O personagem que trabalha para o usuário. Cada um tem jeito, cor e frases.
-/// A lista e as cores são as mesmas do servidor (docs/API.md, "Estagiários").
-class Estagiario {
-  const Estagiario({
-    required this.id,
-    required this.nome,
-    required this.jeito,
-    required this.nomeDaCor,
-    required this.cor,
-    required this.tom,
-    required this.apresentacao,
-    required this.bomDia,
-  });
+/// Desenho do estagiário (estilo giz). Ids iguais aos do servidor
+/// (docs/API.md, "Estagiários").
+class IconeEstagiario {
+  const IconeEstagiario(this.id, this.descricao, {this.feminino = false});
 
-  /// Valor do campo `estagiario` na API.
+  /// Valor do campo `estagiario_icone`.
   final String id;
-  final String nome;
 
-  /// "O caprichoso", "A meticulosa"...
-  final String jeito;
-  final String nomeDaCor;
+  /// Para leitores de tela: "Cabelo penteado de lado e óculos quadrados".
+  final String descricao;
 
-  /// Cor principal do app quando este estagiário é o escolhido.
-  final Color cor;
-
-  /// Fundo claro da mesma cor (balões, destaques suaves).
-  final Color tom;
-
-  /// Como ele se apresenta na escolha.
-  final String apresentacao;
-
-  /// Complemento da saudação na tela Hoje.
-  final String bomDia;
+  /// Só decide "sua estagiária" em vez de "seu estagiário".
+  final bool feminino;
 
   String get arquivo => 'assets/estagiarios/estagiario-$id.png';
 
-  /// "seu estagiário" / "sua estagiária".
-  String get seuEstagiario => feminino ? 'sua estagiária' : 'seu estagiário';
-  bool get feminino => id == 'beatriz' || id == 'helena';
+  static const penteado =
+      IconeEstagiario('penteado', 'Cabelo penteado de lado e óculos quadrados');
+  static const coque =
+      IconeEstagiario('coque', 'Coque e óculos redondos', feminino: true);
+  static const cachos = IconeEstagiario('cachos', 'Cabelo cacheado e crachá');
+  static const chanel =
+      IconeEstagiario('chanel', 'Cabelo chanel ruivo e sardas', feminino: true);
+  static const careca = IconeEstagiario(
+      'careca', 'Careca com barba grisalha e gravata-borboleta');
 
-  static const padrao = otavio;
+  static const todos = [penteado, coque, cachos, chanel, careca];
+  static const padrao = penteado;
 
-  static const otavio = Estagiario(
-    id: 'otavio',
-    nome: 'Otávio',
-    jeito: 'O caprichoso',
-    nomeDaCor: 'Marinho',
-    cor: Color(0xFF1E3A6E),
-    tom: Color(0xFFE3E9F5),
-    apresentacao: 'Bom dia, chefe. Confiro o Diário todo dia e deixo tudo em ordem.',
-    bomDia: 'Conferi o Diário.',
-  );
-  static const beatriz = Estagiario(
-    id: 'beatriz',
-    nome: 'Beatriz',
-    jeito: 'A meticulosa',
-    nomeDaCor: 'Vinho',
-    cor: Color(0xFF7A2340),
-    tom: Color(0xFFF6E4EA),
-    apresentacao: 'Chefe, eu leio tudo duas vezes. Nenhum prazo escapa.',
-    bomDia: 'Li tudo duas vezes.',
-  );
-  static const caio = Estagiario(
-    id: 'caio',
-    nome: 'Caio',
-    jeito: 'O esforçado',
-    nomeDaCor: 'Verde',
-    cor: Color(0xFF2E6B4F),
-    tom: Color(0xFFE2F0E8),
-    apresentacao: 'Chefe! Chego cedo, passo o café e já leio o Diário.',
-    bomDia: 'Já passei o café e li o Diário.',
-  );
-  static const helena = Estagiario(
-    id: 'helena',
-    nome: 'Helena',
-    jeito: 'A ágil',
-    nomeDaCor: 'Petróleo',
-    cor: Color(0xFF0F6670),
-    tom: Color(0xFFDDF0F1),
-    apresentacao: 'Chefe, o resumo fica pronto antes do seu café.',
-    bomDia: 'O resumo já está pronto.',
-  );
-  static const joaquim = Estagiario(
-    id: 'joaquim',
-    nome: 'Joaquim',
-    jeito: 'O veterano do 12º semestre',
-    nomeDaCor: 'Ameixa',
-    cor: Color(0xFF5B3F8C),
-    tom: Color(0xFFECE6F5),
-    apresentacao: 'Às suas ordens, chefe. Já vi de tudo nesse Diário.',
-    bomDia: 'Já vi de tudo nesse Diário.',
-  );
-
-  static const todos = [otavio, beatriz, caio, helena, joaquim];
-
-  /// Valor desconhecido ou vazio → [padrao].
-  static Estagiario porId(String? id) =>
-      todos.firstWhere((e) => e.id == id, orElse: () => padrao);
+  static IconeEstagiario porId(String? id) =>
+      todos.firstWhere((i) => i.id == id, orElse: () => padrao);
 }
 
-/// Rosto do estagiário, num círculo (desenho a giz, PNG 384 px).
+/// Cor principal do app e do e-mail. Texto branco sobre [cor] passa de 4,5:1.
+class CorEstagiario {
+  const CorEstagiario(this.id, this.nome, this.cor, this.tom);
+
+  /// Valor do campo `estagiario_cor`.
+  final String id;
+  final String nome;
+  final Color cor;
+
+  /// Fundo claro da mesma cor (círculo do desenho, balões, destaques suaves).
+  final Color tom;
+
+  static const marinho =
+      CorEstagiario('marinho', 'Marinho', Color(0xFF1E3A6E), Color(0xFFE3E9F5));
+  static const vinho =
+      CorEstagiario('vinho', 'Vinho', Color(0xFF7A2340), Color(0xFFF6E4EA));
+  static const verde =
+      CorEstagiario('verde', 'Verde', Color(0xFF2E6B4F), Color(0xFFE2F0E8));
+  static const petroleo = CorEstagiario(
+      'petroleo', 'Petróleo', Color(0xFF0F6670), Color(0xFFDDF0F1));
+  static const ameixa =
+      CorEstagiario('ameixa', 'Ameixa', Color(0xFF5B3F8C), Color(0xFFECE6F5));
+  static const grafite =
+      CorEstagiario('grafite', 'Grafite', Color(0xFF3F4654), Color(0xFFE8EAEE));
+  static const terracota = CorEstagiario(
+      'terracota', 'Terracota', Color(0xFF9A3F1F), Color(0xFFF7E5DD));
+  static const oliva =
+      CorEstagiario('oliva', 'Oliva', Color(0xFF545A1C), Color(0xFFEEEFDC));
+
+  static const todas = [
+    marinho, vinho, verde, petroleo, ameixa, grafite, terracota, oliva,
+  ];
+  static const padrao = marinho;
+
+  static CorEstagiario porId(String? id) =>
+      todas.firstWhere((c) => c.id == id, orElse: () => padrao);
+}
+
+/// O estagiário que o usuário montou: nome, desenho e cor.
+@immutable
+class Estagiario {
+  const Estagiario({
+    this.nome = nomePadrao,
+    this.icone = IconeEstagiario.padrao,
+    this.corPrincipal = CorEstagiario.padrao,
+  });
+
+  /// Nome de exemplo (em cinza no campo) e padrão quando fica vazio.
+  static const nomePadrao = 'Pedro';
+  static const tamanhoMaximoNome = 30;
+  static const padrao = Estagiario();
+
+  final String nome;
+  final IconeEstagiario icone;
+  final CorEstagiario corPrincipal;
+
+  /// Monta a partir dos campos da API; valores vazios ou desconhecidos viram o padrão.
+  factory Estagiario.daApi({String? nome, String? icone, String? cor}) =>
+      Estagiario(
+        nome: limparNome(nome),
+        icone: IconeEstagiario.porId(icone),
+        corPrincipal: CorEstagiario.porId(cor),
+      );
+
+  /// Tira espaços, corta em 30 caracteres; vazio vira "Pedro".
+  static String limparNome(String? nome) {
+    final n = (nome ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (n.isEmpty) return nomePadrao;
+    return n.length > tamanhoMaximoNome
+        ? n.substring(0, tamanhoMaximoNome).trimRight()
+        : n;
+  }
+
+  Color get cor => corPrincipal.cor;
+  Color get tom => corPrincipal.tom;
+  bool get feminino => icone.feminino;
+
+  /// "seu estagiário" / "sua estagiária".
+  String get seuEstagiario => feminino ? 'sua estagiária' : 'seu estagiário';
+
+  Estagiario copyWith(
+          {String? nome, IconeEstagiario? icone, CorEstagiario? corPrincipal}) =>
+      Estagiario(
+        nome: nome ?? this.nome,
+        icone: icone ?? this.icone,
+        corPrincipal: corPrincipal ?? this.corPrincipal,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is Estagiario &&
+      other.nome == nome &&
+      other.icone.id == icone.id &&
+      other.corPrincipal.id == corPrincipal.id;
+
+  @override
+  int get hashCode => Object.hash(nome, icone.id, corPrincipal.id);
+}
+
+/// Rosto do estagiário: o desenho a giz sobre um círculo no fundo claro da cor.
 class RostoEstagiario extends StatelessWidget {
   const RostoEstagiario(this.estagiario, {super.key, this.tamanho = 48});
   final Estagiario estagiario;
   final double tamanho;
 
   @override
+  Widget build(BuildContext context) => DesenhoEstagiario(
+        icone: estagiario.icone,
+        tom: estagiario.tom,
+        tamanho: tamanho,
+      );
+}
+
+/// Um desenho sobre o círculo de fundo (usado também na escolha do desenho).
+class DesenhoEstagiario extends StatelessWidget {
+  const DesenhoEstagiario(
+      {super.key, required this.icone, required this.tom, this.tamanho = 48});
+  final IconeEstagiario icone;
+  final Color tom;
+  final double tamanho;
+
+  @override
   Widget build(BuildContext context) => SizedBox.square(
         dimension: tamanho,
-        child: Image.asset(
-          estagiario.arquivo,
-          width: tamanho,
-          height: tamanho,
-          excludeFromSemantics: true,
-          filterQuality: FilterQuality.medium,
-          errorBuilder: (_, _, _) => DecoratedBox(
-            decoration:
-                BoxDecoration(color: estagiario.tom, shape: BoxShape.circle),
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: tom, shape: BoxShape.circle),
+          child: Image.asset(
+            icone.arquivo,
+            width: tamanho,
+            height: tamanho,
+            excludeFromSemantics: true,
+            filterQuality: FilterQuality.medium,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
           ),
         ),
       );

@@ -40,6 +40,8 @@ void main() {
       expect(find.byKey(const Key('resumo-frase')), findsOneWidget);
       expect(find.textContaining('chefe.'), findsWidgets);
       expect(repo.chamadas['criarPerfil'], 1);
+      // Sem digitar o nome do estagiário, fica o Pedro.
+      expect(sessao.estagiario.nome, 'Pedro');
     });
 
     testWidgets('perfil: UF obrigatória quando há OAB', (tester) async {

@@ -177,8 +177,8 @@ class _PerfilPageState extends State<PerfilPage> {
             key: const Key('perfil-estagiario'),
             leading: RostoEstagiario(sessao.estagiario, tamanho: 40),
             title: Text('Seu estagiário: ${sessao.estagiario.nome}'),
-            subtitle: Text('${sessao.estagiario.jeito} · cor '
-                '${sessao.estagiario.nomeDaCor}. Toque para trocar.'),
+            subtitle: Text('Cor ${sessao.estagiario.corPrincipal.nome}. '
+                'Toque para mudar nome, desenho ou cor.'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => const EscolherEstagiarioPage())),
