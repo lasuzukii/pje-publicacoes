@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../core/api_client.dart';
 import '../models/filtros.dart';
 import '../models/pasta.dart';
@@ -146,4 +148,45 @@ class HttpPjeRepository implements PjeRepository {
             'pagina': pagina,
           },
           tempoLimite: _tempoLongo)));
+
+  String _pub(int perfilId, int publicacaoId) =>
+      '/perfis/$perfilId/publicacoes/$publicacaoId';
+
+  @override
+  Future<void> encaminharPorEmail(int perfilId, int publicacaoId,
+          {required String para,
+          String mensagem = '',
+          bool incluirAnexos = true}) =>
+      _api.post('${_pub(perfilId, publicacaoId)}/encaminhar',
+          corpo: {
+            'para': para,
+            'mensagem': mensagem,
+            'incluir_nota': true,
+            'incluir_anexos': incluirAnexos,
+          },
+          tempoLimite: _tempoLongo);
+
+  @override
+  Future<Anexo> anexar(int perfilId, int publicacaoId,
+          {required String nome,
+          required List<int> bytes,
+          required String tipo}) async =>
+      Anexo.fromJson(_mapa(await _api.enviarArquivo(
+          '${_pub(perfilId, publicacaoId)}/anexos',
+          campo: 'arquivo',
+          nome: nome,
+          bytes: bytes,
+          tipo: tipo)));
+
+  @override
+  Future<Uint8List> baixarAnexo(int perfilId, int publicacaoId, int anexoId) =>
+      _api.baixar('${_pub(perfilId, publicacaoId)}/anexos/$anexoId');
+
+  @override
+  Future<void> excluirAnexo(int perfilId, int publicacaoId, int anexoId) =>
+      _api.delete('${_pub(perfilId, publicacaoId)}/anexos/$anexoId');
+
+  @override
+  Future<Uint8List> baixarOriginal(int perfilId, int publicacaoId) =>
+      _api.baixar('${_pub(perfilId, publicacaoId)}/original');
 }

@@ -3,9 +3,11 @@ import 'package:provider/provider.dart';
 
 import '../../core/constantes.dart';
 import '../../core/erros.dart';
+import '../../core/estagiarios.dart';
 import '../../core/formatos.dart';
 import '../../data/models/perfil.dart';
 import '../../shared/widgets/estados.dart';
+import '../../shared/widgets/escolha_estagiario.dart';
 import '../sessao/sessao_controller.dart';
 import 'perfil_form_page.dart';
 
@@ -55,7 +57,7 @@ class _PerfilPageState extends State<PerfilPage> {
     final dias = await showDialog<int>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: const Text('Buscar no PJe as publicações dos últimos...'),
+        title: const Text('Reler o Diário dos últimos...'),
         children: [
           for (final d in const [7, 30, 60, 90])
             SimpleDialogOption(
@@ -128,13 +130,6 @@ class _PerfilPageState extends State<PerfilPage> {
               padding: const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  CircleAvatar(
-                    radius: 26,
-                    child: Text(perfil.primeiroNome.isEmpty
-                        ? '?'
-                        : perfil.primeiroNome[0].toUpperCase()),
-                  ),
-                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(perfil.nome, style: tema.textTheme.titleLarge),
@@ -156,14 +151,8 @@ class _PerfilPageState extends State<PerfilPage> {
                 ]),
                 const SizedBox(height: 4),
                 Text(
-                  perfil.ultimaSincronizacao == null
-                      ? 'Ainda não sincronizado'
-                      : 'Última atualização: ${dataHora(perfil.ultimaSincronizacao!)}',
-                  style: tema.textTheme.bodySmall,
-                ),
-                Text(
                   perfil.email.isNotEmpty && perfil.receberEmail
-                      ? 'Resumo diário por e-mail: ligado'
+                      ? 'Resumo diário por e-mail: todo dia às ${perfil.resumoHora}'
                       : 'Resumo diário por e-mail: desligado',
                   style: tema.textTheme.bodySmall,
                 ),
@@ -172,15 +161,31 @@ class _PerfilPageState extends State<PerfilPage> {
           ),
           const SizedBox(height: 8),
           ListTile(
+            key: const Key('perfil-estagiario'),
+            leading: RostoEstagiario(sessao.estagiario, tamanho: 40),
+            title: Text('Seu estagiário: ${sessao.estagiario.nome}'),
+            subtitle: Text('Cor ${sessao.estagiario.corPrincipal.nome}. '
+                'Toque para mudar nome, desenho ou cor.'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const EscolherEstagiarioPage())),
+          ),
+          ListTile(
             leading: _sincronizando
                 ? const SizedBox.square(
                     dimension: 24,
                     child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.sync),
-            title: const Text('Buscar publicações no PJe agora'),
+                : const Icon(Icons.update),
+            title: Text(
+              perfil.ultimaSincronizacao == null
+                  ? 'Ainda não li o Diário para este perfil'
+                  : 'Última atualização: ${dataHora(perfil.ultimaSincronizacao!)}',
+              key: const Key('perfil-ultima-atualizacao'),
+            ),
             subtitle: Text(sessao.offline
-                ? 'Sem internet: disponível quando a conexão voltar'
-                : 'Atualiza o perfil com o que saiu no período'),
+                ? 'Sem internet, chefe. Atualizo quando a conexão voltar.'
+                : 'Para atualizar, arraste a lista para baixo em Hoje ou '
+                    'Buscar. Toque aqui para eu reler um período maior.'),
             enabled: !_sincronizando && !sessao.offline,
             onTap: _escolherSincronizacao,
           ),

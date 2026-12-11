@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constantes.dart';
+import '../../shared/widgets/escolha_estagiario.dart';
 import '../busca/busca_page.dart';
 import '../perfil/perfil_page.dart';
 import '../publicacoes/publicacoes_page.dart';
@@ -21,6 +22,8 @@ class ShellPage extends StatefulWidget {
 
 class _ShellPageState extends State<ShellPage> {
   int _indice = 0;
+  int _pedidoVisto = 0;
+  static const _indiceBusca = 3;
 
   static const _paginas = [
     ResumoPage(),
@@ -35,20 +38,30 @@ class _ShellPageState extends State<ShellPage> {
     final sessao = context.watch<SessaoController>();
     final naoLidas = sessao.perfil.naoLidas;
 
+    // "Procurar no Diário oficial" vindo de outra aba.
+    if (sessao.pedidoBusca != _pedidoVisto) {
+      _pedidoVisto = sessao.pedidoBusca;
+      _indice = _indiceBusca;
+    }
+
+    // Ponto (sem número): o total de não lidas difere do "novas hoje" da
+    // tela Hoje e confundia.
     Widget iconePublicacoes(bool selecionado) {
-      final icone = Icon(selecionado ? Icons.inbox : Icons.inbox_outlined);
+      final icone = Icon(selecionado ? Icons.manage_search : Icons.search);
       if (naoLidas == 0) return icone;
       return Badge(
-        label: Text(naoLidas > 99 ? '99+' : '$naoLidas'),
-        child: icone,
+        smallSize: 9,
+        backgroundColor: Theme.of(context).colorScheme.primary,
+        child: Semantics(
+            label: plural(naoLidas, 'não lida', 'não lidas'), child: icone),
       );
     }
 
     final destinos = <(Widget, Widget, String)>[
       (const Icon(Icons.today_outlined), const Icon(Icons.today), 'Hoje'),
-      (iconePublicacoes(false), iconePublicacoes(true), 'Publicações'),
+      (iconePublicacoes(false), iconePublicacoes(true), 'Buscar'),
       (const Icon(Icons.bookmarks_outlined), const Icon(Icons.bookmarks), 'Salvas'),
-      (const Icon(Icons.travel_explore_outlined), const Icon(Icons.travel_explore), 'Buscar'),
+      (const Icon(Icons.travel_explore_outlined), const Icon(Icons.travel_explore), 'Geral'),
       (const Icon(Icons.person_outline), const Icon(Icons.person), 'Perfil'),
     ];
 
@@ -79,15 +92,15 @@ class _ShellPageState extends State<ShellPage> {
             onDestinationSelected: (i) => setState(() => _indice = i),
             labelType: NavigationRailLabelType.all,
             leading: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Icon(Icons.gavel_rounded,
-                  color: Theme.of(context).colorScheme.primary,
-                  semanticLabel: Constantes.nomeApp),
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: const FotoEstagiarioEditavel(tamanho: 48),
             ),
             destinations: [
               for (final (icone, sel, rotulo) in destinos)
                 NavigationRailDestination(
-                    icon: icone, selectedIcon: sel, label: Text(rotulo)),
+                    icon: icone,
+                    selectedIcon: sel,
+                    label: Text(rotulo)),
             ],
           ),
           const VerticalDivider(width: 1),

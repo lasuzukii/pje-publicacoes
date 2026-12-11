@@ -1,9 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatos.dart';
+import '../../core/prazos.dart';
+import '../../data/models/pasta.dart';
+import '../../features/sessao/sessao_controller.dart';
+
+import 'package:provider/provider.dart';
+
+import '../../core/tema.dart';
+import '../../core/texto.dart';
 import '../../data/models/publicacao.dart';
+import '../painel_detalhe.dart';
 
 /// Cartão de uma publicação nas listas (resumo, histórico, busca).
+///
+/// Ordem de leitura: tipo do ato, prazo/audiência (se o texto tiver),
+/// partes, tribunal e nº do processo, começo do texto.
 class PublicacaoCard extends StatelessWidget {
   const PublicacaoCard({
     super.key,
@@ -11,87 +23,187 @@ class PublicacaoCard extends StatelessWidget {
     required this.aoTocar,
     this.mostrarEstado = true,
     this.acao,
+    this.selecionado = false,
+    this.marcada,
+    this.aoMarcar,
   });
 
   final Publicacao publicacao;
   final VoidCallback aoTocar;
 
-  /// Mostra "Nova" e a estrela (não faz sentido na busca sem perfil).
+  /// Mostra "nova" (não faz sentido na busca sem perfil).
   final bool mostrarEstado;
 
-  /// Botão extra à direita (ex.: salvar no perfil).
+  /// Botão extra à direita (ex.: salvar).
   final Widget? acao;
+
+  /// Aberta no painel ao lado (computador).
+  final bool selecionado;
+
+  /// Seleção de várias: `null` fora do modo de seleção; `true`/`false`
+  /// mostra a caixinha e o toque passa a marcar/desmarcar.
+  final bool? marcada;
+
+  /// Marca/desmarca (também ao segurar o dedo no cartão).
+  final VoidCallback? aoMarcar;
 
   @override
   Widget build(BuildContext context) {
     final p = publicacao;
     final tema = Theme.of(context);
     final cores = tema.colorScheme;
+    final fixas = CoresFixas.de(context);
     final nova = mostrarEstado && p.salva && !p.lida;
-    final partes = p.destinatarios.map((d) => d.nome).join(' × ');
+    final partes = p.destinatarios.map((d) => nomeProprio(d.nome)).join(' × ');
+    final destaque = encontrarDestaque(p.texto);
+    final etiquetas = p.pastas.isEmpty
+        ? const <Pasta>[]
+        : [
+            for (final x in context.select<SessaoController, List<Pasta>>(
+              (s) => s.pastas,
+            ))
+              if (p.pastas.contains(x.id)) x,
+          ];
+    final textoSelo = destaque == null ? null : textoDoSelo(p, destaque);
+    final data = dataAmigavel(p.dataDisponibilizacao);
+    final emSelecao = marcada != null;
+    final realce = selecionado || marcada == true;
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      elevation: 0,
-      color: nova ? cores.primaryContainer.withValues(alpha: .35) : null,
+      color: realce ? cores.primaryContainer : fixas.cartao,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: nova ? cores.primary : cores.outlineVariant),
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: realce ? cores.primary : fixas.borda,
+          width: realce ? 2 : 1,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Semantics(
         button: true,
-        label: '${nova ? 'Nova. ' : ''}${p.titulo}, ${p.tribunal}, '
-            'processo ${p.processo}, ${dataAmigavel(p.dataDisponibilizacao)}',
+        selected: selecionado || marcada == true,
+        label: [
+          if (marcada == true) 'Selecionada',
+          if (nova) 'Nova',
+          p.titulo,
+          if (etiquetas.isNotEmpty) etiquetas.map((x) => x.nome).join(', '),
+          ?textoSelo,
+          if (partes.isNotEmpty) partes,
+          '${p.tribunal}, processo ${p.processo}',
+          data,
+        ].join('. '),
         excludeSemantics: false,
         child: InkWell(
-          onTap: aoTocar,
+          onTap: emSelecao
+              ? aoMarcar
+              : () => PainelDetalhe.tocarCartao(context, aoTocar),
+          onLongPress: aoMarcar,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(
-                child: Column(
+            padding: EdgeInsets.fromLTRB(emSelecao ? 4 : 16, 12, 8, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (emSelecao)
+                  Checkbox(
+                    key: Key('marcar-${p.id}'),
+                    value: marcada,
+                    onChanged: (_) => aoMarcar?.call(),
+                  ),
+                Expanded(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                      Row(
                         children: [
-                          if (nova) _Selo('Nova', cores.primary, cores.onPrimary),
-                          _Selo(p.tribunal, cores.secondaryContainer,
-                              cores.onSecondaryContainer),
-                          Text(dataAmigavel(p.dataDisponibilizacao),
-                              style: tema.textTheme.labelMedium
-                                  ?.copyWith(color: cores.onSurfaceVariant)),
-                          if (p.nota.isNotEmpty)
-                            Icon(Icons.sticky_note_2_outlined, size: 16,
-                                color: cores.onSurfaceVariant,
-                                semanticLabel: 'Tem anotação'),
+                          if (nova) ...[
+                            Container(
+                              key: const Key('marca-nova'),
+                              width: 9,
+                              height: 9,
+                              decoration: BoxDecoration(
+                                color: cores.primary,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: Text(
+                              p.titulo,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: tema.textTheme.titleSmall?.copyWith(
+                                fontWeight: nova
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          if (p.nota.isNotEmpty) ...[
+                            Icon(
+                              Icons.sticky_note_2_outlined,
+                              size: 16,
+                              color: cores.onSurfaceVariant,
+                              semanticLabel: 'Tem anotação',
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Text(
+                            data,
+                            style: tema.textTheme.labelMedium?.copyWith(
+                              color: cores.onSurfaceVariant,
+                            ),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 6),
-                      Text(p.titulo,
-                          style: tema.textTheme.titleSmall?.copyWith(
-                              fontWeight: nova ? FontWeight.w700 : FontWeight.w600)),
-                      Text(p.processo,
-                          style: tema.textTheme.bodySmall
-                              ?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-                      if (partes.isNotEmpty)
-                        Text(partes,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: tema.textTheme.bodySmall
-                                ?.copyWith(color: cores.onSurfaceVariant)),
-                      const SizedBox(height: 6),
-                      Text(p.texto,
-                          maxLines: 2,
+                      if (etiquetas.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: [
+                            for (final x in etiquetas) EtiquetaPasta(x),
+                          ],
+                        ),
+                      ],
+                      if (destaque != null) ...[
+                        const SizedBox(height: 8),
+                        SeloDestaque(destaque, texto: textoSelo),
+                      ],
+                      if (partes.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          partes,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: tema.textTheme.bodyMedium),
-                    ]),
-              ),
-              ?acao,
-            ]),
+                          style: tema.textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ] else
+                        const SizedBox(height: 6),
+                      Text(
+                        '${p.tribunal} · ${p.processo}',
+                        style: tema.textTheme.bodySmall?.copyWith(
+                          color: cores.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        p.texto,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: tema.textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                ),
+                if (!emSelecao) ?acao,
+              ],
+            ),
           ),
         ),
       ),
@@ -99,21 +211,95 @@ class PublicacaoCard extends StatelessWidget {
   }
 }
 
-class _Selo extends StatelessWidget {
-  const _Selo(this.texto, this.fundo, this.frente);
-  final String texto;
-  final Color fundo;
-  final Color frente;
+/// Selo âmbar "Prazo: 15 dias" / "Audiência: 20/01/2027 às 14h".
+class SeloDestaque extends StatelessWidget {
+  const SeloDestaque(
+    this.destaque, {
+    super.key,
+    this.grande = false,
+    this.texto,
+  });
+  final Destaque destaque;
+  final bool grande;
+
+  /// Troca o texto (ex.: "Prazo até 28/12 (aprox.)" nas listas).
+  final String? texto;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(
-            color: fundo, borderRadius: BorderRadius.circular(20)),
-        child: Text(texto,
-            style: Theme.of(context)
-                .textTheme
-                .labelSmall
-                ?.copyWith(color: frente, fontWeight: FontWeight.w600)),
-      );
+  Widget build(BuildContext context) {
+    final fixas = CoresFixas.de(context);
+    final estilo =
+        (grande
+                ? Theme.of(context).textTheme.titleSmall
+                : Theme.of(context).textTheme.labelLarge)
+            ?.copyWith(color: fixas.prazoTexto, fontWeight: FontWeight.w700);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: fixas.prazoFundo,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            destaque.tipo == TipoDestaque.audiencia
+                ? Icons.event_outlined
+                : Icons.schedule,
+            size: grande ? 18 : 15,
+            color: fixas.prazoTexto,
+          ),
+          const SizedBox(width: 6),
+          Flexible(child: Text(texto ?? destaque.rotulo, style: estilo)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Etiqueta com o nome da pasta onde a publicação foi salva
+/// (ex.: "Audiência", "Citação"), com a cor da pasta.
+class EtiquetaPasta extends StatelessWidget {
+  const EtiquetaPasta(this.pasta, {super.key});
+  final Pasta pasta;
+
+  @override
+  Widget build(BuildContext context) {
+    final cores = Theme.of(context).colorScheme;
+    final cor = pasta.corComoColor ?? cores.primary;
+    return Container(
+      key: Key('etiqueta-pasta-${pasta.id}'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(cor.withValues(alpha: 0.14), cores.surface),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: cor.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.label, size: 12, color: cor),
+          const SizedBox(width: 4),
+          Text(
+            pasta.nome,
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(color: cores.onSurface, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Texto do selo nas listas: a data do prazo (sem os dias, que ficam no
+/// detalhe) ou a audiência com data e hora.
+String textoDoSelo(Publicacao p, Destaque d) {
+  if (d.tipo == TipoDestaque.audiencia) return d.rotulo;
+  final pr = prazoDe(p);
+  if (pr == null) return d.rotulo;
+  final hoje = DateTime.now();
+  final data = pr.data.year == hoje.year
+      ? '${pr.data.day.toString().padLeft(2, '0')}/${pr.data.month.toString().padLeft(2, '0')}'
+      : dataCurta(pr.data);
+  return 'Prazo até $data${pr.estimada ? ' (aprox.)' : ''}';
 }

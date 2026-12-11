@@ -1,4 +1,5 @@
-import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show GlobalCupertinoLocalizations;
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import 'core/constantes.dart';
 import 'core/erros.dart';
+import 'core/estagiarios.dart';
 import 'core/tema.dart';
 import 'features/configuracao/configuracao_page.dart';
 import 'features/exportar/exportador_pdf.dart';
@@ -16,7 +18,7 @@ import 'shared/widgets/estados.dart';
 
 class PjeApp extends StatelessWidget {
   PjeApp({super.key, required this.sessao, ExportadorPdf? exportador})
-      : exportador = exportador ?? ExportadorPdf();
+    : exportador = exportador ?? ExportadorPdf();
 
   final SessaoController sessao;
   final ExportadorPdf exportador;
@@ -28,19 +30,22 @@ class PjeApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: sessao),
         Provider.value(value: exportador),
       ],
-      child: MaterialApp(
-        title: Constantes.nomeApp,
-        debugShowCheckedModeBanner: false,
-        theme: temaClaro(),
-        darkTheme: temaEscuro(),
-        locale: const Locale('pt', 'BR'),
-        supportedLocales: const [Locale('pt', 'BR')],
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        home: const _Entrada(),
+      child: Selector<SessaoController, Estagiario>(
+        selector: (_, s) => s.estagiario,
+        builder: (context, estagiario, _) => MaterialApp(
+          title: Constantes.nomeApp,
+          debugShowCheckedModeBanner: false,
+          theme: temaClaro(estagiario),
+          darkTheme: temaEscuro(estagiario),
+          locale: const Locale('pt', 'BR'),
+          supportedLocales: const [Locale('pt', 'BR')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          home: const _Entrada(),
+        ),
       ),
     );
   }
@@ -54,8 +59,9 @@ class _Entrada extends StatelessWidget {
   Widget build(BuildContext context) {
     final sessao = context.watch<SessaoController>();
     return switch (sessao.etapa) {
-      EtapaSessao.iniciando =>
-        const Scaffold(body: Carregando(mensagem: 'Conectando ao servidor...')),
+      EtapaSessao.iniciando => const Scaffold(
+        body: Carregando(mensagem: 'Conectando ao servidor...'),
+      ),
       EtapaSessao.configuracao => const ConfiguracaoPage(),
       EtapaSessao.erroConexao => const _ErroConexao(),
       EtapaSessao.novoPerfil => const PerfilFormPage(primeiroAcesso: true),

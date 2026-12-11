@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/erros.dart';
 import '../../data/models/publicacao.dart';
 import '../lista_paginada.dart';
+import '../painel_detalhe.dart';
+import '../selecao.dart';
 import 'publicacao_card.dart';
 import 'salvar.dart';
 
@@ -17,6 +19,8 @@ class ListaPublicacoes extends StatelessWidget {
     this.acaoDoItem,
     this.aoSalvar,
     this.controller,
+    this.ordenar,
+    this.selecao,
   });
 
   final ListaPaginada lista;
@@ -29,9 +33,23 @@ class ListaPublicacoes extends StatelessWidget {
   final ValueChanged<Publicacao>? aoSalvar;
   final ScrollController? controller;
 
+  /// Reordena/filtra os itens carregados (ex.: ordem por prazo na busca ao vivo).
+  final List<Publicacao> Function(List<Publicacao>)? ordenar;
+
+  /// Seleção de várias (segurar o dedo num cartão).
+  final SelecaoPublicacoes? selecao;
+
   @override
   Widget build(BuildContext context) {
-    final itens = lista.itens;
+    final sel = selecao;
+    if (sel == null) return _lista(context);
+    return ListenableBuilder(
+        listenable: sel, builder: (context, _) => _lista(context));
+  }
+
+  Widget _lista(BuildContext context) {
+    final sel = selecao;
+    final itens = ordenar?.call(lista.itens) ?? lista.itens;
     final extra = (cabecalho != null ? 1 : 0);
     return ListView.builder(
       controller: controller,
@@ -47,6 +65,9 @@ class ListaPublicacoes extends StatelessWidget {
             publicacao: p,
             aoTocar: () => aoTocar(p),
             mostrarEstado: mostrarEstado,
+            selecionado: estaAberta(context, p),
+            marcada: sel != null && sel.ativa ? sel.contem(p) : null,
+            aoMarcar: sel == null ? null : () => sel.alternar(p),
             acao: acaoDoItem?.call(p) ??
                 (aoSalvar == null
                     ? null

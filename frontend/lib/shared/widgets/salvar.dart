@@ -26,18 +26,22 @@ class CorPasta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: tamanho,
-        height: tamanho,
-        decoration: BoxDecoration(
-          color: pasta.corComoColor ?? Theme.of(context).colorScheme.outline,
-          shape: BoxShape.circle,
-        ),
-      );
+    width: tamanho,
+    height: tamanho,
+    decoration: BoxDecoration(
+      color: pasta.corComoColor ?? Theme.of(context).colorScheme.outline,
+      shape: BoxShape.circle,
+    ),
+  );
 }
 
 /// Botão de marcador usado nos cartões: cheio = salva.
 class BotaoSalvar extends StatelessWidget {
-  const BotaoSalvar({super.key, required this.publicacao, required this.aoMudar});
+  const BotaoSalvar({
+    super.key,
+    required this.publicacao,
+    required this.aoMudar,
+  });
   final Publicacao publicacao;
   final ValueChanged<Publicacao> aoMudar;
 
@@ -46,8 +50,10 @@ class BotaoSalvar extends StatelessWidget {
     final salva = publicacao.favorita;
     return IconButton(
       tooltip: salva ? 'Salva (alterar pastas)' : 'Salvar',
-      icon: Icon(salva ? Icons.bookmark : Icons.bookmark_border,
-          color: salva ? Theme.of(context).colorScheme.primary : null),
+      icon: Icon(
+        salva ? Icons.bookmark : Icons.bookmark_border,
+        color: salva ? Theme.of(context).colorScheme.primary : null,
+      ),
       onPressed: () async {
         final nova = await abrirFolhaSalvar(context, publicacao);
         if (nova != null) aoMudar(nova);
@@ -102,8 +108,11 @@ class _FolhaSalvarState extends State<_FolhaSalvar> {
     if (nome.isEmpty) return;
     final usadas = _pastas?.length ?? 0;
     try {
-      final x = await _sessao.repo.criarPasta(_sessao.perfil.id, nome,
-          cor: Pasta.cores[usadas % Pasta.cores.length]);
+      final x = await _sessao.repo.criarPasta(
+        _sessao.perfil.id,
+        nome,
+        cor: Pasta.cores[usadas % Pasta.cores.length],
+      );
       _novaPasta.clear();
       setState(() {
         _pastas = [...?_pastas, x];
@@ -131,10 +140,17 @@ class _FolhaSalvarState extends State<_FolhaSalvar> {
           r = await repo.atualizarPublicacao(perfilId, p.id, favorita: false);
         }
       } else {
-        final mudouPastas = !(_sel.length == p.pastas.length && _sel.containsAll(p.pastas));
-        if (!p.salva && _sel.isEmpty) r = await repo.salvarPublicacao(perfilId, p.id);
-        if (mudouPastas) r = await repo.definirPastas(perfilId, p.id, _sel.toList()..sort());
-        if (!r.favorita) r = await repo.atualizarPublicacao(perfilId, p.id, favorita: true);
+        final mudouPastas =
+            !(_sel.length == p.pastas.length && _sel.containsAll(p.pastas));
+        if (!p.salva && _sel.isEmpty) {
+          r = await repo.salvarPublicacao(perfilId, p.id);
+        }
+        if (mudouPastas) {
+          r = await repo.definirPastas(perfilId, p.id, _sel.toList()..sort());
+        }
+        if (!r.favorita) {
+          r = await repo.atualizarPublicacao(perfilId, p.id, favorita: true);
+        }
       }
       final sessao = _sessao;
       if (!mounted) return;
@@ -156,81 +172,118 @@ class _FolhaSalvarState extends State<_FolhaSalvar> {
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .8),
-          child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
-            Text('Salvar publicação', style: tema.textTheme.titleLarge),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Salva'),
-              subtitle: const Text('Aparece na aba Salvas'),
-              value: _salva,
-              onChanged: (v) => setState(() {
-                _salva = v;
-                if (!v) _sel.clear();
-              }),
-            ),
-            const Divider(),
-            Text('Pastas', style: tema.textTheme.titleSmall),
-            if (pastas == null && _erroPastas == null)
-              const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator())),
-            if (_erroPastas != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(mensagemDeErro(_erroPastas!)),
-              ),
-            if (pastas != null && pastas.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text('Nenhuma pasta ainda. Crie uma abaixo.'),
-              ),
-            for (final x in pastas ?? const <Pasta>[])
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                secondary: CorPasta(x),
-                title: Text(x.nome),
-                value: _sel.contains(x.id),
-                onChanged: (v) => setState(() {
-                  if (v == true) {
-                    _sel.add(x.id);
-                    _salva = true;
-                  } else {
-                    _sel.remove(x.id);
-                  }
-                }),
-              ),
-            Row(children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('nova-pasta'),
-                  controller: _novaPasta,
-                  enabled: !offline,
-                  textCapitalization: TextCapitalization.sentences,
-                  onSubmitted: (_) => _criarPasta(),
-                  decoration: InputDecoration(
-                    labelText: 'Nova pasta',
-                    helperText: offline ? 'Criar pasta precisa de internet' : null,
-                    isDense: true,
-                  ),
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * .8,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                  children: [
+                    Text('Salvar publicação', style: tema.textTheme.titleLarge),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Salva'),
+                      subtitle: const Text('Aparece na aba Salvas'),
+                      value: _salva,
+                      onChanged: (v) => setState(() {
+                        _salva = v;
+                        if (!v) _sel.clear();
+                      }),
+                    ),
+                    const Divider(),
+                    Text('Pastas', style: tema.textTheme.titleSmall),
+                    if (pastas == null && _erroPastas == null)
+                      const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
+                    if (_erroPastas != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(mensagemDeErro(_erroPastas!)),
+                      ),
+                    if (pastas != null && pastas.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Text('Nenhuma pasta ainda. Crie uma abaixo.'),
+                      ),
+                    if (pastas != null && pastas.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final x in pastas)
+                              FilterChip(
+                                key: Key('marcar-pasta-${x.id}'),
+                                avatar: _sel.contains(x.id)
+                                    ? null
+                                    : CorPasta(x),
+                                label: Text(x.nome),
+                                selected: _sel.contains(x.id),
+                                onSelected: (v) => setState(() {
+                                  if (v) {
+                                    _sel.add(x.id);
+                                    _salva = true;
+                                  } else {
+                                    _sel.remove(x.id);
+                                  }
+                                }),
+                              ),
+                          ],
+                        ),
+                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            key: const Key('nova-pasta'),
+                            controller: _novaPasta,
+                            enabled: !offline,
+                            textCapitalization: TextCapitalization.sentences,
+                            onSubmitted: (_) => _criarPasta(),
+                            decoration: InputDecoration(
+                              labelText: 'Nova pasta',
+                              helperText: offline
+                                  ? 'Criar pasta precisa de internet'
+                                  : null,
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Criar pasta',
+                          icon: const Icon(Icons.create_new_folder_outlined),
+                          onPressed: offline ? null : _criarPasta,
+                        ),
+                      ],
+                    ),
+                    if (_erro != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _erro!,
+                        style: TextStyle(color: tema.colorScheme.error),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              IconButton(
-                tooltip: 'Criar pasta',
-                icon: const Icon(Icons.create_new_folder_outlined),
-                onPressed: offline ? null : _criarPasta,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: FilledButton(
+                  key: const Key('salvar-concluir'),
+                  onPressed: _gravando ? null : _concluir,
+                  child: const Text('Concluir'),
+                ),
               ),
-            ]),
-            if (_erro != null) ...[
-              const SizedBox(height: 8),
-              Text(_erro!, style: TextStyle(color: tema.colorScheme.error)),
             ],
-            const SizedBox(height: 16),
-            FilledButton(
-              key: const Key('salvar-concluir'),
-              onPressed: _gravando ? null : _concluir,
-              child: const Text('Concluir'),
-            ),
-          ]),
+          ),
         ),
       ),
     );
@@ -243,6 +296,9 @@ void avisarSalva(BuildContext context, Publicacao antes, Publicacao depois) {
       antes.pastas.length == depois.pastas.length) {
     mostrarAviso(context, 'Pastas atualizadas.');
   } else {
-    mostrarAviso(context, depois.favorita ? 'Publicação salva.' : 'Removida das salvas.');
+    mostrarAviso(
+      context,
+      depois.favorita ? 'Publicação salva.' : 'Removida das salvas.',
+    );
   }
 }

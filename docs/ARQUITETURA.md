@@ -87,9 +87,9 @@ lib/
     perfil/                     # criar/editar/trocar/excluir perfil, sincronizar
     resumo/                     # "Resumo de hoje" (tela inicial)
     publicacoes/                # histórico salvo com busca e filtros + detalhe
-    busca/                      # "Buscar no PJe" (busca ao vivo)
+    busca/                      # aba "Geral" (busca ao vivo no Diário)
     salvas/                     # publicações salvas organizadas em pastas
-    exportar/                   # PDF gerado no app (fonte DejaVu embutida para acentos)
+    exportar/                   # PDF gerado no app (fonte Nunito embutida, a mesma do app)
     shell/                      # navegação (barra inferior no celular, lateral no PC) + faixa offline
   shared/
     lista_paginada.dart         # estado de lista com "Carregar mais"
@@ -107,7 +107,7 @@ Regras do app:
 - Toda chamada HTTP passa por `core/api_client.dart` (põe `X-API-Key`, converte erros do contrato em `ApiException(codigo, mensagem)`).
 - As telas só conhecem `PjeRepository` (via `SessaoController.repo`); `HttpPjeRepository` implementa, `FakePjeRepository` (em `lib/`, usado no modo demonstração e nos testes) simula com as mesmas regras e erros do servidor.
 - Layout responsivo: largura < 700 px → `NavigationBar` inferior; ≥ 700 px → `NavigationRail` lateral. Conteúdo limitado a 960 px de largura. Na busca ao vivo, ≥ 1000 px mostra formulário e resultados lado a lado; no celular o formulário recolhe depois de buscar.
-- Textos da interface em português, sem jargão ("Publicações", "Buscar no PJe", "Resumo de hoje").
+- Textos da interface em português, sem jargão ("Hoje", "Buscar", "Salvas", "Geral", "Perfil").
 - Padrão do servidor: `http://52.67.160.198` (editável na tela de Configuração; na versão web publicada no servidor, usa o próprio endereço da página). Pode ser trocado na compilação com `--dart-define=PJE_SERVIDOR=...`; `--dart-define=PJE_CHAVE=...` pré-preenche a chave.
 - Abrir uma publicação a marca como lida. Lista, resumo e selo de não lidas se atualizam sozinhos.
 - Modo offline: `CachePjeRepository` envolve o repositório HTTP. Guarda perfil, último resumo e publicações (últimos 90 dias por `data_disponibilizacao` + salvas de qualquer data; o resto é apagado a cada atualização). Sem internet mostra a faixa "Sem conexão, mostrando dados salvos em <data>", busca e lê localmente, gera PDF, e põe lida/salva/nota/pastas numa fila enviada quando a conexão volta. Busca ao vivo e Atualizar ficam desligadas com explicação.
@@ -157,20 +157,20 @@ O contrato completo (rotas, objetos JSON, erros) está em **[API.md](API.md)** �
 ✔ Verificado: se o servidor reiniciar depois das 07:00, ao subir ele roda o resumo atrasado do dia (não perde o dia). Falha de um perfil não impede os outros. Rodar duas vezes no mesmo dia não duplica (resumo é único por perfil+data).
 
 ### F3. Busca no histórico (por data e por texto)
-1. Tela **Publicações** → campo de busca + período (De/Até) + tribunal + "só não lidas".
+1. Aba **Buscar** (no que já foi separado) → campo de busca + período (De/Até) + tribunal + "só não lidas".
 2. Backend usa FTS5 (`q`) — acha palavras do texto, número do processo (com ou sem pontuação), órgão e classe. Sem `q`, lista por data.
 3. Resultado paginado, mais recentes primeiro; tocar abre o **Detalhe** (texto limpo, marcar lida, favoritar, nota, abrir no PJe, copiar nº do processo).
 ✔ Verificado: período inválido (De > Até) é bloqueado no app; busca vazia lista tudo; termos com acento funcionam (FTS5 `unicode61 remove_diacritics`).
 
 ### F4. Busca ao vivo no PJe (a "busca do site")
-1. Tela **Buscar no PJe**: nome do advogado, OAB/UF, nº do processo, tribunal, período, texto.
+1. Aba **Geral** (todo o Diário, ao vivo): nome do advogado, OAB/UF, nº do processo, tribunal, período, texto.
 2. Backend chama a API do PJe com esses filtros (exige pelo menos um filtro de pessoa/processo **ou** período de no máximo 31 dias, para não sobrecarregar).
 3. Filtro de texto aplicado no servidor sobre o conteúdo devolvido (a API pública não tem busca por palavra).
 4. Cada resultado pode ser **salvo no perfil**.
 ✔ Verificado: erro 429 (muitas consultas) → backend espera e tenta de novo; se continuar, o app mostra "O PJe pediu para esperar, tente em instantes". Sem IP brasileiro → mensagem clara.
 
 ### F5. Sincronizar manualmente
-Botão "Atualizar" no Resumo/Publicações → `POST /sincronizar` → mostra "X novas publicações".
+Arrastar a lista para baixo em Hoje/Buscar → `POST /sincronizar` → mostra "X novas publicações".
 
 ## 6.1 Divisão do trabalho
 

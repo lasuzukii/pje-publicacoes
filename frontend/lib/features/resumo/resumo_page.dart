@@ -1,15 +1,22 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/erros.dart';
+import '../../shared/widgets/escolha_estagiario.dart';
 import '../../core/formatos.dart';
+import '../../core/prazos.dart';
+import '../../core/voz.dart';
 import '../../data/models/publicacao.dart';
 import '../../data/models/respostas.dart';
+import '../../shared/painel_detalhe.dart';
 import '../../shared/recarregar_ao_mudar.dart';
 import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/publicacao_card.dart';
 import '../../shared/widgets/salvar.dart';
+import '../exportar/acoes_selecao.dart';
 import '../exportar/exportador_pdf.dart';
+import '../../shared/selecao.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
 import '../sessao/sessao_controller.dart';
 
@@ -25,7 +32,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
   Resumo? _resumo;
   Object? _erro;
   bool _carregando = true;
-  bool _sincronizando = false;
+  final _selecao = SelecaoPublicacoes();
   DateTime? _data; // null = hoje
 
   SessaoController get _sessao => context.read<SessaoController>();
@@ -49,17 +56,25 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
     }
   }
 
+  @override
+  void dispose() {
+    _selecao.dispose();
+    super.dispose();
+  }
+
+  /// Arrastar para baixo: lê o Diário de novo (sem internet, só recarrega).
+  /// Em outro dia, só recarrega aquele dia.
+  Future<void> _atualizar() =>
+      _sessao.offline || _data != null ? recarregar() : _sincronizar();
+
   Future<void> _sincronizar() async {
     final sessao = _sessao;
-    setState(() => _sincronizando = true);
     try {
       final s = await sessao.repo.sincronizar(sessao.perfil.id, dias: 7);
       if (mounted) mostrarAviso(context, s.descricao);
       await sessao.dadosAlterados();
     } on ApiException catch (e) {
       if (mounted) mostrarAviso(context, e.mensagem, erro: true);
-    } finally {
-      if (mounted) setState(() => _sincronizando = false);
     }
   }
 
@@ -139,24 +154,9 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
     final r = _resumo;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_data == null ? 'Resumo de hoje' : 'Resumo do dia'),
+        title: Text(_data == null ? 'Hoje' : 'Resumo do dia'),
         actions: [
-          IconButton(
-            tooltip: 'Ver outro dia',
-            icon: const Icon(Icons.calendar_month_outlined),
-            onPressed: _escolherDia,
-          ),
-          IconButton(
-            tooltip: offline
-                ? 'Sem internet: Atualizar volta quando a conexão voltar'
-                : 'Atualizar (buscar novas no PJe)',
-            onPressed: _sincronizando || offline ? null : _sincronizar,
-            icon: _sincronizando
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.sync),
-          ),
+          BotaoSelecionar(selecao: _selecao),
           PopupMenuButton<String>(
             tooltip: 'Mais opções',
             onSelected: (v) => switch (v) {
@@ -186,20 +186,30 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
           ),
         ],
       ),
-      body: _corpo(r),
+      bottomNavigationBar: BarraSelecao(
+        selecao: _selecao,
+        titulo: _data == null ? 'Hoje' : 'Resumo de ${dataCurta(_data!)}',
+        todas: () => _resumo?.publicacoes ?? const [],
+        aoAlterar: (_) => recarregar(),
+      ),
+      body: ListenableBuilder(
+        listenable: _selecao,
+        builder: (_, _) => _corpo(r),
+      ),
     );
   }
 
   Widget _corpo(Resumo? r) {
     if (_carregando && r == null) {
-      return const Carregando(mensagem: 'Carregando o resumo...');
+      return const Carregando(mensagem: 'Um instante, chefe. Separando o resumo...');
     }
     if (_erro != null && r == null) {
       return EstadoErro(erro: _erro!, aoTentarDeNovo: recarregar);
     }
     if (r == null) return const SizedBox.shrink();
-    return RefreshIndicator(
-      onRefresh: recarregar,
+    final lista = RefreshIndicator(
+      key: const Key('resumo-atualizar'),
+      onRefresh: _atualizar,
       child: LarguraLimitada(
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -208,6 +218,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
             _Cabecalho(
               resumo: r,
               outroDia: _data != null,
+              aoEscolherDia: _escolherDia,
               aoVoltarParaHoje: () {
                 _data = null;
                 recarregar();
@@ -216,21 +227,14 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
             if (_carregando) const LinearProgressIndicator(),
             if (r.publicacoes.isEmpty)
               Padding(
-                padding: const EdgeInsets.only(top: 24),
+                padding: const EdgeInsets.only(top: 8),
                 child: EstadoVazio(
                   icone: Icons.inbox_outlined,
                   titulo: _data == null
-                      ? 'Nenhuma publicação hoje'
-                      : 'Nenhuma publicação neste dia',
-                  texto: 'Quando sair algo com seu nome ou OAB no PJe, aparece '
-                      'aqui. O resumo é montado todo dia às 07:00.',
-                  acao: _data == null && !context.watch<SessaoController>().offline
-                      ? FilledButton.icon(
-                          onPressed: _sincronizando ? null : _sincronizar,
-                          icon: const Icon(Icons.sync),
-                          label: const Text('Buscar agora no PJe'),
-                        )
-                      : null,
+                      ? 'Nada novo no Diário hoje'
+                      : 'Nada saiu no Diário neste dia',
+                  texto: 'Quando sair algo com seu nome ou OAB, eu separo aqui. '
+                      'O resumo fica pronto toda manhã.',
                 ),
               )
             else
@@ -238,6 +242,9 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
                 PublicacaoCard(
                   key: ValueKey('resumo-${p.id}'),
                   publicacao: p,
+                  selecionado: estaAberta(context, p),
+                  marcada: _selecao.ativa ? _selecao.contem(p) : null,
+                  aoMarcar: () => _selecao.alternar(p),
                   aoTocar: () =>
                       abrirDetalhe(context, p, aoAlterar: _publicacaoAlterada),
                   acao: BotaoSalvar(publicacao: p, aoMudar: _publicacaoAlterada),
@@ -246,113 +253,87 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
         ),
       ),
     );
+    return ListaComDetalhe(lista: lista);
   }
 }
 
 class _Cabecalho extends StatelessWidget {
-  const _Cabecalho(
-      {required this.resumo,
-      required this.outroDia,
-      required this.aoVoltarParaHoje});
+  const _Cabecalho({
+    required this.resumo,
+    required this.outroDia,
+    required this.aoEscolherDia,
+    required this.aoVoltarParaHoje,
+  });
 
   final Resumo resumo;
   final bool outroDia;
+  final VoidCallback aoEscolherDia;
   final VoidCallback aoVoltarParaHoje;
-
-  String _saudacao() {
-    final h = DateTime.now().hour;
-    if (h < 12) return 'Bom dia';
-    if (h < 18) return 'Boa tarde';
-    return 'Boa noite';
-  }
 
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final perfil = context.watch<SessaoController>().perfil;
+    final estagiario = context.watch<SessaoController>().estagiario;
     final enviado = resumo.enviadoEmailEm;
+    final comDestaque = resumo.publicacoes
+        .where((p) => encontrarDestaque(p.texto) != null)
+        .length;
+    final cinza = tema.colorScheme.onSurfaceVariant;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${_saudacao()}, ${perfil.primeiroNome}!',
-            style: tema.textTheme.headlineSmall),
-        const SizedBox(height: 2),
-        Text(dataLonga(resumo.data),
-            style: tema.textTheme.bodyMedium
-                ?.copyWith(color: tema.colorScheme.onSurfaceVariant)),
-        const SizedBox(height: 12),
         Row(children: [
-          Expanded(
-              child: _Numero(
-                  valor: resumo.total,
-                  rotulo: resumo.total == 1 ? 'publicação' : 'publicações',
-                  icone: Icons.article_outlined)),
+          const FotoEstagiarioEditavel(tamanho: 48),
           const SizedBox(width: 12),
           Expanded(
-              child: _Numero(
-                  valor: resumo.novas,
-                  rotulo: resumo.novas == 1 ? 'nova' : 'novas',
-                  icone: Icons.mark_email_unread_outlined,
-                  destaque: resumo.novas > 0)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(Voz.saudacao(context.watch<SessaoController>().perfil.primeiroNome), style: tema.textTheme.headlineSmall),
+              Text(
+                  '${estagiario.nome}, ${estagiario.seuEstagiario} · '
+                  '${dataLonga(resumo.data)}',
+                  style: tema.textTheme.bodySmall?.copyWith(color: cinza)),
+            ]),
+          ),
         ]),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          if (resumo.geradoEm != null)
-            Text('Resumo das ${hora(resumo.geradoEm!)}',
-                style: tema.textTheme.bodySmall),
-          if (enviado != null)
-            Text('· Enviado por e-mail às ${hora(enviado)}',
-                style: tema.textTheme.bodySmall),
+        const SizedBox(height: 12),
+        Text(
+          Voz.resumo(
+            total: resumo.total,
+            novas: resumo.novas,
+            comDestaque: comDestaque,
+            outroDia: outroDia,
+          ),
+          key: const Key('resumo-frase'),
+          style: tema.textTheme.bodyLarge,
+        ),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          OutlinedButton.icon(
+            key: const Key('resumo-dia'),
+            onPressed: aoEscolherDia,
+            icon: const Icon(Icons.calendar_month_outlined, size: 18),
+            label: Text(outroDia
+                ? dataCurta(resumo.data)
+                : 'Hoje, ${DateFormat("d 'de' MMM", localeApp).format(resumo.data)}'),
+          ),
           if (outroDia)
-            ActionChip(
-              avatar: const Icon(Icons.today, size: 18),
-              label: const Text('Voltar para hoje'),
+            TextButton.icon(
               onPressed: aoVoltarParaHoje,
+              icon: const Icon(Icons.today, size: 18),
+              label: const Text('Voltar para hoje'),
             ),
         ]),
+        if (resumo.geradoEm != null || enviado != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            [
+              if (resumo.geradoEm != null) 'Resumo das ${hora(resumo.geradoEm!)}',
+              if (enviado != null) 'enviado por e-mail às ${hora(enviado)}',
+            ].join(' · '),
+            style: tema.textTheme.bodySmall?.copyWith(color: cinza),
+          ),
+        ],
       ]),
-    );
-  }
-}
-
-class _Numero extends StatelessWidget {
-  const _Numero(
-      {required this.valor,
-      required this.rotulo,
-      required this.icone,
-      this.destaque = false});
-  final int valor;
-  final String rotulo;
-  final IconData icone;
-  final bool destaque;
-
-  @override
-  Widget build(BuildContext context) {
-    final cores = Theme.of(context).colorScheme;
-    return Semantics(
-      label: '$valor $rotulo',
-      excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: destaque ? cores.primaryContainer : cores.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(children: [
-          Icon(icone, color: destaque ? cores.onPrimaryContainer : cores.onSurfaceVariant),
-          const SizedBox(width: 10),
-          Text('$valor',
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: destaque ? cores.onPrimaryContainer : null,
-                  fontWeight: FontWeight.w700)),
-          const SizedBox(width: 6),
-          Flexible(
-              child: Text(rotulo,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      color: destaque ? cores.onPrimaryContainer : null))),
-        ]),
-      ),
     );
   }
 }

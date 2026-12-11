@@ -22,3 +22,29 @@ String mascaraProcesso(String numero) {
   return '${d.substring(0, 7)}-${d.substring(7, 9)}.${d.substring(9, 13)}.'
       '${d.substring(13, 14)}.${d.substring(14, 16)}.${d.substring(16)}';
 }
+
+const _minusculas = {'da', 'de', 'do', 'das', 'dos', 'e', 'di', 'du', 'van', 'von'};
+
+/// "JOÃO DA SILVA" → "João da Silva". Nomes já em grafia mista ficam como estão.
+String nomeProprio(String nome) {
+  final t = nome.trim();
+  if (t.isEmpty || t != t.toUpperCase()) return t;
+  final palavras = t.toLowerCase().split(RegExp(r'\s+'));
+  return [
+    for (var i = 0; i < palavras.length; i++)
+      if (RegExp(r'^([a-z]\.)+[a-z]?\.?$').hasMatch(palavras[i]))
+        palavras[i].toUpperCase() // S.A., S.A
+      else if (i > 0 && _minusculas.contains(palavras[i]))
+        palavras[i]
+      else
+        _capitalizar(palavras[i]),
+  ].join(' ');
+}
+
+String _capitalizar(String p) {
+  if (p.isEmpty) return p;
+  // "d'ávila", "silva-santos"
+  return p.splitMapJoin(RegExp(r"[-']"),
+      onNonMatch: (s) =>
+          s.isEmpty ? s : s[0].toUpperCase() + s.substring(1));
+}

@@ -604,4 +604,52 @@ class CachePjeRepository extends ChangeNotifier
       _executar(
           () => _remoto.buscarNoPje(filtro, perfilId: perfilId, pagina: pagina),
           precisaInternet: true);
+
+  @override
+  Future<void> encaminharPorEmail(int perfilId, int publicacaoId,
+          {required String para,
+          String mensagem = '',
+          bool incluirAnexos = true}) =>
+      _executar(
+          () => _remoto.encaminharPorEmail(perfilId, publicacaoId,
+              para: para, mensagem: mensagem, incluirAnexos: incluirAnexos),
+          precisaInternet: true);
+
+  @override
+  Future<Anexo> anexar(int perfilId, int publicacaoId,
+          {required String nome,
+          required List<int> bytes,
+          required String tipo}) =>
+      _executar(() async {
+        final a = await _remoto.anexar(perfilId, publicacaoId,
+            nome: nome, bytes: bytes, tipo: tipo);
+        try {
+          await _guardarPubs(perfilId,
+              [await _remoto.obterPublicacao(perfilId, publicacaoId)]);
+        } on ApiException catch (_) {}
+        return a;
+      }, precisaInternet: true);
+
+  @override
+  Future<Uint8List> baixarAnexo(int perfilId, int publicacaoId, int anexoId) =>
+      _executar(() => _remoto.baixarAnexo(perfilId, publicacaoId, anexoId),
+          precisaInternet: true);
+
+  @override
+  Future<Uint8List> baixarOriginal(int perfilId, int publicacaoId) =>
+      _executar(() => _remoto.baixarOriginal(perfilId, publicacaoId),
+          precisaInternet: true);
+
+  @override
+  Future<void> excluirAnexo(int perfilId, int publicacaoId, int anexoId) =>
+      _executar(() async {
+        await _remoto.excluirAnexo(perfilId, publicacaoId, anexoId);
+        final mapa = await _pubsDo(perfilId);
+        final p = mapa[publicacaoId];
+        if (p != null) {
+          mapa[publicacaoId] = p.copyWith(
+              anexos: [for (final a in p.anexos) if (a.id != anexoId) a]);
+          await _gravarPubs(perfilId);
+        }
+      }, precisaInternet: true);
 }

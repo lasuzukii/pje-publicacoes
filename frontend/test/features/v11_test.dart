@@ -1,0 +1,356 @@
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pje_publicacoes/core/prazos.dart';
+import 'package:pje_publicacoes/core/voz.dart';
+import 'package:pje_publicacoes/data/models/filtros.dart';
+import 'package:pje_publicacoes/data/models/publicacao.dart';
+import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
+import 'package:pje_publicacoes/features/publicacoes/encaminhar.dart';
+import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
+import 'package:pje_publicacoes/features/resumo/resumo_page.dart';
+import 'package:pje_publicacoes/shared/widgets/escolha_estagiario.dart';
+import 'package:pje_publicacoes/shared/widgets/publicacao_card.dart';
+
+import '../helpers.dart';
+
+Publicacao _pub(int id, DateTime data, String texto) =>
+    Publicacao(id: id, dataDisponibilizacao: data, texto: texto);
+
+void main() {
+  setUpAll(prepararFormatos);
+
+  group('prazo estimado', () {
+    test('15 dias corridos a partir da disponibilização (quinta)', () {
+      // Disponibilizada qui 10/12/2026 → publicada sex 11 → conta de seg 14.
+      final p = estimarPrazo(
+        'Intime-se para manifestação no prazo de 15 dias.',
+        DateTime(2026, 12, 10),
+      )!;
+      expect(p.tipo, 'prazo');
+      expect(p.estimada, isTrue);
+      expect(p.data, DateTime(2026, 12, 28)); // 14 + 14 dias = 28 (segunda)
+    });
+
+    test('5 dias úteis pulam o fim de semana', () {
+      final p = estimarPrazo(
+        'no prazo de 5 (cinco) dias úteis',
+        DateTime(2026, 12, 10),
+      )!;
+      expect(p.data, DateTime(2026, 12, 18)); // seg 14 .. sex 18
+    });
+
+    test('audiência usa a data do texto e não é estimada', () {
+      final p = estimarPrazo(
+        'Designo audiência para 20/01/2027 às 14h.',
+        DateTime(2026, 12, 10),
+      )!;
+      expect(p.audiencia, isTrue);
+      expect(p.estimada, isFalse);
+      expect(p.data, DateTime(2027, 1, 20));
+    });
+
+    test('ordenar por prazo deixa só os futuros, do mais próximo', () {
+      final hoje = DateTime(2026, 12, 20);
+      final lista = [
+        _pub(1, DateTime(2026, 12, 1), 'prazo de 5 dias'), // já venceu
+        _pub(2, DateTime(2026, 12, 18), 'prazo de 15 dias'),
+        _pub(3, DateTime(2026, 12, 18), 'audiência em 22/12/2026'),
+        _pub(4, DateTime(2026, 12, 19), 'sem prazo nenhum'),
+      ];
+      final r = ordenarLista(lista, OrdemPublicacoes.prazo, hoje: hoje);
+      expect([for (final p in r) p.id], [3, 2]);
+      expect(
+        [for (final p in ordenarLista(lista, OrdemPublicacoes.dataAsc)) p.id],
+        [1, 2, 3, 4],
+      );
+      expect(
+        [for (final p in ordenarLista(lista, OrdemPublicacoes.dataDesc)) p.id],
+        [4, 3, 2, 1],
+      );
+    });
+  });
+
+  group('no app', () {
+    testWidgets('tocar na foto do estagiário abre a edição', (tester) async {
+      await montarApp(tester);
+      expect(find.byType(ResumoPage), findsOneWidget);
+      await tester.tap(find.byKey(const Key('foto-estagiario')).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(EscolherEstagiarioPage), findsOneWidget);
+    });
+
+    testWidgets('anexar, abrir e tirar um documento da anotação', (
+      tester,
+    ) async {
+      final repo = FakePjeRepository();
+      final arquivos = <(String, List<int>)>[];
+      escolherArquivoParaAnexar = () async => (
+        nome: 'procuracao.pdf',
+        bytes: Uint8List.fromList(List.filled(2048, 7)),
+        tipo: 'application/pdf',
+      );
+      await montarApp(tester, repo: repo, arquivosGerados: arquivos);
+      await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
+      await tocarVisivel(
+        tester,
+        find.byKey(const Key('detalhe-anexar')),
+        pagina: PublicacaoDetalhePage,
+      );
+      expect(find.text('procuracao.pdf'), findsOneWidget);
+      expect(find.text('2 KB'), findsOneWidget);
+      expect(repo.chamadas['anexar'], 1);
+
+      await tocarVisivel(tester, find.text('procuracao.pdf'));
+      expect(arquivos.single.$1, 'procuracao.pdf');
+      expect(arquivos.single.$2.length, 2048);
+
+      await tocarVisivel(tester, find.byTooltip('Tirar anexo'));
+      await tester.tap(find.byKey(const Key('anexo-confirmar-excluir')));
+      await tester.pumpAndSettle();
+      expect(find.text('procuracao.pdf'), findsNothing);
+      expect(repo.chamadas['excluirAnexo'], 1);
+    });
+
+    testWidgets('carta: compartilhar link manda só título e link', (
+      tester,
+    ) async {
+      await montarApp(tester);
+      await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
+      await tester.tap(find.byKey(const Key('detalhe-compartilhar')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('compartilhar-pdf')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('compartilhar-link')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('compartilhar-link')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    test('texto do link não leva o corpo da publicação', () {
+      final p = Publicacao(
+        id: 1,
+        dataDisponibilizacao: DateTime(2026, 12, 10),
+        tipoComunicacao: 'Intimação',
+        tribunal: 'TJSP',
+        numeroProcessoMascara: '0001234-56.2026.8.26.0100',
+        link: 'https://comunica.pje.jus.br/x',
+        texto: 'Corpo enorme da publicação',
+      );
+      final t = textoDoLink(p);
+      expect(t, contains('Intimação'));
+      expect(t, contains('https://comunica.pje.jus.br/x'));
+      expect(t, isNot(contains('Corpo enorme')));
+    });
+
+    testWidgets('horário do e-mail diário no perfil', (tester) async {
+      final repo = FakePjeRepository();
+      final sessao = await montarApp(tester, repo: repo);
+      await irPara(tester, 'Perfil');
+      expect(find.textContaining('todo dia às 07:00'), findsOneWidget);
+      await tester.tap(find.byTooltip('Editar perfil'));
+      await tester.pumpAndSettle();
+      expect(find.text('Horário do e-mail: 07:00'), findsOneWidget);
+      expect(sessao.perfil.resumoHora, '07:00');
+    });
+
+    testWidgets('baixar ZIP de uma pasta com PDFs e anexos', (tester) async {
+      final repo = FakePjeRepository();
+      final arquivos = <(String, List<int>)>[];
+      final sessao = await montarApp(
+        tester,
+        repo: repo,
+        arquivosGerados: arquivos,
+      );
+      final pastas = await repo.listarPastas(sessao.perfil.id);
+      final pasta = pastas.first;
+      final todas = await repo.listarPublicacoes(
+        sessao.perfil.id,
+        const FiltroPublicacoes(),
+      );
+      for (final p in todas.itens.take(6)) {
+        await repo.definirPastas(sessao.perfil.id, p.id, [pasta.id]);
+      }
+      final pag = await repo.listarPublicacoes(
+        sessao.perfil.id,
+        FiltroPublicacoes(pastaId: pasta.id),
+      );
+      await repo.anexar(
+        sessao.perfil.id,
+        pag.itens.first.id,
+        nome: 'foto.jpg',
+        bytes: [1, 2, 3],
+        tipo: 'image/jpeg',
+      );
+
+      await irPara(tester, 'Salvas');
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(ValueKey('pasta-${pasta.id}')),
+          matching: find.byTooltip('Opções da pasta'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Baixar ZIP'));
+        for (var i = 0; i < 100 && arquivos.isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pump();
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(arquivos, hasLength(1));
+      expect(arquivos.single.$1, endsWith('.zip'));
+      final zip = ZipDecoder().decodeBytes(arquivos.single.$2);
+      final nomes = [for (final f in zip.files) f.name];
+      expect(nomes.where((n) => n.endsWith('00-lista.pdf')), hasLength(1));
+      expect(nomes.where((n) => n.endsWith('.pdf') && !n.contains('/originais/')).length,
+          pag.total + 1);
+      expect(nomes.where((n) => n.endsWith('foto.jpg')), hasLength(1));
+      // Originais do PJe numa pasta própria (os indisponíveis ficam de fora).
+      final comOriginal = pag.itens.where((p) => p.id % 5 != 0).length;
+      expect(nomes.where((n) => n.contains('/originais/')), hasLength(comOriginal));
+    });
+
+    testWidgets('ordenar publicações por prazo e por data', (tester) async {
+      await montarApp(tester);
+      await irPara(tester, 'Buscar');
+      await tester.tap(find.byKey(const Key('ordem')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('ordem-prazo')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('aviso-ordem-prazo')), findsOneWidget);
+      expect(find.text('Prazo mais próximo'), findsOneWidget);
+      // Na lista aparece a data, não os dias.
+      expect(find.textContaining(RegExp(r'Prazo: \d+ dia')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('ordem')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('ordem-data_asc')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mais antigas primeiro'), findsOneWidget);
+      expect(find.byKey(const Key('aviso-ordem-prazo')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('selecionar várias no Hoje: pasta, ZIP e compartilhar',
+        (tester) async {
+      final repo = FakePjeRepository();
+      final arquivos = <(String, List<int>)>[];
+      final sessao =
+          await montarApp(tester, repo: repo, arquivosGerados: arquivos);
+      // Segurar o dedo num cartão entra no modo de seleção.
+      await tester.longPress(find.byType(PublicacaoCard).first);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('barra-selecao')), findsOneWidget);
+      expect(find.text('1 selecionada'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('selecao-todas')));
+      await tester.pumpAndSettle();
+      expect(find.text('3 selecionadas'), findsOneWidget);
+
+      // Pôr todas numa pasta pronta.
+      final pastas = await repo.listarPastas(sessao.perfil.id);
+      final citacao = pastas.firstWhere((x) => x.nome == 'Citação');
+      await tester.tap(find.byKey(const Key('lote-pasta')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('lote-pasta-${citacao.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('lote-pasta-confirmar')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('3 publicações guardadas em Citação'),
+          findsOneWidget);
+      final naPasta = await repo.listarPublicacoes(
+          sessao.perfil.id, FiltroPublicacoes(pastaId: citacao.id));
+      expect(naPasta.total, 3);
+      await tester.pump(const Duration(seconds: 5)); // aviso some
+      await tester.pumpAndSettle();
+
+      // ZIP só das selecionadas.
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('lote-zip')));
+        for (var i = 0; i < 100 && arquivos.isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pump();
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(arquivos.single.$1, endsWith('.zip'));
+      final zip = ZipDecoder().decodeBytes(arquivos.single.$2);
+      expect(
+          zip.files.where((f) =>
+              f.name.endsWith('.pdf') && !f.name.contains('/originais/')),
+          hasLength(4));
+
+      await tester.tap(find.byKey(const Key('lote-compartilhar')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // Fechar a seleção.
+      await tester.tap(find.byTooltip('Cancelar seleção').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('barra-selecao')), findsNothing);
+    });
+
+    testWidgets('pastas prontas viram etiqueta e filtro', (tester) async {
+      final repo = FakePjeRepository();
+      final sessao = await montarApp(tester, repo: repo);
+      final pastas = await repo.listarPastas(sessao.perfil.id);
+      expect(
+        [for (final x in pastas) x.nome],
+        unorderedEquals([
+          'Audiência',
+          'Citação',
+          'Intimação',
+          'Notificação',
+          'Edital',
+          'Sentença',
+          'Decisão',
+          'Despacho',
+        ]),
+      );
+      // Nada vem salvo sozinho.
+      expect(pastas.every((x) => x.total == 0), isTrue);
+      final todas = await repo.listarPublicacoes(
+        sessao.perfil.id,
+        const FiltroPublicacoes(somenteFavoritas: true),
+      );
+      expect(todas.total, 0);
+
+      final pub = (await repo.listarPublicacoes(
+        sessao.perfil.id,
+        const FiltroPublicacoes(),
+      )).itens.first;
+      await repo.definirPastas(sessao.perfil.id, pub.id, [pastas.first.id]);
+      await irPara(tester, 'Buscar');
+      await tester.tap(find.byKey(const Key('filtro-pasta')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('escolher-pasta-${pastas.first.id}')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(Key('etiqueta-pasta-${pastas.first.id}')),
+        findsWidgets,
+      );
+      expect(find.text('Audiência'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('saudação', () {
+    test('saudação sem horário', () {
+      expect(Voz.saudacao('MARIA'), 'Olá, doutor Maria.');
+    });
+
+    test('ordem por prazo segue a data final, não o número de dias', () {
+      final hoje = DateTime(2026, 12, 11);
+      final lista = [
+        // 30 dias saindo antes pode vencer antes de 5 dias saindo depois.
+        _pub(1, DateTime(2026, 12, 10), 'prazo de 5 dias'), // vence ~21/12
+        _pub(2, DateTime(2026, 11, 20), 'prazo de 30 dias'), // vence ~23/12
+        _pub(3, DateTime(2026, 12, 9), 'prazo de 2 dias'), // vence ~14/12
+      ];
+      final r = ordenarLista(lista, OrdemPublicacoes.prazo, hoje: hoje);
+      expect([for (final p in r) p.id], [3, 1, 2]);
+    });
+  });
+}

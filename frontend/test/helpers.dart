@@ -5,6 +5,7 @@ import 'package:pje_publicacoes/core/armazenamento_local.dart';
 import 'package:pje_publicacoes/core/config_store.dart';
 import 'package:pje_publicacoes/core/erros.dart';
 import 'package:pje_publicacoes/core/formatos.dart';
+import 'package:pje_publicacoes/data/models/filtros.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
 import 'package:pje_publicacoes/features/exportar/exportador_pdf.dart';
 import 'package:pje_publicacoes/features/sessao/sessao_controller.dart';
@@ -27,6 +28,30 @@ void definirTamanho(WidgetTester tester, Size tamanho) {
   addTearDown(tester.view.reset);
 }
 
+/// A demonstração não salva nada sozinha. Nos testes que precisam de salvas,
+/// isto guarda as de audiência na pasta "Audiência", algumas em "Citação" e
+/// outras sem pasta.
+Future<void> salvarExemplos(FakePjeRepository repo, {int perfilId = 1}) async {
+  final pastas = await repo.listarPastas(perfilId);
+  final audiencia = pastas.firstWhere((x) => x.nome == 'Audiência');
+  final citacao = pastas.firstWhere((x) => x.nome == 'Citação');
+  final todas = (await repo.listarPublicacoes(perfilId, const FiltroPublicacoes(),
+          itensPorPagina: 100))
+      .itens;
+  var n = 0;
+  for (final p in todas) {
+    if (p.texto.contains('audiência')) {
+      await repo.definirPastas(perfilId, p.id, [audiencia.id]);
+    } else if (n++ % 5 == 0) {
+      if (n % 2 == 0) {
+        await repo.definirPastas(perfilId, p.id, [citacao.id]);
+      } else {
+        await repo.atualizarPublicacao(perfilId, p.id, favorita: true);
+      }
+    }
+  }
+}
+
 /// Monta o app com um [FakePjeRepository] e já passa pela entrada.
 /// [conectado]: simula servidor e chave já salvos no aparelho.
 Future<SessaoController> montarApp(
@@ -38,6 +63,7 @@ Future<SessaoController> montarApp(
   bool esperar = true,
   ArmazenamentoLocal? armazenamento,
   List<(String, int)>? pdfsGerados,
+  List<(String, List<int>)>? arquivosGerados,
 }) async {
   definirTamanho(tester, tamanho);
   SharedPreferences.setMockInitialValues(
@@ -57,6 +83,9 @@ Future<SessaoController> montarApp(
       exportador: ExportadorPdf(salvar: (bytes, nome) async {
         pdfsGerados?.add((nome, bytes.length));
         return nome;
+      }, salvarArquivo: (bytes, nome, tipo) async {
+        arquivosGerados?.add((nome, bytes));
+        return nome;
       }),
     ),
   ));
@@ -74,8 +103,21 @@ Future<SessaoController> montarApp(
 Finder naNavegacao(String rotulo) => find.descendant(
       of: find.byWidgetPredicate(
           (w) => w is NavigationBar || w is NavigationRail),
-      matching: find.text(rotulo),
+      matching: find.byWidgetPredicate((w) =>
+          w is Text &&
+          w.data == rotulo),
     );
+
+/// Arrasta a lista da tela visível para baixo (puxar para atualizar).
+Future<void> puxarParaAtualizar(WidgetTester tester) async {
+  await tester.fling(
+      find.descendant(
+              of: find.byType(RefreshIndicator), matching: find.byType(Scrollable))
+          .first,
+      const Offset(0, 400),
+      1000);
+  await tester.pumpAndSettle();
+}
 
 Future<void> irPara(WidgetTester tester, String aba) async {
   await tester.tap(naNavegacao(aba));
@@ -100,6 +142,18 @@ Future<void> tocarVisivel(WidgetTester tester, Finder alvo, {Type? pagina}) asyn
             .descendant(of: find.byType(pagina), matching: find.byType(Scrollable))
             .first);
   }
+  await Scrollable.ensureVisible(tester.element(alvo), alignment: 0.5);
+  await tester.pumpAndSettle();
+  await tester.tap(alvo);
+  await tester.pumpAndSettle();
+}
+
+/// Rola o formulário de perfil até o botão e toca nele.
+Future<void> tocarNoFormulario(WidgetTester tester, Finder alvo) async {
+  await tester.scrollUntilVisible(alvo, 200,
+      scrollable: find
+          .descendant(of: find.byType(Form), matching: find.byType(Scrollable))
+          .first);
   await Scrollable.ensureVisible(tester.element(alvo), alignment: 0.5);
   await tester.pumpAndSettle();
   await tester.tap(alvo);

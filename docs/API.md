@@ -38,6 +38,9 @@ Todo 422 (inclusive validação automática de campos) vem nesse mesmo formato, 
   "oab_uf": "SP",
   "email": "maria@exemplo.com",
   "receber_email": true,
+  "estagiario_nome": "Pedro",
+  "estagiario_icone": "penteado",
+  "estagiario_cor": "marinho",
   "criado_em": "2026-12-10T20:01:00-03:00",
   "ultima_sincronizacao": "2026-12-10T20:01:09-03:00",
   "total": 42,
@@ -45,12 +48,19 @@ Todo 422 (inclusive validação automática de campos) vem nesse mesmo formato, 
 }
 ```
 `ultima_sincronizacao` pode ser `null`. `email` pode ser `""`.
+`estagiario_nome`, `estagiario_icone` e `estagiario_cor` = o estagiário que o usuário montou (nome, desenho e cor principal
+do app e do e-mail; ver "Estagiários" abaixo). Servidor antigo sem esses campos: o app usa Pedro, `penteado`, `marinho`.
 
 ### PerfilEntrada (corpo de POST/PUT)
 ```json
-{ "nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP", "email": "", "receber_email": true }
+{ "nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP", "email": "", "receber_email": true,
+  "estagiario_nome": "Pedro", "estagiario_icone": "penteado", "estagiario_cor": "marinho" }
 ```
-Regras: `nome` obrigatório (mín. 3 letras). `oab_numero` só dígitos (pode ser vazio se só quiser acompanhar pelo nome). `oab_uf` 2 letras maiúsculas, obrigatório se houver `oab_numero`.
+Regras dos campos `estagiario_*`: todos opcionais; ausente = mantém o atual (no POST, o padrão: Pedro, `penteado`, `marinho`).
+`estagiario_nome` sem espaços nas pontas, até 30 caracteres; vazio = "Pedro". `estagiario_icone` e `estagiario_cor` só
+os ids das tabelas abaixo. Fora disso → 422 `parametros_invalidos`. O campo antigo `estagiario` deixa de existir: perfis
+que tinham `estagiario` viram nome/ícone/cor equivalentes (`otavio` → Otávio, `penteado`, `marinho`; `beatriz` → Beatriz,
+`coque`, `vinho`; `caio` → Caio, `cachos`, `verde`; `helena` → Helena, `chanel`, `petroleo`; `joaquim` → Joaquim, `careca`, `ameixa`). `nome` obrigatório (mín. 3 letras). `oab_numero` só dígitos (pode ser vazio se só quiser acompanhar pelo nome). `oab_uf` 2 letras maiúsculas, obrigatório se houver `oab_numero`.
 
 ### Publicacao
 ```json
@@ -88,6 +98,57 @@ Regras: `nome` obrigatório (mín. 3 letras). `oab_numero` só dígitos (pode se
 { "id": 3, "nome": "Prazos urgentes", "cor": "#E53935", "total": 12, "criado_em": "2026-12-11T00:10:00-03:00" }
 ```
 Nome único por perfil (sem diferenciar maiúsculas). `cor` opcional (`""` ou `#RRGGBB`).
+
+### Estagiários
+
+O usuário monta o próprio estagiário: escolhe o desenho, digita o nome e escolhe a cor principal, e pode mudar
+tudo depois no Perfil. O estagiário fala com o usuário como "chefe" no app e no e-mail. Padrão: **Pedro**,
+`penteado`, `marinho` (no app, "Pedro" aparece em cinza no campo do nome, como exemplo, até a pessoa digitar).
+
+Desenhos (estilo giz, fundo transparente, roupa em grafite neutro; o círculo de fundo é pintado na cor "fundo
+claro" escolhida). Arquivos `estagiario-<icone>.png` (256 px) em `/mnt/project-files/design/estagiarios/`.
+"Feminino" só decide "Sua estagiária" em vez de "Seu estagiário".
+
+| `estagiario_icone` | Desenho | Feminino |
+| --- | --- | --- |
+| `penteado` | Cabelo penteado de lado e óculos quadrados | não |
+| `coque` | Coque e óculos redondos | sim |
+| `cachos` | Cabelo cacheado e crachá | não |
+| `chanel` | Cabelo chanel ruivo e sardas | sim |
+| `careca` | Careca com barba grisalha e gravata-borboleta | não |
+
+Cores (texto branco sobre a cor principal passa de 4,5:1):
+
+| `estagiario_cor` | Nome | Cor principal | Fundo claro |
+| --- | --- | --- | --- |
+| `marinho` | Marinho | `#1E3A6E` | `#E3E9F5` |
+| `vinho` | Vinho | `#7A2340` | `#F6E4EA` |
+| `verde` | Verde | `#2E6B4F` | `#E2F0E8` |
+| `petroleo` | Petróleo | `#0F6670` | `#DDF0F1` |
+| `ameixa` | Ameixa | `#5B3F8C` | `#ECE6F5` |
+| `grafite` | Grafite | `#3F4654` | `#E8EAEE` |
+| `terracota` | Terracota | `#9A3F1F` | `#F7E5DD` |
+| `oliva` | Oliva | `#545A1C` | `#EEEFDC` |
+
+E-mail diário: remetente "`<Nome>`, seu estagiário" (ou "sua estagiária"); assunto "Chefe, N publicações hoje (M com prazo ou audiência)"
+(sem a parte entre parênteses quando M = 0; "Chefe, nada novo hoje" quando N = 0); cabeçalho na cor principal
+com o "perfil" do estagiário: foto à esquerda (PNG redondo de 40 px, anexo inline `cid:`: o desenho sobre um círculo
+no fundo claro da cor escolhida; e-mail não mostra SVG) e, à direita, numa linha só, o nome em destaque e
+"Seu estagiário" ("Sua estagiária" nos desenhos femininos); embaixo, menor, "Digníssimo Estagiário · Resumo de <data>";
+fecho "Respeitosamente, `<Nome>`". Destaques de prazo/audiência em âmbar (`#8A5A00` sobre `#FFF4DC`), sempre com
+"confira no texto". Rodapé: os prazos são encontrados automaticamente no texto; confira a publicação original.
+
+### Destaques de prazo e audiência
+
+Regra comum ao app (`frontend/lib/core/prazos.dart`) e ao servidor (contagem do assunto do e-mail). Aplicada ao
+`texto` sem acentos e em minúsculas; audiência tem prioridade; vale a primeira ocorrência.
+
+- Audiência: `audiencia[^.;]{0,120}?(\d{1,2})/(\d{1,2})/(\d{2,4})(?:[^.;\d]{0,25}?(\d{1,2})\s*(?:h|:)\s*(\d{2})?)?`
+  → "Audiência: 20/01/2027 às 14h".
+- Prazo: `(?:prazo\s+(?:legal\s+)?(?:de\s+)?|no\s+prazo\s+de\s+|em\s+|dentro\s+de\s+)(N)\s*(?:\([^)]{1,20}\)\s*)?dias?(\s+uteis)?`,
+  onde N = 1 a 3 dígitos ou por extenso (um, dois, tres, quatro, cinco, seis, sete, oito, dez, doze, quinze, vinte,
+  trinta, quarenta, sessenta, noventa); vale de 1 a 365 → "Prazo: 15 dias" / "Prazo: 5 dias úteis".
+- Nunca calcular a data final do prazo.
 
 ### Pagina (lista paginada)
 ```json
@@ -193,7 +254,7 @@ Todo perfil já vem com as pastas **Audiência, Citação, Intimação, Notifica
 em Salvas (cores da paleta de pastas). Perfis existentes ganham as que faltarem uma única vez (pastas com o mesmo nome,
 sem diferenciar acento, não são duplicadas); se a pessoa apagar uma, ela não volta. Nada é salvo automaticamente:
 a publicação só entra numa pasta quando a pessoa coloca. O app mostra as pastas da publicação como etiquetas e filtra
-pela aba Publicações com o `pasta_id` que já existe. (Não há campo `rotulos` nem filtro `rotulo`.)
+pela aba Buscar com o `pasta_id` que já existe. (Não há campo `rotulos` nem filtro `rotulo`.)
 
 ### Documento original
 `GET /api/perfis/{id}/publicacoes/{pub_id}/original` (exige `X-API-Key`) devolve o PDF oficial da comunicação, com

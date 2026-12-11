@@ -47,7 +47,9 @@ dependencies:
   hive_ce: ^2.25.0
   hive_ce_flutter: ^2.6.2
   file_selector: ^1.1.0
-
+  http_parser: ^4.1.3
+  archive: ^4.7.1
+  share_plus: ^13.3.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -65,9 +67,20 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # DejaVu Sans (licença livre, ver assets/fontes/LICENCA.txt): acentos no PDF.
+  # Nunito (licença OFL, ver assets/fontes/LICENCA.txt): app e PDF.
   assets:
     - assets/fontes/
+    - assets/estagiarios/
+
+  # Fonte única do app (sem serifa, levemente arredondada).
+  fonts:
+    - family: Nunito
+      fonts:
+        - asset: assets/fontes/Nunito-Regular.ttf
+        - asset: assets/fontes/Nunito-SemiBold.ttf
+          weight: 600
+        - asset: assets/fontes/Nunito-Bold.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

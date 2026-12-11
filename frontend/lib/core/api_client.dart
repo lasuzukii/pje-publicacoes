@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'dart:typed_data';
+
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import 'erros.dart';
 import 'formatos.dart';
@@ -96,10 +99,48 @@ class ApiClient {
       req.bodyBytes = utf8.encode(jsonEncode(corpo));
     }
 
-    final http.Response resp;
+    final resp = await _executar(req, tempo);
+    return _lerJson(resp);
+  }
+
+  /// Envia um arquivo (multipart, campo [campo]) e devolve o JSON da resposta.
+  Future<dynamic> enviarArquivo(String caminho,
+      {required String campo,
+      required String nome,
+      required List<int> bytes,
+      String tipo = 'application/octet-stream',
+      Duration? tempoLimite}) async {
+    final req = http.MultipartRequest('POST', montarUri(caminho))
+      ..headers['Accept'] = 'application/json'
+      ..headers['X-API-Key'] = chave
+      ..files.add(http.MultipartFile.fromBytes(campo, bytes,
+          filename: nome, contentType: _tipoMidia(tipo)));
+    final resp = await _executar(req, tempoLimite ?? const Duration(minutes: 2));
+    return _lerJson(resp);
+  }
+
+  /// Baixa um arquivo (bytes crus).
+  Future<Uint8List> baixar(String caminho, {Duration? tempoLimite}) async {
+    final req = http.Request('GET', montarUri(caminho))
+      ..headers['X-API-Key'] = chave;
+    final resp = await _executar(req, tempoLimite ?? const Duration(minutes: 2));
+    if (resp.statusCode >= 200 && resp.statusCode < 300) return resp.bodyBytes;
+    _lerJson(resp);
+    return resp.bodyBytes;
+  }
+
+  static MediaType? _tipoMidia(String tipo) {
+    try {
+      return MediaType.parse(tipo);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<http.Response> _executar(http.BaseRequest req, Duration? tempo) async {
     try {
       final streamed = await _cliente.send(req).timeout(tempo ?? tempoLimite);
-      resp = await http.Response.fromStream(streamed)
+      return await http.Response.fromStream(streamed)
           .timeout(tempo ?? tempoLimite);
     } on TimeoutException {
       throw const ApiException(
@@ -110,7 +151,9 @@ class ApiClient {
       // http.ClientException, SocketException, erros de CORS no navegador...
       throw const ApiException(CodigosErro.semConexao, MensagensErro.semConexao);
     }
+  }
 
+  dynamic _lerJson(http.Response resp) {
     final corpoTexto = utf8.decode(resp.bodyBytes, allowMalformed: true);
     dynamic json;
     var jsonValido = true;

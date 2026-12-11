@@ -28,25 +28,21 @@ void main() {
     Future<void> cairRede(WidgetTester tester) async {
       semRede = true;
       // Qualquer chamada detecta a falta de rede; aqui, puxar para atualizar a lista.
-      await irPara(tester, 'Publicações');
+      await irPara(tester, 'Buscar');
       await tester.enterText(find.byKey(const Key('campo-busca-historico')), 'tutela');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
     }
 
-    testWidgets('sem rede: aviso, busca local e Atualizar desligado', (tester) async {
+    testWidgets('sem rede: aviso e busca local', (tester) async {
       await montar(tester);
       await cairRede(tester);
       expect(find.byKey(const Key('faixa-offline')), findsOneWidget);
       expect(find.textContaining('Sem conexão, mostrando dados salvos em'), findsOneWidget);
       // Busca local funcionou.
       expect(find.textContaining('tutela de urgência'), findsWidgets);
-      // Atualizar desligado com explicação.
-      final atualizar = tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.sync));
-      expect(atualizar.onPressed, isNull);
-      expect(atualizar.tooltip, contains('Sem internet'));
       // Busca ao vivo explica que precisa de internet.
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Geral');
       expect(find.text('A busca no PJe precisa de internet'), findsOneWidget);
       expect(find.byKey(const Key('botao-buscar-pje')), findsNothing);
     });
@@ -56,7 +52,7 @@ void main() {
       await cairRede(tester);
       await irPara(tester, 'Hoje');
       final antes = repo.chamadas['atualizarPublicacao'] ?? 0;
-      await tocarVisivel(tester, find.text('Nova').first);
+      await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
       expect(find.byType(PublicacaoDetalhePage), findsOneWidget);
       expect(find.text('Lida'), findsOneWidget);
       await tester.tap(find.byTooltip('Voltar'));
@@ -82,7 +78,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       final sessao = await montarApp(tester, repo: r, armazenamento: disco);
       expect(sessao.offline, isTrue);
-      expect(find.text('Resumo de hoje'), findsOneWidget);
+      expect(find.byKey(const Key('resumo-frase')), findsOneWidget);
       expect(find.byKey(const Key('faixa-offline')), findsOneWidget);
     });
   });
@@ -90,12 +86,13 @@ void main() {
   group('Salvas e pastas', () {
     testWidgets('lista pastas com contagem, cria pasta e abre uma pasta', (tester) async {
       final repo = FakePjeRepository();
+      await salvarExemplos(repo);
       await montarApp(tester, repo: repo);
       await irPara(tester, 'Salvas');
       expect(find.text('Todas as salvas'), findsOneWidget);
       expect(find.text('Sem pasta'), findsOneWidget);
-      expect(find.text('Audiências'), findsOneWidget);
-      expect(find.text('Prazos urgentes'), findsOneWidget);
+      expect(find.text('Audiência'), findsOneWidget);
+      expect(find.text('Citação'), findsOneWidget);
 
       await tester.tap(find.text('Nova pasta'));
       await tester.pumpAndSettle();
@@ -104,7 +101,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Cliente Silva'), findsOneWidget);
 
-      await tester.tap(find.text('Audiências'));
+      await tester.tap(find.text('Audiência'));
       await tester.pumpAndSettle();
       expect(find.byType(ListaFiltradaPage), findsOneWidget);
       expect(find.textContaining('audiência'), findsWidgets);
@@ -115,7 +112,7 @@ void main() {
       await irPara(tester, 'Salvas');
       await tester.tap(find.text('Nova pasta'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('nome-pasta')), 'audiências');
+      await tester.enterText(find.byKey(const Key('nome-pasta')), 'audiencia');
       await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
       await tester.pumpAndSettle();
       expect(find.text('Já existe uma pasta com esse nome.'), findsOneWidget);
@@ -123,26 +120,28 @@ void main() {
 
     testWidgets('apagar pasta mantém as publicações salvas', (tester) async {
       final repo = FakePjeRepository();
+      await salvarExemplos(repo);
       await montarApp(tester, repo: repo);
       await irPara(tester, 'Salvas');
       final antes = (await repo.listarPublicacoes(1, const FiltroPublicacoes(somenteFavoritas: true))).total;
       await tester.tap(find.descendant(
-          of: find.ancestor(of: find.text('Audiências'), matching: find.byType(ListTile)),
+          of: find.ancestor(of: find.text('Audiência'), matching: find.byType(ListTile)),
           matching: find.byTooltip('Opções da pasta')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Apagar pasta'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Apagar'));
       await tester.pumpAndSettle();
-      expect(find.text('Audiências'), findsNothing);
+      expect(find.text('Audiência'), findsNothing);
       expect((await repo.listarPublicacoes(1, const FiltroPublicacoes(somenteFavoritas: true))).total, antes);
     });
 
     testWidgets('tirar das salvas pelo marcador do cartão', (tester) async {
       final repo = FakePjeRepository();
+      await salvarExemplos(repo);
       await montarApp(tester, repo: repo);
-      await irPara(tester, 'Publicações');
-      await tester.tap(find.widgetWithText(FilterChip, 'Salvas'));
+      await irPara(tester, 'Salvas');
+      await tester.tap(find.text('Todas as salvas'));
       await tester.pumpAndSettle();
       final antes = (await repo.listarPublicacoes(1, const FiltroPublicacoes(somenteFavoritas: true))).total;
       await tester.tap(find.byTooltip('Salva (alterar pastas)').first);

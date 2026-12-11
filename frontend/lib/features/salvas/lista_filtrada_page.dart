@@ -8,6 +8,8 @@ import '../../data/models/respostas.dart';
 import '../../shared/lista_paginada.dart';
 import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
+import '../../shared/selecao.dart';
+import '../exportar/acoes_selecao.dart';
 import '../exportar/exportador_pdf.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
 import '../sessao/sessao_controller.dart';
@@ -24,6 +26,7 @@ class ListaFiltradaPage extends StatefulWidget {
 
 class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
   late final ListaPaginada _lista = ListaPaginada(_buscar);
+  final _selecao = SelecaoPublicacoes();
 
   SessaoController get _sessao => context.read<SessaoController>();
 
@@ -39,6 +42,7 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
   @override
   void dispose() {
     _lista.dispose();
+    _selecao.dispose();
     super.dispose();
   }
 
@@ -50,19 +54,8 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
   Future<void> _pdf() async {
     final s = _sessao;
     final exportador = ExportadorPdf.de(context);
-    final todas = <Publicacao>[];
-    try {
-      for (var pagina = 1; pagina <= 5; pagina++) {
-        final pag = await s.repo.listarPublicacoes(s.perfil.id, widget.filtro,
-            pagina: pagina, itensPorPagina: 100);
-        todas.addAll(pag.itens);
-        if (!pag.temMais) break;
-      }
-    } on ApiException catch (e) {
-      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
-      return;
-    }
-    if (!mounted) return;
+    final todas = await carregarTodas(context, widget.filtro);
+    if (todas == null || !mounted) return;
     await exportador.lista(context,
         titulo: widget.titulo, subtitulo: s.perfil.nome, publicacoes: todas);
   }
@@ -70,11 +63,24 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      bottomNavigationBar: BarraSelecao(
+        selecao: _selecao,
+        titulo: widget.titulo,
+        todas: () => _lista.itens,
+        aoAlterar: (novas) => novas.forEach(_lista.substituir),
+      ),
       appBar: AppBar(title: Text(widget.titulo), actions: [
+        BotaoSelecionar(selecao: _selecao),
         IconButton(
           tooltip: 'Baixar PDF desta lista',
           icon: const Icon(Icons.picture_as_pdf_outlined),
           onPressed: _pdf,
+        ),
+        IconButton(
+          key: const Key('lista-zip'),
+          tooltip: 'Baixar ZIP (PDFs e anexos)',
+          icon: const Icon(Icons.folder_zip_outlined),
+          onPressed: () => baixarZip(context, widget.titulo, widget.filtro),
         ),
       ]),
       body: ListenableBuilder(
@@ -93,6 +99,7 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
           }
           return LarguraLimitada(
             child: ListaPublicacoes(
+              selecao: _selecao,
               lista: l,
               aoTocar: (p) => abrirDetalhe(context, p, aoAlterar: l.substituir)
                   .then((_) => l.carregar()),
@@ -103,4 +110,44 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
       ),
     );
   }
+}
+
+/// Todas as publicações do filtro (até 500). Null se deu erro (já avisado).
+Future<List<Publicacao>?> carregarTodas(
+    BuildContext context, FiltroPublicacoes filtro) async {
+  final s = context.read<SessaoController>();
+  final todas = <Publicacao>[];
+  try {
+    for (var pagina = 1; pagina <= 5; pagina++) {
+      final pag = await s.repo.listarPublicacoes(s.perfil.id, filtro,
+          pagina: pagina, itensPorPagina: 100);
+      todas.addAll(pag.itens);
+      if (!pag.temMais) break;
+    }
+  } on ApiException catch (e) {
+    if (context.mounted) mostrarAviso(context, e.mensagem, erro: true);
+    return null;
+  }
+  return todas;
+}
+
+/// Baixa um ZIP da pasta/lista: PDF da lista, PDF de cada uma, os
+/// documentos originais e os anexos.
+Future<void> baixarZip(
+    BuildContext context, String titulo, FiltroPublicacoes filtro) async {
+  final s = context.read<SessaoController>();
+  final exportador = ExportadorPdf.de(context);
+  final todas = await carregarTodas(context, filtro);
+  if (todas == null || !context.mounted) return;
+  if (todas.isEmpty) {
+    mostrarAviso(context, 'Não há publicações aqui para pôr no ZIP, chefe.');
+    return;
+  }
+  final perfilId = s.perfil.id;
+  await exportador.zip(context,
+      titulo: titulo,
+      subtitulo: s.perfil.nome,
+      publicacoes: todas,
+      baixarAnexo: (p, a) => s.repo.baixarAnexo(perfilId, p.id, a.id),
+      baixarOriginal: (p) => s.repo.baixarOriginal(perfilId, p.id));
 }

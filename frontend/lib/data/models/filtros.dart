@@ -1,3 +1,14 @@
+/// Ordem das listas (`ordem` em `/publicacoes` e `/busca`).
+enum OrdemPublicacoes {
+  dataDesc('data_desc', 'Mais recentes primeiro'),
+  dataAsc('data_asc', 'Mais antigas primeiro'),
+  prazo('prazo', 'Prazo mais próximo');
+
+  const OrdemPublicacoes(this.api, this.rotulo);
+  final String api;
+  final String rotulo;
+}
+
 /// Filtros da busca no histórico salvo (`GET /perfis/{id}/publicacoes`).
 class FiltroPublicacoes {
   const FiltroPublicacoes({
@@ -9,7 +20,11 @@ class FiltroPublicacoes {
     this.somenteFavoritas = false,
     this.pastaId,
     this.semPasta = false,
+    this.ordem = OrdemPublicacoes.dataDesc,
   });
+
+  /// Com [OrdemPublicacoes.prazo] só vêm as que têm prazo ou audiência por vir.
+  final OrdemPublicacoes ordem;
 
   final String q;
   final DateTime? inicio;
@@ -29,19 +44,22 @@ class FiltroPublicacoes {
       inicio == null &&
       fim == null &&
       tribunal.isEmpty &&
+      pastaId == null &&
+      !semPasta &&
       !somenteNaoLidas &&
       !somenteFavoritas;
 
   Map<String, Object?> paraParametros() => {
-        'q': q,
-        'inicio': inicio,
-        'fim': fim,
-        'tribunal': tribunal,
-        if (somenteNaoLidas) 'somente_nao_lidas': true,
-        if (somenteFavoritas) 'somente_favoritas': true,
-        'pasta_id': pastaId,
-        if (semPasta) 'sem_pasta': true,
-      };
+    'q': q,
+    'inicio': inicio,
+    'fim': fim,
+    'tribunal': tribunal,
+    if (somenteNaoLidas) 'somente_nao_lidas': true,
+    if (somenteFavoritas) 'somente_favoritas': true,
+    'pasta_id': pastaId,
+    if (semPasta) 'sem_pasta': true,
+    if (ordem != OrdemPublicacoes.dataDesc) 'ordem': ordem.api,
+  };
 
   FiltroPublicacoes copyWith({
     String? q,
@@ -50,17 +68,19 @@ class FiltroPublicacoes {
     String? tribunal,
     bool? somenteNaoLidas,
     bool? somenteFavoritas,
-  }) =>
-      FiltroPublicacoes(
-        q: q ?? this.q,
-        inicio: inicio != null ? inicio() : this.inicio,
-        fim: fim != null ? fim() : this.fim,
-        tribunal: tribunal ?? this.tribunal,
-        somenteNaoLidas: somenteNaoLidas ?? this.somenteNaoLidas,
-        somenteFavoritas: somenteFavoritas ?? this.somenteFavoritas,
-        pastaId: pastaId,
-        semPasta: semPasta,
-      );
+    OrdemPublicacoes? ordem,
+    int? Function()? pastaId,
+  }) => FiltroPublicacoes(
+    q: q ?? this.q,
+    inicio: inicio != null ? inicio() : this.inicio,
+    fim: fim != null ? fim() : this.fim,
+    tribunal: tribunal ?? this.tribunal,
+    somenteNaoLidas: somenteNaoLidas ?? this.somenteNaoLidas,
+    somenteFavoritas: somenteFavoritas ?? this.somenteFavoritas,
+    pastaId: pastaId != null ? pastaId() : this.pastaId,
+    semPasta: semPasta,
+    ordem: ordem ?? this.ordem,
+  );
 }
 
 /// Filtros da busca ao vivo no PJe (`GET /busca`).
@@ -122,16 +142,16 @@ class FiltroBusca {
   }
 
   Map<String, Object?> paraParametros() => {
-        'nome': nome,
-        'oab': oab,
-        'uf': oab.trim().isEmpty ? '' : uf,
-        'parte': parte,
-        'processo': processo,
-        'tribunal': tribunal,
-        'inicio': inicio,
-        'fim': fim,
-        'texto': texto,
-      };
+    'nome': nome,
+    'oab': oab,
+    'uf': oab.trim().isEmpty ? '' : uf,
+    'parte': parte,
+    'processo': processo,
+    'tribunal': tribunal,
+    'inicio': inicio,
+    'fim': fim,
+    'texto': texto,
+  };
 }
 
 /// Texto curto do filtro, para títulos e PDFs.
@@ -140,11 +160,56 @@ String descreverFiltro(FiltroPublicacoes f) {
       '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
   final partes = <String>[
     if (f.q.trim().isNotEmpty) 'Busca: "${f.q.trim()}"',
-    if (f.inicio != null && f.fim != null) 'Período: ${data(f.inicio!)} a ${data(f.fim!)}',
+    if (f.inicio != null && f.fim != null)
+      'Período: ${data(f.inicio!)} a ${data(f.fim!)}',
     if (f.tribunal.isNotEmpty) 'Tribunal: ${f.tribunal}',
     if (f.somenteNaoLidas) 'Só não lidas',
     if (f.somenteFavoritas) 'Só salvas',
     if (f.semPasta) 'Salvas sem pasta',
   ];
   return partes.isEmpty ? 'Todas as publicações' : partes.join(' · ');
+}
+
+/// O que a pessoa digitou no campo principal da busca, já separado.
+class TermoBusca {
+  const TermoBusca({
+    this.nome = '',
+    this.oab = '',
+    this.uf = '',
+    this.processo = '',
+  });
+  final String nome;
+  final String oab;
+  final String uf;
+  final String processo;
+
+  /// "0001234-56.2026.8.26.0100" → processo; "123456/SP", "123456 SP",
+  /// "SP123456" ou "OAB 123456/SP" → OAB e UF; "123456" → OAB sem UF;
+  /// qualquer outra coisa → nome do advogado.
+  factory TermoBusca.interpretar(String texto) {
+    final t = texto.trim();
+    if (t.isEmpty) return const TermoBusca();
+    final digitos = t.replaceAll(RegExp(r'\D'), '');
+    if (digitos.length == 20 && RegExp(r'^[\d.\-\s]+$').hasMatch(t)) {
+      return TermoBusca(processo: t);
+    }
+    final semOab = t.replaceFirst(
+      RegExp(r'^oab\s*:?\s*', caseSensitive: false),
+      '',
+    );
+    final m1 = RegExp(r'^(\d{1,8})\s*[/\-\s]?\s*([A-Za-z]{2})?$')
+        .firstMatch(semOab);
+    if (m1 != null) {
+      return TermoBusca(
+        oab: m1.group(1)!,
+        uf: (m1.group(2) ?? '').toUpperCase(),
+      );
+    }
+    final m2 = RegExp(r'^([A-Za-z]{2})\s*[/\-\s]?\s*(\d{1,8})$')
+        .firstMatch(semOab);
+    if (m2 != null) {
+      return TermoBusca(oab: m2.group(2)!, uf: m2.group(1)!.toUpperCase());
+    }
+    return TermoBusca(nome: t);
+  }
 }

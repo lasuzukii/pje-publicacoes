@@ -3,16 +3,23 @@ import 'package:provider/provider.dart';
 
 import '../../core/erros.dart';
 import '../../core/formatos.dart';
+import '../../core/voz.dart';
 import '../../data/models/filtros.dart';
 import '../../data/models/publicacao.dart';
 import '../../data/models/respostas.dart';
 import '../../shared/lista_paginada.dart';
+import '../../shared/painel_detalhe.dart';
 import '../../shared/recarregar_ao_mudar.dart';
 import '../../shared/widgets/estados.dart';
+import '../../shared/widgets/ordem.dart';
+import '../../core/prazos.dart';
+import '../../shared/widgets/salvar.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
 import '../../shared/widgets/seletores.dart';
 import '../sessao/sessao_controller.dart';
+import '../exportar/acoes_selecao.dart';
 import '../exportar/exportador_pdf.dart';
+import '../../shared/selecao.dart';
 import 'publicacao_detalhe_page.dart';
 
 /// Histórico salvo do perfil, com busca por texto e filtros.
@@ -29,6 +36,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
   FiltroPublicacoes _filtro = const FiltroPublicacoes();
   late final ListaPaginada _lista = ListaPaginada(_buscarPagina);
   bool _sincronizando = false;
+  final _selecao = SelecaoPublicacoes();
 
   SessaoController get _sessao => context.read<SessaoController>();
 
@@ -44,6 +52,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
   void dispose() {
     _busca.dispose();
     _lista.dispose();
+    _selecao.dispose();
     super.dispose();
   }
 
@@ -52,11 +61,64 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     _lista.carregar();
   }
 
+  String? _nomePasta(int? id) {
+    if (id == null) return null;
+    for (final x in context.read<SessaoController>().pastas) {
+      if (x.id == id) return x.nome;
+    }
+    return 'Pasta';
+  }
+
+  Future<void> _escolherPasta() async {
+    final sessao = context.read<SessaoController>();
+    await sessao.carregarPastas();
+    if (!mounted) return;
+    final pastas = sessao.pastas;
+    final r = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text('Mostrar só as salvas na pasta'),
+            ),
+            ListTile(
+              title: const Text('Todas as publicações'),
+              selected: _filtro.pastaId == null,
+              onTap: () => Navigator.pop(ctx, -1),
+            ),
+            if (pastas.isEmpty)
+              const ListTile(
+                title: Text('Nenhuma pasta ainda. Crie em Salvas.'),
+              ),
+            for (final x in pastas)
+              ListTile(
+                key: Key('escolher-pasta-${x.id}'),
+                leading: CorPasta(x, tamanho: 16),
+                title: Text(x.nome),
+                trailing: Text('${x.total}'),
+                selected: _filtro.pastaId == x.id,
+                onTap: () => Navigator.pop(ctx, x.id),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (r == null) return;
+    _aplicar(_filtro.copyWith(pastaId: () => r < 0 ? null : r));
+  }
+
   void _pesquisar() => _aplicar(_filtro.copyWith(q: _busca.text.trim()));
 
   Future<void> _periodo() async {
-    final r = await escolherPeriodo(context,
-        inicio: _filtro.inicio, fim: _filtro.fim);
+    final r = await escolherPeriodo(
+      context,
+      inicio: _filtro.inicio,
+      fim: _filtro.fim,
+    );
     if (r == null) return;
     _aplicar(_filtro.copyWith(inicio: () => r.start, fim: () => r.end));
   }
@@ -71,6 +133,10 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     _busca.clear();
     _aplicar(const FiltroPublicacoes());
   }
+
+  /// Arrastar para baixo: lê o Diário de novo (sem internet, só recarrega).
+  Future<void> _atualizar() =>
+      _sessao.offline ? _lista.carregar() : _sincronizar();
 
   Future<void> _sincronizar() async {
     final sessao = _sessao;
@@ -93,8 +159,12 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     final todas = <Publicacao>[];
     try {
       for (var pagina = 1; pagina <= 5; pagina++) {
-        final pag = await s.repo.listarPublicacoes(s.perfil.id, _filtro,
-            pagina: pagina, itensPorPagina: 100);
+        final pag = await s.repo.listarPublicacoes(
+          s.perfil.id,
+          _filtro,
+          pagina: pagina,
+          itensPorPagina: 100,
+        );
         todas.addAll(pag.itens);
         if (!pag.temMais) break;
       }
@@ -103,50 +173,56 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       return;
     }
     if (!mounted) return;
-    await exportador.lista(context,
-        titulo: 'Publicações de ${s.perfil.nome}',
-        subtitulo: descreverFiltro(_filtro),
-        publicacoes: todas);
+    await exportador.lista(
+      context,
+      titulo: 'Publicações de ${s.perfil.nome}',
+      subtitulo: descreverFiltro(_filtro),
+      publicacoes: todas,
+    );
   }
 
-  void _abrir(Publicacao p) => abrirDetalhe(context, p, aoAlterar: _lista.substituir);
+  void _abrir(Publicacao p) =>
+      abrirDetalhe(context, p, aoAlterar: _lista.substituir);
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Publicações'),
+        title: const Text('Buscar'),
         actions: [
           IconButton(
             tooltip: 'Baixar PDF desta lista',
             icon: const Icon(Icons.picture_as_pdf_outlined),
             onPressed: _baixarPdf,
           ),
-          IconButton(
-            tooltip: context.watch<SessaoController>().offline
-                ? 'Sem internet: Atualizar volta quando a conexão voltar'
-                : 'Atualizar (buscar novas no PJe)',
-            onPressed: _sincronizando || context.watch<SessaoController>().offline
-                ? null
-                : _sincronizar,
-            icon: _sincronizando
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.sync),
-          ),
+          BotaoSelecionar(selecao: _selecao),
+          const SizedBox(width: 4),
         ],
       ),
-      body: LarguraLimitada(
-        child: Column(children: [
-          _filtros(context),
-          Expanded(
-            child: ListenableBuilder(
-              listenable: _lista,
-              builder: (context, _) => _resultado(),
-            ),
+      bottomNavigationBar: BarraSelecao(
+        selecao: _selecao,
+        titulo: 'Publicações selecionadas',
+        todas: () => _lista.itens,
+        aoAlterar: (novas) => novas.forEach(_lista.substituir),
+      ),
+      body: ListaComDetalhe(
+        lista: LarguraLimitada(
+          child: Column(
+            children: [
+              const _Subtitulo(
+                icone: Icons.inventory_2_outlined,
+                texto: Voz.subtituloPublicacoes,
+              ),
+              _filtros(context),
+              Expanded(
+                child: ListenableBuilder(
+                  listenable: _lista,
+                  builder: (context, _) => _resultado(),
+                ),
+              ),
+            ],
           ),
-        ]),
+        ),
       ),
     );
   }
@@ -155,74 +231,100 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     final f = _filtro;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        TextField(
-          key: const Key('campo-busca-historico'),
-          controller: _busca,
-          textInputAction: TextInputAction.search,
-          onSubmitted: (_) => _pesquisar(),
-          decoration: InputDecoration(
-            hintText: 'Palavra, nº do processo ou nome da parte',
-            prefixIcon: const Icon(Icons.search),
-            border: const OutlineInputBorder(),
-            isDense: true,
-            suffixIcon: ListenableBuilder(
-              listenable: _busca,
-              builder: (_, _) => _busca.text.isEmpty
-                  ? const SizedBox.shrink()
-                  : IconButton(
-                      tooltip: 'Limpar busca',
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        _busca.clear();
-                        _pesquisar();
-                      },
-                    ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            key: const Key('campo-busca-historico'),
+            controller: _busca,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _pesquisar(),
+            decoration: InputDecoration(
+              hintText: 'Texto, processo ou anotação',
+              prefixIcon: const Icon(Icons.search),
+              border: const OutlineInputBorder(),
+              isDense: true,
+              suffixIcon: ListenableBuilder(
+                listenable: _busca,
+                builder: (_, _) => _busca.text.isEmpty
+                    ? const SizedBox.shrink()
+                    : IconButton(
+                        tooltip: 'Limpar busca',
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _busca.clear();
+                          _pesquisar();
+                        },
+                      ),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            InputChip(
-              avatar: const Icon(Icons.date_range, size: 18),
-              label: Text(periodo(f.inicio, f.fim)),
-              selected: f.inicio != null,
-              onPressed: _periodo,
-              onDeleted: f.inicio == null
-                  ? null
-                  : () => _aplicar(f.copyWith(inicio: () => null, fim: () => null)),
-              deleteButtonTooltipMessage: 'Remover período',
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              BotaoOrdem(
+                ordem: f.ordem,
+                aoMudar: (o) => _aplicar(f.copyWith(ordem: o)),
+              ),
+              InputChip(
+                avatar: const Icon(Icons.date_range, size: 18),
+                label: Text(periodo(f.inicio, f.fim)),
+                selected: f.inicio != null,
+                onPressed: _periodo,
+                onDeleted: f.inicio == null
+                    ? null
+                    : () => _aplicar(
+                        f.copyWith(inicio: () => null, fim: () => null),
+                      ),
+                deleteButtonTooltipMessage: 'Remover período',
+              ),
+              InputChip(
+                avatar: const Icon(Icons.account_balance_outlined, size: 18),
+                label: Text(f.tribunal.isEmpty ? 'Tribunal' : f.tribunal),
+                selected: f.tribunal.isNotEmpty,
+                onPressed: _tribunal,
+                onDeleted: f.tribunal.isEmpty
+                    ? null
+                    : () => _aplicar(f.copyWith(tribunal: '')),
+                deleteButtonTooltipMessage: 'Remover tribunal',
+              ),
+              InputChip(
+                key: const Key('filtro-pasta'),
+                avatar: const Icon(Icons.label_outline, size: 18),
+                label: Text(_nomePasta(f.pastaId) ?? 'Pasta'),
+                selected: f.pastaId != null,
+                onPressed: _escolherPasta,
+                onDeleted: f.pastaId == null
+                    ? null
+                    : () => _aplicar(f.copyWith(pastaId: () => null)),
+                deleteButtonTooltipMessage: 'Remover pasta',
+              ),
+              FilterChip(
+                label: const Text('Não lidas'),
+                selected: f.somenteNaoLidas,
+                onSelected: (v) => _aplicar(f.copyWith(somenteNaoLidas: v)),
+              ),
+              if (!f.vazio)
+                TextButton(
+                  onPressed: _limpar,
+                  child: const Text('Limpar filtros'),
+                ),
+            ],
+          ),
+          if (f.ordem == OrdemPublicacoes.prazo)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                textoOrdemPrazo,
+                key: const Key('aviso-ordem-prazo'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ),
-            InputChip(
-              avatar: const Icon(Icons.account_balance_outlined, size: 18),
-              label: Text(f.tribunal.isEmpty ? 'Tribunal' : f.tribunal),
-              selected: f.tribunal.isNotEmpty,
-              onPressed: _tribunal,
-              onDeleted: f.tribunal.isEmpty
-                  ? null
-                  : () => _aplicar(f.copyWith(tribunal: '')),
-              deleteButtonTooltipMessage: 'Remover tribunal',
-            ),
-            FilterChip(
-              label: const Text('Não lidas'),
-              selected: f.somenteNaoLidas,
-              onSelected: (v) => _aplicar(f.copyWith(somenteNaoLidas: v)),
-            ),
-            FilterChip(
-              avatar: const Icon(Icons.bookmark_border, size: 18),
-              label: const Text('Salvas'),
-              selected: f.somenteFavoritas,
-              onSelected: (v) => _aplicar(f.copyWith(somenteFavoritas: v)),
-            ),
-            if (!f.vazio)
-              TextButton(onPressed: _limpar, child: const Text('Limpar filtros')),
-          ],
-        ),
-      ]),
+        ],
+      ),
     );
   }
 
@@ -235,49 +337,117 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       return EstadoErro(erro: l.erro!, aoTentarDeNovo: l.carregar);
     }
     if (l.itens.isEmpty && !l.carregando) {
+      if (_filtro.ordem == OrdemPublicacoes.prazo && _filtro.vazio) {
+        return const EstadoVazio(
+          icone: Icons.event_available_outlined,
+          titulo: 'Nenhum prazo por vir, chefe',
+          texto: 'Não achei prazo nem audiência futura nas publicações que separei.',
+        );
+      }
       return _filtro.vazio
           ? EstadoVazio(
-              icone: Icons.inbox_outlined,
-              titulo: 'Nenhuma publicação salva ainda',
-              texto: 'Toque em Atualizar para buscar no PJe as publicações '
-                  'com seu nome ou OAB.',
-              acao: context.watch<SessaoController>().offline ? null : FilledButton.icon(
-                onPressed: _sincronizando ? null : _sincronizar,
-                icon: const Icon(Icons.sync),
-                label: const Text('Atualizar'),
-              ),
+              icone: Icons.inventory_2_outlined,
+              titulo: 'Ainda não separei nada, chefe',
+              texto:
+                  'Arraste a lista para baixo ou toque em Atualizar e eu leio '
+                  'o Diário atrás do seu nome ou OAB.',
+              acao: context.watch<SessaoController>().offline
+                  ? null
+                  : FilledButton.icon(
+                      onPressed: _sincronizando ? null : _sincronizar,
+                      key: const Key('publicacoes-atualizar'),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Atualizar'),
+                    ),
             )
           : EstadoVazio(
               icone: Icons.search_off,
               titulo: 'Nada encontrado',
-              texto: 'Nenhuma publicação com esses filtros. Tente outras '
-                  'palavras ou um período maior.',
-              acao: OutlinedButton(
-                  onPressed: _limpar, child: const Text('Limpar filtros')),
+              texto: _filtro.q.trim().isEmpty
+                  ? 'Nenhuma publicação com esses filtros. Tente um período '
+                        'maior.'
+                  : Voz.nadaNoGuardado,
+              acao: Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  if (_filtro.q.trim().isNotEmpty)
+                    FilledButton.icon(
+                      key: const Key('procurar-no-diario'),
+                      onPressed: () => context
+                          .read<SessaoController>()
+                          .pedirBuscaNoPje(_filtro.q),
+                      icon: const Icon(Icons.travel_explore),
+                      label: const Text('Procurar no Diário oficial'),
+                    ),
+                  OutlinedButton(
+                    onPressed: _limpar,
+                    child: const Text('Limpar filtros'),
+                  ),
+                ],
+              ),
             );
     }
-    return Column(children: [
-      if (l.carregando) const LinearProgressIndicator(),
-      Expanded(
-        child: RefreshIndicator(
-          onRefresh: l.carregar,
-          child: ListaPublicacoes(
-            lista: l,
-            aoTocar: _abrir,
-            aoSalvar: (p) {
-              l.substituir(p);
-              if (_filtro.somenteFavoritas && !p.favorita) l.carregar();
-            },
-            cabecalho: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-              child: Text(
-                plural(l.total, 'publicação', 'publicações'),
-                style: Theme.of(context).textTheme.labelLarge,
+    return Column(
+      children: [
+        if (l.carregando) const LinearProgressIndicator(),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _atualizar,
+            child: ListaPublicacoes(
+              selecao: _selecao,
+              lista: l,
+              // Garante a ordem mesmo com servidor antigo (que ignora `ordem`).
+              ordenar: _filtro.ordem == OrdemPublicacoes.dataDesc
+                  ? null
+                  : (itens) => ordenarLista(itens, _filtro.ordem),
+              aoTocar: _abrir,
+              aoSalvar: (p) {
+                l.substituir(p);
+                if (_filtro.somenteFavoritas && !p.favorita) l.carregar();
+              },
+              cabecalho: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                child: Text(
+                  plural(l.total, 'publicação', 'publicações'),
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
               ),
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// Explica de onde vem o que a aba mostra (Buscar x Geral).
+class _Subtitulo extends StatelessWidget {
+  const _Subtitulo({required this.icone, required this.texto});
+  final IconData icone;
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+      child: Row(
+        children: [
+          Icon(icone, size: 18, color: tema.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              texto,
+              key: const Key('subtitulo-aba'),
+              style: tema.textTheme.bodySmall?.copyWith(
+                color: tema.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
       ),
-    ]);
+    );
   }
 }

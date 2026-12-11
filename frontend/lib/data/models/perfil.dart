@@ -1,3 +1,4 @@
+import '../../core/estagiarios.dart';
 import '../../core/formatos.dart';
 
 class Perfil {
@@ -8,6 +9,8 @@ class Perfil {
     this.oabUf = '',
     this.email = '',
     this.receberEmail = false,
+    this.estagiario = Estagiario.padrao,
+    this.resumoHora = horaPadrao,
     this.criadoEm,
     this.ultimaSincronizacao,
     this.total = 0,
@@ -20,6 +23,13 @@ class Perfil {
   final String oabUf;
   final String email;
   final bool receberEmail;
+
+  /// Estagiário que o usuário montou (nome, desenho e cor).
+  final Estagiario estagiario;
+
+  /// Hora do e-mail diário, "HH:MM" (horário de Brasília).
+  final String resumoHora;
+  static const horaPadrao = '07:00';
   final DateTime? criadoEm;
   final DateTime? ultimaSincronizacao;
   final int total;
@@ -37,6 +47,12 @@ class Perfil {
         oabUf: j['oab_uf'] as String? ?? '',
         email: j['email'] as String? ?? '',
         receberEmail: j['receber_email'] as bool? ?? false,
+        estagiario: Estagiario.daApi(
+          nome: j['estagiario_nome'] as String?,
+          icone: j['estagiario_icone'] as String?,
+          cor: j['estagiario_cor'] as String?,
+        ),
+        resumoHora: j['resumo_hora'] as String? ?? horaPadrao,
         criadoEm: lerDataHora(j['criado_em']),
         ultimaSincronizacao: lerDataHora(j['ultima_sincronizacao']),
         total: j['total'] as int? ?? 0,
@@ -50,6 +66,10 @@ class Perfil {
         'oab_uf': oabUf,
         'email': email,
         'receber_email': receberEmail,
+        'estagiario_nome': estagiario.nome,
+        'estagiario_icone': estagiario.icone.id,
+        'estagiario_cor': estagiario.corPrincipal.id,
+        'resumo_hora': resumoHora,
         'criado_em': criadoEm?.toIso8601String(),
         'ultima_sincronizacao': ultimaSincronizacao?.toIso8601String(),
         'total': total,
@@ -62,6 +82,8 @@ class Perfil {
     String? oabUf,
     String? email,
     bool? receberEmail,
+    Estagiario? estagiario,
+    String? resumoHora,
     DateTime? ultimaSincronizacao,
     int? total,
     int? naoLidas,
@@ -73,6 +95,8 @@ class Perfil {
         oabUf: oabUf ?? this.oabUf,
         email: email ?? this.email,
         receberEmail: receberEmail ?? this.receberEmail,
+        estagiario: estagiario ?? this.estagiario,
+        resumoHora: resumoHora ?? this.resumoHora,
         criadoEm: criadoEm,
         ultimaSincronizacao: ultimaSincronizacao ?? this.ultimaSincronizacao,
         total: total ?? this.total,
@@ -88,6 +112,8 @@ class PerfilEntrada {
     this.oabUf = '',
     this.email = '',
     this.receberEmail = true,
+    this.estagiario = Estagiario.padrao,
+    this.resumoHora = Perfil.horaPadrao,
   });
 
   final String nome;
@@ -95,6 +121,8 @@ class PerfilEntrada {
   final String oabUf;
   final String email;
   final bool receberEmail;
+  final Estagiario estagiario;
+  final String resumoHora;
 
   Map<String, dynamic> toJson() => {
         'nome': nome,
@@ -102,6 +130,10 @@ class PerfilEntrada {
         'oab_uf': oabUf,
         'email': email,
         'receber_email': receberEmail,
+        'estagiario_nome': estagiario.nome,
+        'estagiario_icone': estagiario.icone.id,
+        'estagiario_cor': estagiario.corPrincipal.id,
+        'resumo_hora': resumoHora,
       };
 
   /// Mesmas regras do servidor (docs/API.md). Devolve a mensagem do 1º erro.
@@ -113,6 +145,9 @@ class PerfilEntrada {
     }
     if (oabNumero.isNotEmpty && !RegExp(r'^[A-Z]{2}$').hasMatch(oabUf)) {
       return 'Escolha a UF da OAB.';
+    }
+    if (!RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(resumoHora)) {
+      return 'Horário do e-mail inválido.';
     }
     if (email.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
       return 'E-mail inválido.';
