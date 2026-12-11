@@ -119,7 +119,9 @@ def vincular(conn: sqlite3.Connection, perfil_id: int, ids: Iterable[int], agora
 
 _PUB_SQL = """
 SELECT pub.*, COALESCE(pp.lida, 0) AS lida, COALESCE(pp.favorita, 0) AS favorita, COALESCE(pp.nota, '') AS nota,
-       CASE WHEN pp.perfil_id IS NULL THEN 0 ELSE 1 END AS salva, pp.encontrada_em
+       CASE WHEN pp.perfil_id IS NULL THEN 0 ELSE 1 END AS salva, pp.encontrada_em,
+       (SELECT group_concat(pasta_id) FROM (SELECT pasta_id FROM pasta_publicacao x
+          WHERE x.publicacao_id = pub.id AND x.perfil_id = :perfil ORDER BY pasta_id)) AS pastas_csv
 FROM publicacoes pub
 LEFT JOIN perfil_publicacao pp ON pp.publicacao_id = pub.id AND pp.perfil_id = :perfil
 """
@@ -127,6 +129,7 @@ LEFT JOIN perfil_publicacao pp ON pp.publicacao_id = pub.id AND pp.perfil_id = :
 
 def _pub(row: sqlite3.Row) -> dict[str, Any]:
     d = dict(row)
+    pastas = d.get("pastas_csv")
     return {
         "id": d["id"],
         "data_disponibilizacao": d["data_disponibilizacao"],
@@ -146,6 +149,7 @@ def _pub(row: sqlite3.Row) -> dict[str, Any]:
         "favorita": bool(d["favorita"]),
         "nota": d["nota"] or "",
         "salva": bool(d["salva"]),
+        "pastas": [int(x) for x in pastas.split(",")] if pastas else [],
     }
 
 
@@ -167,8 +171,11 @@ def anotar_salvas(conn: sqlite3.Connection, perfil_id: int | None, itens: list[d
     saida = []
     for i in itens:
         e = estados.get(i["id"])
+        pastas = [r[0] for r in conn.execute(
+            "SELECT pasta_id FROM pasta_publicacao WHERE perfil_id=? AND publicacao_id=? ORDER BY pasta_id",
+            (perfil_id, i["id"]))] if e is not None else []
         saida.append({**i, "lida": bool(e and e["lida"]), "favorita": bool(e and e["favorita"]),
-                      "nota": (e["nota"] if e else "") or "", "salva": e is not None})
+                      "nota": (e["nota"] if e else "") or "", "salva": e is not None, "pastas": pastas})
     return saida
 
 
@@ -202,6 +209,8 @@ def buscar_publicacoes(
     tribunal: str = "",
     somente_nao_lidas: bool = False,
     somente_favoritas: bool = False,
+    pasta_id: int | None = None,
+    sem_pasta: bool = False,
     pagina: int = 1,
     itens_por_pagina: int = 20,
 ) -> dict[str, Any]:
@@ -224,6 +233,11 @@ def buscar_publicacoes(
         where.append("pp.lida = 0")
     if somente_favoritas:
         where.append("pp.favorita = 1")
+    if pasta_id is not None:
+        where.append("pub.id IN (SELECT publicacao_id FROM pasta_publicacao WHERE pasta_id = :pasta AND perfil_id = :perfil)")
+        args["pasta"] = pasta_id
+    if sem_pasta:
+        where.append("pp.favorita = 1 AND pub.id NOT IN (SELECT publicacao_id FROM pasta_publicacao WHERE perfil_id = :perfil)")
     base = _PUB_SQL.replace("LEFT JOIN", "JOIN") + " WHERE " + " AND ".join(where)
     total = conn.execute(f"SELECT COUNT(*) FROM ({base})", args).fetchone()[0]
     args["lim"] = itens_por_pagina
@@ -246,6 +260,8 @@ def atualizar_marcas(conn: sqlite3.Connection, perfil_id: int, pub_id: int, muda
         f"UPDATE perfil_publicacao SET {sets} WHERE perfil_id=:perfil AND publicacao_id=:pub",
         {**valores, "perfil": perfil_id, "pub": pub_id},
     )
+    if campos.get("favorita") is False:  # deixou de ser "Salva": sai de todas as pastas
+        conn.execute("DELETE FROM pasta_publicacao WHERE perfil_id=? AND publicacao_id=?", (perfil_id, pub_id))
     conn.commit()
     return cur.rowcount > 0
 
@@ -264,9 +280,10 @@ def marcar_todas_lidas(conn: sqlite3.Connection, perfil_id: int, data: str | Non
 def publicacoes_por_ids(conn: sqlite3.Connection, perfil_id: int, ids: list[int]) -> list[dict[str, Any]]:
     if not ids:
         return []
-    marcas = ",".join("?" * len(ids))
-    sql = _PUB_SQL.replace(":perfil", "?") + f" WHERE pub.id IN ({marcas}) ORDER BY pub.data_disponibilizacao DESC, pub.id DESC"
-    return [_pub(r) for r in conn.execute(sql, (perfil_id, *ids))]
+    marcas = ",".join(f":i{n}" for n in range(len(ids)))
+    args: dict[str, Any] = {"perfil": perfil_id, **{f"i{n}": v for n, v in enumerate(ids)}}
+    sql = _PUB_SQL + f" WHERE pub.id IN ({marcas}) ORDER BY pub.data_disponibilizacao DESC, pub.id DESC"
+    return [_pub(r) for r in conn.execute(sql, args)]
 
 
 # ------------------------------------------------------------------- resumos
@@ -338,3 +355,62 @@ def limpar_buscas_antigas(conn: sqlite3.Connection, antes_de: str) -> int:
         conn.execute("DELETE FROM publicacoes WHERE id=?", (r["id"],))
     conn.commit()
     return len(linhas)
+
+
+# -------------------------------------------------------------------- pastas
+
+
+def listar_pastas(conn: sqlite3.Connection, perfil_id: int) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        """SELECT p.id, p.nome, p.cor, p.criado_em,
+                  (SELECT COUNT(*) FROM pasta_publicacao x WHERE x.pasta_id = p.id) AS total
+           FROM pastas p WHERE p.perfil_id=? ORDER BY p.nome COLLATE NOCASE""",
+        (perfil_id,),
+    )
+    return [dict(r) for r in rows]
+
+
+def obter_pasta(conn: sqlite3.Connection, perfil_id: int, pasta_id: int) -> dict[str, Any] | None:
+    return next((p for p in listar_pastas(conn, perfil_id) if p["id"] == pasta_id), None)
+
+
+def nome_pasta_em_uso(conn: sqlite3.Connection, perfil_id: int, nome: str, exceto: int | None = None) -> bool:
+    r = conn.execute(
+        "SELECT id FROM pastas WHERE perfil_id=? AND nome=? COLLATE NOCASE AND id IS NOT ?", (perfil_id, nome, exceto)
+    ).fetchone()
+    return r is not None
+
+
+def criar_pasta(conn: sqlite3.Connection, perfil_id: int, nome: str, cor: str, agora: str) -> int:
+    cur = conn.execute(
+        "INSERT INTO pastas (perfil_id, nome, cor, criado_em) VALUES (?,?,?,?)", (perfil_id, nome, cor, agora)
+    )
+    conn.commit()
+    return int(cur.lastrowid)  # type: ignore[arg-type]
+
+
+def atualizar_pasta(conn: sqlite3.Connection, pasta_id: int, nome: str, cor: str) -> None:
+    conn.execute("UPDATE pastas SET nome=?, cor=? WHERE id=?", (nome, cor, pasta_id))
+    conn.commit()
+
+
+def apagar_pasta(conn: sqlite3.Connection, pasta_id: int) -> None:
+    conn.execute("DELETE FROM pastas WHERE id=?", (pasta_id,))
+    conn.commit()
+
+
+def definir_pastas(conn: sqlite3.Connection, perfil_id: int, pub_id: int, pastas: list[int], agora: str) -> None:
+    """Define exatamente em quais pastas a publicação está. Estar em alguma pasta = estar "Salva"."""
+    atuais = {r[0] for r in conn.execute(
+        "SELECT pasta_id FROM pasta_publicacao WHERE perfil_id=? AND publicacao_id=?", (perfil_id, pub_id))}
+    novas = set(pastas)
+    for pid in atuais - novas:
+        conn.execute("DELETE FROM pasta_publicacao WHERE pasta_id=? AND publicacao_id=?", (pid, pub_id))
+    for pid in novas - atuais:
+        conn.execute(
+            "INSERT INTO pasta_publicacao (pasta_id, perfil_id, publicacao_id, adicionada_em) VALUES (?,?,?,?)",
+            (pid, perfil_id, pub_id, agora),
+        )
+    if novas:
+        conn.execute("UPDATE perfil_publicacao SET favorita=1 WHERE perfil_id=? AND publicacao_id=?", (perfil_id, pub_id))
+    conn.commit()

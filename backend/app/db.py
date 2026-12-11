@@ -64,6 +64,24 @@ CREATE TABLE IF NOT EXISTS resumos (
     UNIQUE (perfil_id, data)
 );
 
+CREATE TABLE IF NOT EXISTS pastas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    perfil_id INTEGER NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,
+    nome TEXT NOT NULL,
+    cor TEXT NOT NULL DEFAULT '',
+    criado_em TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (perfil_id, nome COLLATE NOCASE)
+);
+
+CREATE TABLE IF NOT EXISTS pasta_publicacao (
+    pasta_id INTEGER NOT NULL REFERENCES pastas(id) ON DELETE CASCADE,
+    perfil_id INTEGER NOT NULL,
+    publicacao_id INTEGER NOT NULL,
+    adicionada_em TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (pasta_id, publicacao_id),
+    FOREIGN KEY (perfil_id, publicacao_id) REFERENCES perfil_publicacao(perfil_id, publicacao_id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS execucoes_resumo (   -- um registro por dia em que o resumo automático rodou
     data TEXT PRIMARY KEY,
     concluida_em TEXT NOT NULL

@@ -144,3 +144,52 @@ def test_erros_do_pje_viram_codigos(app_factory):
         assert r.status_code == 503 and r.json()["detail"]["codigo"] == "pje_limite"
         # criar perfil funciona mesmo com o PJe fora
         assert c.post("/api/perfis", json={"nome": "Maria Souza"}).status_code == 201
+
+
+def test_pastas(client, perfil):
+    base = f"/api/perfis/{perfil['id']}"
+    r = client.post(f"{base}/pastas", json={"nome": "  Prazos  urgentes ", "cor": "#ff0000"})
+    assert r.status_code == 201
+    prazos = r.json()
+    assert prazos["nome"] == "Prazos urgentes" and prazos["cor"] == "#FF0000" and prazos["total"] == 0
+    assert client.post(f"{base}/pastas", json={"nome": "prazos URGENTES"}).status_code == 422
+    assert client.post(f"{base}/pastas", json={"nome": "x", "cor": "vermelho"}).status_code == 422
+    cliente_x = client.post(f"{base}/pastas", json={"nome": "Cliente X"}).json()
+
+    # coloca em duas pastas -> vira "Salva" (favorita)
+    r = client.put(f"{base}/publicacoes/900001/pastas", json={"pastas": [prazos["id"], cliente_x["id"]]})
+    assert r.status_code == 200 and r.json()["favorita"] is True
+    assert r.json()["pastas"] == sorted([prazos["id"], cliente_x["id"]])
+    client.put(f"{base}/publicacoes/900003/pastas", json={"pastas": [cliente_x["id"]]})
+    client.patch(f"{base}/publicacoes/900004", json={"favorita": True})  # salva sem pasta
+
+    assert [p["total"] for p in client.get(f"{base}/pastas").json()] == [2, 1]  # Cliente X, Prazos
+    assert client.get(f"{base}/publicacoes", params={"pasta_id": cliente_x["id"]}).json()["total"] == 2
+    assert [i["id"] for i in client.get(f"{base}/publicacoes", params={"sem_pasta": True}).json()["itens"]] == [900004]
+    assert client.get(f"{base}/publicacoes", params={"somente_favoritas": True}).json()["total"] == 3
+    # busca por texto dentro da pasta
+    assert client.get(f"{base}/publicacoes", params={"pasta_id": cliente_x["id"], "q": "audiencia"}).json()["total"] == 1
+
+    # tira de uma pasta
+    r = client.put(f"{base}/publicacoes/900001/pastas", json={"pastas": [prazos["id"]]})
+    assert r.json()["pastas"] == [prazos["id"]]
+    # deixar de salvar tira de todas as pastas
+    r = client.patch(f"{base}/publicacoes/900001", json={"favorita": False})
+    assert r.json()["pastas"] == [] and r.json()["favorita"] is False
+    # renomear, pasta inexistente, apagar pasta mantém a publicação salva
+    assert client.put(f"{base}/pastas/{prazos['id']}", json={"nome": "Cliente X"}).status_code == 422
+    assert client.put(f"{base}/pastas/{prazos['id']}", json={"nome": "Prazos"}).json()["nome"] == "Prazos"
+    assert client.put(f"{base}/publicacoes/900003/pastas", json={"pastas": [999]}).status_code == 404
+    assert client.delete(f"{base}/pastas/{cliente_x['id']}").status_code == 204
+    p = client.get(f"{base}/publicacoes/900003").json()
+    assert p["pastas"] == [] and p["favorita"] is True
+
+
+def test_pasta_com_resultado_da_busca_ao_vivo(client, perfil):
+    base = f"/api/perfis/{perfil['id']}"
+    pasta = client.post(f"{base}/pastas", json={"nome": "Outros"}).json()
+    client.get("/api/busca", params={"nome": "pedro", "perfil_id": perfil["id"]})
+    r = client.put(f"{base}/publicacoes/900006/pastas", json={"pastas": [pasta["id"]]})
+    assert r.status_code == 200 and r.json()["salva"] is True and r.json()["pastas"] == [pasta["id"]]
+    r = client.get("/api/busca", params={"nome": "pedro", "perfil_id": perfil["id"]}).json()
+    assert r["itens"][0]["pastas"] == [pasta["id"]]
