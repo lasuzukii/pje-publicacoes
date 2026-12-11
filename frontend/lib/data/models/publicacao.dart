@@ -49,6 +49,78 @@ class AdvogadoPublicacao {
   };
 }
 
+/// Quem escreveu a anotação (conta logada, docs/API.md "Anotações").
+class AutorAnotacao {
+  const AutorAnotacao({required this.id, required this.nome});
+  final String id;
+  final String nome;
+
+  factory AutorAnotacao.fromJson(Map<String, dynamic> j) => AutorAnotacao(
+    id: '${j['id'] ?? ''}',
+    nome: j['nome'] as String? ?? '',
+  );
+
+  Map<String, dynamic> toJson() => {'id': id, 'nome': nome};
+}
+
+/// Uma anotação da publicação, com data, autor e anexos próprios.
+class Anotacao {
+  const Anotacao({
+    required this.id,
+    required this.texto,
+    this.autor,
+    this.criadoEm,
+    this.editadoEm,
+    this.anexos = const [],
+  });
+
+  /// 0 = a anotação única de servidor antigo (campo `nota`).
+  final int id;
+  final String texto;
+  final AutorAnotacao? autor;
+  final DateTime? criadoEm;
+  final DateTime? editadoEm;
+  final List<Anexo> anexos;
+
+  bool get antiga => id == 0;
+
+  factory Anotacao.fromJson(Map<String, dynamic> j) => Anotacao(
+    id: j['id'] as int,
+    texto: j['texto'] as String? ?? '',
+    autor: j['autor'] is Map<String, dynamic>
+        ? AutorAnotacao.fromJson(j['autor'] as Map<String, dynamic>)
+        : null,
+    criadoEm: j['criado_em'] == null
+        ? null
+        : DateTime.tryParse(j['criado_em'] as String),
+    editadoEm: j['editado_em'] == null
+        ? null
+        : DateTime.tryParse(j['editado_em'] as String),
+    anexos: [
+      for (final a in (j['anexos'] as List? ?? const []))
+        Anexo.fromJson(a as Map<String, dynamic>),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'texto': texto,
+    'autor': autor?.toJson(),
+    'criado_em': criadoEm?.toIso8601String(),
+    'editado_em': editadoEm?.toIso8601String(),
+    'anexos': [for (final a in anexos) a.toJson()],
+  };
+
+  Anotacao copyWith({String? texto, List<Anexo>? anexos}) => Anotacao(
+    id: id,
+    texto: texto ?? this.texto,
+    autor: autor,
+    criadoEm: criadoEm,
+    editadoEm: editadoEm,
+    anexos: anexos ?? this.anexos,
+  );
+}
+
 /// Arquivo (foto ou documento) anexado à anotação da publicação.
 class Anexo {
   const Anexo({
@@ -152,7 +224,10 @@ class Publicacao {
     this.prazo,
     this.anexos = const [],
     this.codigoCategoria = '',
-  });
+    List<Anotacao>? anotacoes,
+    // Parâmetro nomeado não pode ser privado.
+    // ignore: prefer_initializing_formals
+  }) : _anotacoes = anotacoes;
 
   final int id;
   final DateTime dataDisponibilizacao;
@@ -186,6 +261,21 @@ class Publicacao {
 
   /// `categoria` como veio da API (vazio em servidor antigo).
   final String codigoCategoria;
+
+  final List<Anotacao>? _anotacoes;
+
+  /// O servidor já manda `anotacoes` (várias, com autor e data). Servidor
+  /// antigo só tem a [nota] única.
+  bool get temAnotacoes => _anotacoes != null;
+
+  /// Da mais nova para a mais antiga. Em servidor antigo, a [nota] e os
+  /// [anexos] viram uma anotação só (id 0).
+  List<Anotacao> get anotacoes =>
+      _anotacoes ??
+      [
+        if (nota.trim().isNotEmpty || anexos.isNotEmpty)
+          Anotacao(id: 0, texto: nota.trim(), anexos: anexos),
+      ];
 
   /// Categoria obrigatória (Intimação, Citação...). Sem o campo, deduz do
   /// tipo de comunicação, com a mesma regra do servidor.
@@ -235,6 +325,12 @@ class Publicacao {
         Anexo.fromJson(a as Map<String, dynamic>),
     ],
     codigoCategoria: j['categoria'] as String? ?? '',
+    anotacoes: j['anotacoes'] is List
+        ? [
+            for (final a in j['anotacoes'] as List)
+              Anotacao.fromJson(a as Map<String, dynamic>),
+          ]
+        : null,
   );
 
   Map<String, dynamic> toJson() => {
@@ -260,6 +356,7 @@ class Publicacao {
     'prazo': prazo?.toJson(),
     'anexos': [for (final a in anexos) a.toJson()],
     'categoria': categoria.id,
+    if (_anotacoes case final l?) 'anotacoes': [for (final a in l) a.toJson()],
   };
 
   Publicacao copyWith({
@@ -270,6 +367,7 @@ class Publicacao {
     List<int>? pastas,
     PrazoPublicacao? Function()? prazo,
     List<Anexo>? anexos,
+    List<Anotacao>? anotacoes,
   }) => Publicacao(
     id: id,
     dataDisponibilizacao: dataDisponibilizacao,
@@ -293,5 +391,6 @@ class Publicacao {
     prazo: prazo != null ? prazo() : this.prazo,
     anexos: anexos ?? this.anexos,
     codigoCategoria: codigoCategoria,
+    anotacoes: anotacoes ?? _anotacoes,
   );
 }

@@ -1,12 +1,13 @@
 from fastapi.testclient import TestClient
 
+from app.config import VERSAO
 from tests.conftest import CHAVE
 
 
 def test_saude_sem_chave(app_factory):
     with TestClient(app_factory()) as c:
         r = c.get("/api/saude")
-        assert r.status_code == 200 and r.json()["versao"] == "1.0.0"
+        assert r.status_code == 200 and r.json()["versao"] == VERSAO
         r = c.get("/api/saude", params={"verificar_pje": 1})
         assert r.json()["pje"]["alcancavel"] is True
 

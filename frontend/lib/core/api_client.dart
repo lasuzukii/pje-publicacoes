@@ -117,10 +117,12 @@ class ApiClient {
       required String nome,
       required List<int> bytes,
       String tipo = 'application/octet-stream',
+      Map<String, String> campos = const {},
       Duration? tempoLimite}) async {
     http.MultipartRequest montar() =>
         http.MultipartRequest('POST', montarUri(caminho))
           ..headers['Accept'] = 'application/json'
+          ..fields.addAll(campos)
           ..files.add(http.MultipartFile.fromBytes(campo, bytes,
               filename: nome, contentType: _tipoMidia(tipo)));
     final resp = await _executarComLogin(
