@@ -1,8 +1,8 @@
-# App PJe Publicações (Flutter)
+# Digníssimo Estagiário (app Flutter)
 
 Um só código para **Windows (.exe), Web, Android e iOS**. Arquitetura e
 regras em [`docs/ARQUITETURA.md`](../docs/ARQUITETURA.md); contrato com o
-servidor em [`docs/API.md`](../docs/API.md).
+servidor em [`docs/API.md`](../docs/API.md). Fonte dos dados: Comunica PJe / DJEN.
 
 ## Rodar
 ```bash
@@ -21,7 +21,7 @@ flutter build windows --dart-define=PJE_SERVIDOR=http://outro-servidor --dart-de
 ## Testes
 ```bash
 flutter analyze
-flutter test                   # unidade + widget + usabilidade (sem rede)
+flutter test                   # unidade + widget + usabilidade + PDF + offline (sem rede)
 ```
 Contra o backend de verdade, com os dados de exemplo:
 ```bash
@@ -30,8 +30,16 @@ cd ../frontend && PJE_API_URL=http://localhost:8000 PJE_API_CHAVE=dev-chave flut
 ```
 
 ## Telas
-- **Hoje**: resumo do dia (total, novas), atualizar no PJe, ver outro dia, marcar todas como lidas, enviar por e-mail.
-- **Publicações**: histórico salvo; busca por palavra (sem diferenciar acento), nº do processo ou parte; filtros de período, tribunal, não lidas e favoritas.
-- **Buscar no PJe**: busca ao vivo por nome, OAB/UF, parte, processo, tribunal, período e palavra; salvar resultado no perfil.
-- **Detalhe**: texto completo, partes, advogados, favoritar, marcar lida/não lida, anotação, copiar nº do processo, abrir no PJe.
-- **Perfil**: dados do advogado, sincronizar 7/30/60/90 dias, trocar/criar/excluir perfil, configuração do servidor.
+- **Hoje**: resumo do dia (total, novas), atualizar no PJe, ver outro dia, marcar todas como lidas, enviar por e-mail, baixar PDF do resumo.
+- **Publicações**: histórico guardado; busca por palavra (sem diferenciar acento), nº do processo ou parte; filtros de período, tribunal, não lidas e salvas; baixar PDF da lista.
+- **Salvas**: publicações salvas organizadas em pastas (criar, renomear, mudar cor, apagar); "Sem pasta"; PDF de cada pasta.
+- **Buscar no PJe**: busca ao vivo por nome, OAB/UF, parte, processo, tribunal, período e palavra; salvar resultado (e escolher pastas).
+- **Detalhe**: texto completo, partes, advogados, salvar em pastas, marcar lida/não lida, anotação, copiar nº do processo, baixar PDF, abrir no PJe.
+- **Perfil**: dados do advogado, sincronizar 7/30/60/90 dias, enviar e-mail de teste, trocar/criar/excluir perfil, configuração do servidor.
+
+## Sem internet
+O app guarda no aparelho o perfil, o último resumo e as publicações dos últimos
+90 dias (mais as salvas de qualquer data). Sem conexão aparece a faixa
+"Sem conexão, mostrando dados salvos em …": dá para buscar, ler, gerar PDF e
+marcar lida/salva/nota; essas alterações são enviadas quando a conexão volta.
+Busca no PJe e Atualizar precisam de internet.

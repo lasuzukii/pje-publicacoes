@@ -1,7 +1,10 @@
 import 'package:flutter/foundation.dart';
 
 abstract final class Constantes {
-  static const nomeApp = 'PJe Publicações';
+  static const nomeApp = 'Digníssimo Estagiário';
+
+  /// De onde vêm os dados.
+  static const fonteDados = 'Comunica PJe / DJEN';
   static const versaoApp = '1.0.0';
 
   /// Servidor padrão (EC2 em São Paulo). Pode ser trocado na compilação com

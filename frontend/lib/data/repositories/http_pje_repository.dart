@@ -1,5 +1,6 @@
 import '../../core/api_client.dart';
 import '../models/filtros.dart';
+import '../models/pasta.dart';
 import '../models/perfil.dart';
 import '../models/publicacao.dart';
 import '../models/respostas.dart';
@@ -92,6 +93,38 @@ class HttpPjeRepository implements PjeRepository {
         parametros: {'data': data}));
     return r['atualizadas'] as int? ?? 0;
   }
+
+  @override
+  Future<Publicacao> definirPastas(
+          int perfilId, int publicacaoId, List<int> pastas) async =>
+      Publicacao.fromJson(_mapa(await _api.put(
+          '/perfis/$perfilId/publicacoes/$publicacaoId/pastas',
+          corpo: {'pastas': pastas})));
+
+  @override
+  Future<List<Pasta>> listarPastas(int perfilId) async => [
+        for (final p in (await _api.get('/perfis/$perfilId/pastas') as List))
+          Pasta.fromJson(_mapa(p))
+      ];
+
+  @override
+  Future<Pasta> criarPasta(int perfilId, String nome, {String cor = ''}) async =>
+      Pasta.fromJson(_mapa(await _api
+          .post('/perfis/$perfilId/pastas', corpo: {'nome': nome, 'cor': cor})));
+
+  @override
+  Future<Pasta> atualizarPasta(int perfilId, int pastaId,
+          {required String nome, String cor = ''}) async =>
+      Pasta.fromJson(_mapa(await _api.put('/perfis/$perfilId/pastas/$pastaId',
+          corpo: {'nome': nome, 'cor': cor})));
+
+  @override
+  Future<void> excluirPasta(int perfilId, int pastaId) =>
+      _api.delete('/perfis/$perfilId/pastas/$pastaId');
+
+  @override
+  Future<void> enviarEmailTeste(String para) =>
+      _api.post('/email/teste', parametros: {'para': para}, tempoLimite: _tempoLongo);
 
   @override
   Future<Resumo> resumo(int perfilId, {DateTime? data}) async =>

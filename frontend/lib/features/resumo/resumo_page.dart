@@ -8,6 +8,8 @@ import '../../data/models/respostas.dart';
 import '../../shared/recarregar_ao_mudar.dart';
 import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/publicacao_card.dart';
+import '../../shared/widgets/salvar.dart';
+import '../exportar/exportador_pdf.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
 import '../sessao/sessao_controller.dart';
 
@@ -102,6 +104,18 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
     }
   }
 
+  void _baixarPdf() {
+    final r = _resumo;
+    if (r == null) return;
+    final perfil = _sessao.perfil;
+    ExportadorPdf.de(context).lista(
+      context,
+      titulo: 'Resumo de ${dataCurta(r.data)}',
+      subtitulo: [perfil.nome, if (perfil.oab.isNotEmpty) 'OAB ${perfil.oab}'].join(' · '),
+      publicacoes: r.publicacoes,
+    );
+  }
+
   void _publicacaoAlterada(Publicacao p) {
     final r = _resumo;
     if (r == null) return;
@@ -119,7 +133,9 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
 
   @override
   Widget build(BuildContext context) {
-    final perfil = context.watch<SessaoController>().perfil;
+    final sessao = context.watch<SessaoController>();
+    final perfil = sessao.perfil;
+    final offline = sessao.offline;
     final r = _resumo;
     return Scaffold(
       appBar: AppBar(
@@ -131,8 +147,10 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
             onPressed: _escolherDia,
           ),
           IconButton(
-            tooltip: 'Atualizar (buscar novas no PJe)',
-            onPressed: _sincronizando ? null : _sincronizar,
+            tooltip: offline
+                ? 'Sem internet: Atualizar volta quando a conexão voltar'
+                : 'Atualizar (buscar novas no PJe)',
+            onPressed: _sincronizando || offline ? null : _sincronizar,
             icon: _sincronizando
                 ? const SizedBox.square(
                     dimension: 20,
@@ -141,8 +159,17 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
           ),
           PopupMenuButton<String>(
             tooltip: 'Mais opções',
-            onSelected: (v) => v == 'lidas' ? _marcarTodas() : _enviarEmail(),
+            onSelected: (v) => switch (v) {
+              'lidas' => _marcarTodas(),
+              'pdf' => _baixarPdf(),
+              _ => _enviarEmail(),
+            },
             itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'pdf',
+                enabled: r != null,
+                child: const Text('Baixar PDF do resumo'),
+              ),
               PopupMenuItem(
                 value: 'lidas',
                 enabled: (r?.novas ?? 0) > 0,
@@ -150,7 +177,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
               ),
               PopupMenuItem(
                 value: 'email',
-                enabled: perfil.email.isNotEmpty && r != null,
+                enabled: perfil.email.isNotEmpty && r != null && !offline,
                 child: Text(perfil.email.isEmpty
                     ? 'Enviar por e-mail (cadastre um e-mail no perfil)'
                     : 'Enviar resumo por e-mail'),
@@ -197,7 +224,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
                       : 'Nenhuma publicação neste dia',
                   texto: 'Quando sair algo com seu nome ou OAB no PJe, aparece '
                       'aqui. O resumo é montado todo dia às 07:00.',
-                  acao: _data == null
+                  acao: _data == null && !context.watch<SessaoController>().offline
                       ? FilledButton.icon(
                           onPressed: _sincronizando ? null : _sincronizar,
                           icon: const Icon(Icons.sync),
@@ -213,6 +240,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
                   publicacao: p,
                   aoTocar: () =>
                       abrirDetalhe(context, p, aoAlterar: _publicacaoAlterada),
+                  acao: BotaoSalvar(publicacao: p, aoMudar: _publicacaoAlterada),
                 ),
           ],
         ),

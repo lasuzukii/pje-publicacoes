@@ -114,6 +114,20 @@ void main() {
         repo.buscarNoPje(FiltroBusca(inicio: DateTime(2026, 10, 1), fim: dataFixtures)),
         throwsA(isA<ApiException>().having((e) => e.status, 'status', 422)));
 
+    // Pastas das salvas.
+    final pasta = await repo.criarPasta(id, 'Prazos urgentes', cor: '#E53935');
+    await expectLater(repo.criarPasta(id, 'prazos URGENTES'),
+        throwsA(isA<ApiException>().having((e) => e.status, 'status', 422)));
+    final naPasta = await repo.definirPastas(id, primeira.id, [pasta.id]);
+    expect(naPasta.pastas, [pasta.id]);
+    expect(naPasta.favorita, isTrue);
+    final daPasta = await repo.listarPublicacoes(id, FiltroPublicacoes(pastaId: pasta.id));
+    expect(daPasta.itens.single.id, primeira.id);
+    expect((await repo.listarPastas(id)).single.total, 1);
+    await repo.excluirPasta(id, pasta.id);
+    expect((await repo.obterPublicacao(id, primeira.id)).favorita, isTrue,
+        reason: 'apagar pasta não tira das salvas');
+
     final s = await repo.sincronizar(id, dias: 30);
     expect(s.novas, 0);
 

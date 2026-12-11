@@ -7,6 +7,8 @@ class FiltroPublicacoes {
     this.tribunal = '',
     this.somenteNaoLidas = false,
     this.somenteFavoritas = false,
+    this.pastaId,
+    this.semPasta = false,
   });
 
   final String q;
@@ -15,6 +17,12 @@ class FiltroPublicacoes {
   final String tribunal;
   final bool somenteNaoLidas;
   final bool somenteFavoritas;
+
+  /// Só publicações desta pasta.
+  final int? pastaId;
+
+  /// Só salvas que não estão em nenhuma pasta.
+  final bool semPasta;
 
   bool get vazio =>
       q.trim().isEmpty &&
@@ -31,6 +39,8 @@ class FiltroPublicacoes {
         'tribunal': tribunal,
         if (somenteNaoLidas) 'somente_nao_lidas': true,
         if (somenteFavoritas) 'somente_favoritas': true,
+        'pasta_id': pastaId,
+        if (semPasta) 'sem_pasta': true,
       };
 
   FiltroPublicacoes copyWith({
@@ -48,6 +58,8 @@ class FiltroPublicacoes {
         tribunal: tribunal ?? this.tribunal,
         somenteNaoLidas: somenteNaoLidas ?? this.somenteNaoLidas,
         somenteFavoritas: somenteFavoritas ?? this.somenteFavoritas,
+        pastaId: pastaId,
+        semPasta: semPasta,
       );
 }
 
@@ -120,4 +132,19 @@ class FiltroBusca {
         'fim': fim,
         'texto': texto,
       };
+}
+
+/// Texto curto do filtro, para títulos e PDFs.
+String descreverFiltro(FiltroPublicacoes f) {
+  String data(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+  final partes = <String>[
+    if (f.q.trim().isNotEmpty) 'Busca: "${f.q.trim()}"',
+    if (f.inicio != null && f.fim != null) 'Período: ${data(f.inicio!)} a ${data(f.fim!)}',
+    if (f.tribunal.isNotEmpty) 'Tribunal: ${f.tribunal}',
+    if (f.somenteNaoLidas) 'Só não lidas',
+    if (f.somenteFavoritas) 'Só salvas',
+    if (f.semPasta) 'Salvas sem pasta',
+  ];
+  return partes.isEmpty ? 'Todas as publicações' : partes.join(' · ');
 }

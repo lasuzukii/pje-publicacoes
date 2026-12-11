@@ -11,6 +11,13 @@ class ApiException implements Exception {
   bool get chaveInvalida => codigo == CodigosErro.chaveInvalida;
   bool get semConexao => codigo == CodigosErro.semConexao;
 
+  /// Falha de rede (servidor inalcançável ou lento): o app passa a usar os
+  /// dados guardados no aparelho.
+  bool get faltaDeConexao =>
+      codigo == CodigosErro.semConexao ||
+      codigo == CodigosErro.tempoEsgotado ||
+      codigo == CodigosErro.semInternet;
+
   @override
   String toString() => 'ApiException($codigo, $mensagem)';
 }
@@ -23,6 +30,7 @@ abstract final class CodigosErro {
   static const pjeIndisponivel = 'pje_indisponivel';
   static const semConexao = 'sem_conexao';
   static const tempoEsgotado = 'tempo_esgotado';
+  static const semInternet = 'sem_internet';
   static const enderecoInvalido = 'endereco_invalido';
   static const respostaInvalida = 'resposta_invalida';
   static const erroServidor = 'erro_servidor';
@@ -41,6 +49,8 @@ abstract final class MensagensErro {
   static const respostaInvalida =
       'O servidor respondeu algo inesperado. Confira o endereço.';
   static const inesperado = 'Algo deu errado. Tente de novo.';
+  static const precisaInternet =
+      'Sem conexão. Isso precisa de internet; tente quando a conexão voltar.';
 }
 
 /// Converte qualquer erro em texto para o usuário.

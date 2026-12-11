@@ -60,6 +60,7 @@ class Publicacao {
     this.favorita = false,
     this.nota = '',
     this.salva = false,
+    this.pastas = const [],
   });
 
   final int id;
@@ -80,6 +81,10 @@ class Publicacao {
   final bool favorita;
   final String nota;
   final bool salva;
+
+  /// Ids das pastas onde está (docs/API.md). Na interface, [favorita]
+  /// aparece como "Salva".
+  final List<int> pastas;
 
   String get processo => numeroProcessoMascara.isNotEmpty
       ? numeroProcessoMascara
@@ -115,6 +120,7 @@ class Publicacao {
         favorita: j['favorita'] as bool? ?? false,
         nota: j['nota'] as String? ?? '',
         salva: j['salva'] as bool? ?? false,
+        pastas: [for (final x in (j['pastas'] as List? ?? const [])) x as int],
       );
 
   Map<String, dynamic> toJson() => {
@@ -136,9 +142,15 @@ class Publicacao {
         'favorita': favorita,
         'nota': nota,
         'salva': salva,
+        'pastas': pastas,
       };
 
-  Publicacao copyWith({bool? lida, bool? favorita, String? nota, bool? salva}) =>
+  Publicacao copyWith(
+          {bool? lida,
+          bool? favorita,
+          String? nota,
+          bool? salva,
+          List<int>? pastas}) =>
       Publicacao(
         id: id,
         dataDisponibilizacao: dataDisponibilizacao,
@@ -158,5 +170,6 @@ class Publicacao {
         favorita: favorita ?? this.favorita,
         nota: nota ?? this.nota,
         salva: salva ?? this.salva,
+        pastas: pastas ?? this.pastas,
       );
 }

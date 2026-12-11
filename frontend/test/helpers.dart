@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pje_publicacoes/app.dart';
+import 'package:pje_publicacoes/core/armazenamento_local.dart';
 import 'package:pje_publicacoes/core/config_store.dart';
 import 'package:pje_publicacoes/core/erros.dart';
 import 'package:pje_publicacoes/core/formatos.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
+import 'package:pje_publicacoes/features/exportar/exportador_pdf.dart';
 import 'package:pje_publicacoes/features/sessao/sessao_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -34,6 +36,8 @@ Future<SessaoController> montarApp(
   Size tamanho = celular,
   double escalaTexto = 1,
   bool esperar = true,
+  ArmazenamentoLocal? armazenamento,
+  List<(String, int)>? pdfsGerados,
 }) async {
   definirTamanho(tester, tamanho);
   SharedPreferences.setMockInitialValues(
@@ -44,10 +48,17 @@ Future<SessaoController> montarApp(
     config: ConfigStore(prefs),
     criarRepositorio: (_, _) => r,
     criarDemo: FakePjeRepository.new,
+    armazenamento: armazenamento,
   );
   await tester.pumpWidget(MediaQuery(
     data: MediaQueryData(size: tamanho, textScaler: TextScaler.linear(escalaTexto)),
-    child: PjeApp(sessao: sessao),
+    child: PjeApp(
+      sessao: sessao,
+      exportador: ExportadorPdf(salvar: (bytes, nome) async {
+        pdfsGerados?.add((nome, bytes.length));
+        return nome;
+      }),
+    ),
   ));
   if (!esperar) {
     sessao.iniciar();
@@ -82,7 +93,13 @@ Future<void> escolherNoDropdown(WidgetTester tester, Key campo, String valor) as
 }
 
 /// Rola até o elemento ficar no meio da tela e toca nele.
-Future<void> tocarVisivel(WidgetTester tester, Finder alvo) async {
+Future<void> tocarVisivel(WidgetTester tester, Finder alvo, {Type? pagina}) async {
+  if (alvo.evaluate().isEmpty && pagina != null) {
+    await tester.scrollUntilVisible(alvo, 120,
+        scrollable: find
+            .descendant(of: find.byType(pagina), matching: find.byType(Scrollable))
+            .first);
+  }
   await Scrollable.ensureVisible(tester.element(alvo), alignment: 0.5);
   await tester.pumpAndSettle();
   await tester.tap(alvo);

@@ -5,8 +5,11 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/erros.dart';
 import '../../core/formatos.dart';
+import '../../data/models/pasta.dart';
 import '../../data/models/publicacao.dart';
 import '../../shared/widgets/estados.dart';
+import '../../shared/widgets/salvar.dart';
+import '../exportar/exportador_pdf.dart';
 import '../sessao/sessao_controller.dart';
 
 /// Abre o detalhe. [aoAlterar] recebe a publicação sempre que ela mudar
@@ -32,14 +35,26 @@ class PublicacaoDetalhePage extends StatefulWidget {
 class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
   late Publicacao _p = widget.publicacao;
   late final _nota = TextEditingController(text: widget.publicacao.nota);
-  bool _salvando = false;
+  List<Pasta> _pastas = const [];
 
   SessaoController get _sessao => context.read<SessaoController>();
   int? get _perfilId => _sessao.perfilOuNulo?.id;
 
+  Future<void> _carregarPastas() async {
+    final id = _perfilId;
+    if (id == null) return;
+    try {
+      final l = await _sessao.repo.listarPastas(id);
+      if (mounted) setState(() => _pastas = l);
+    } catch (_) {}
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _carregarPastas();
+    });
     // Abrir = ler. Marca como lida em segundo plano.
     if (_p.salva && !_p.lida) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -75,31 +90,24 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
             context,
             nota != null
                 ? 'Anotação salva.'
-                : favorita != null
-                    ? (favorita ? 'Adicionada aos favoritos.' : 'Removida dos favoritos.')
-                    : (lida! ? 'Marcada como lida.' : 'Marcada como não lida.'));
+                : (lida! ? 'Marcada como lida.' : 'Marcada como não lida.'));
       }
     } on ApiException catch (e) {
       if (mounted && !silencioso) mostrarAviso(context, e.mensagem, erro: true);
     }
   }
 
-  Future<void> _salvarNoPerfil() async {
-    final id = _perfilId;
-    if (id == null) return;
-    final sessao = _sessao;
-    setState(() => _salvando = true);
-    try {
-      final nova = await sessao.repo.salvarPublicacao(id, _p.id);
-      _aplicar(nova);
-      sessao.atualizarContadores();
-      if (mounted) mostrarAviso(context, 'Publicação salva no seu perfil.');
-    } on ApiException catch (e) {
-      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
-    } finally {
-      if (mounted) setState(() => _salvando = false);
-    }
+  Future<void> _salvar() async {
+    final antes = _p;
+    final nova = await abrirFolhaSalvar(context, antes);
+    if (nova == null || !mounted) return;
+    _aplicar(nova);
+    avisarSalva(context, antes, nova);
+    _sessao.atualizarContadores();
+    _carregarPastas();
   }
+
+  void _baixarPdf() => ExportadorPdf.de(context).publicacao(context, _p);
 
   Future<void> _copiarProcesso() async {
     await Clipboard.setData(ClipboardData(text: _p.processo));
@@ -125,19 +133,25 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
       appBar: AppBar(
         title: Text(p.titulo.isEmpty ? 'Publicação' : p.titulo),
         actions: [
-          if (p.salva)
+          if (temPerfil)
             IconButton(
-              tooltip: p.favorita ? 'Remover dos favoritos' : 'Favoritar',
-              icon: Icon(p.favorita ? Icons.star : Icons.star_border,
-                  color: p.favorita ? Colors.amber.shade700 : null),
-              onPressed: () => _alterar(favorita: !p.favorita),
+              tooltip: p.favorita ? 'Salva (alterar pastas)' : 'Salvar',
+              icon: Icon(p.favorita ? Icons.bookmark : Icons.bookmark_border,
+                  color: p.favorita ? tema.colorScheme.primary : null),
+              onPressed: _salvar,
             ),
+          IconButton(
+            tooltip: 'Baixar PDF',
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            onPressed: _baixarPdf,
+          ),
           PopupMenuButton<String>(
             tooltip: 'Mais opções',
             onSelected: (v) => switch (v) {
               'lida' => _alterar(lida: !p.lida),
               'copiar' => _copiarProcesso(),
               'abrir' => _abrirNoPje(),
+              'pdf' => _baixarPdf(),
               _ => null,
             },
             itemBuilder: (_) => [
@@ -148,6 +162,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                 ),
               const PopupMenuItem(
                   value: 'copiar', child: Text('Copiar nº do processo')),
+              const PopupMenuItem(value: 'pdf', child: Text('Baixar PDF')),
               if (p.link.isNotEmpty)
                 const PopupMenuItem(value: 'abrir', child: Text('Abrir no PJe')),
             ],
@@ -169,6 +184,11 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                 Chip(
                     avatar: Icon(p.lida ? Icons.drafts_outlined : Icons.mark_email_unread_outlined, size: 18),
                     label: Text(p.lida ? 'Lida' : 'Não lida'),
+                    visualDensity: VisualDensity.compact),
+              for (final x in _pastas.where((x) => p.pastas.contains(x.id)))
+                Chip(
+                    avatar: CorPasta(x),
+                    label: Text(x.nome),
                     visualDensity: VisualDensity.compact),
             ]),
             const SizedBox(height: 12),
@@ -217,16 +237,14 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
             SelectableText(p.texto.isEmpty ? '(sem texto)' : p.texto,
                 style: tema.textTheme.bodyLarge?.copyWith(height: 1.5)),
             const SizedBox(height: 24),
-            if (!p.salva && temPerfil)
-              FilledButton.icon(
-                onPressed: _salvando ? null : _salvarNoPerfil,
-                icon: _salvando
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.bookmark_add_outlined),
-                label: const Text('Salvar no meu perfil'),
+            if (temPerfil)
+              FilledButton.tonalIcon(
+                key: const Key('detalhe-salvar'),
+                onPressed: _salvar,
+                icon: Icon(p.favorita ? Icons.bookmark : Icons.bookmark_add_outlined),
+                label: Text(p.favorita ? 'Salva · alterar pastas' : 'Salvar'),
               ),
+            const SizedBox(height: 16),
             if (p.salva) ...[
               Text('Minha anotação', style: tema.textTheme.titleSmall),
               const SizedBox(height: 8),
@@ -249,12 +267,20 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
               ),
             ],
             const SizedBox(height: 12),
-            if (p.link.isNotEmpty)
+            Wrap(spacing: 8, runSpacing: 8, children: [
               OutlinedButton.icon(
-                onPressed: _abrirNoPje,
-                icon: const Icon(Icons.open_in_new),
-                label: const Text('Abrir no PJe'),
+                key: const Key('detalhe-pdf'),
+                onPressed: _baixarPdf,
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('Baixar PDF'),
               ),
+              if (p.link.isNotEmpty)
+                OutlinedButton.icon(
+                  onPressed: _abrirNoPje,
+                  icon: const Icon(Icons.open_in_new),
+                  label: const Text('Abrir no PJe'),
+                ),
+            ]),
           ],
         ),
       ),

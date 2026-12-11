@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constantes.dart';
-import '../../core/erros.dart';
 import '../../core/formatos.dart';
 import '../../data/models/filtros.dart';
 import '../../data/models/publicacao.dart';
@@ -10,6 +9,7 @@ import '../../data/models/respostas.dart';
 import '../../shared/lista_paginada.dart';
 import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
+import '../../shared/widgets/salvar.dart';
 import '../../shared/widgets/seletores.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
 import '../sessao/sessao_controller.dart';
@@ -34,7 +34,6 @@ class _BuscaPageState extends State<BuscaPage> {
   DateTime? _fim;
   String? _erroFormulario;
   FiltroBusca? _filtroAtual;
-  final Set<int> _salvando = {};
 
   /// No celular o formulário recolhe depois de buscar, para os resultados
   /// aparecerem logo; "Alterar busca" abre de novo.
@@ -165,42 +164,15 @@ class _BuscaPageState extends State<BuscaPage> {
     if (t != null) setState(() => _tribunal = t);
   }
 
-  Future<void> _salvar(Publicacao p) async {
-    final sessao = _sessao;
-    final perfil = sessao.perfilOuNulo;
-    if (perfil == null) return;
-    setState(() => _salvando.add(p.id));
-    try {
-      final nova = await sessao.repo.salvarPublicacao(perfil.id, p.id);
-      _lista.substituir(nova);
-      if (mounted) mostrarAviso(context, 'Publicação salva no seu perfil.');
-      await sessao.dadosAlterados();
-    } on ApiException catch (e) {
-      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
-    } finally {
-      if (mounted) setState(() => _salvando.remove(p.id));
-    }
-  }
-
   Widget? _acaoDoItem(Publicacao p) {
     if (_sessao.perfilOuNulo == null) return null;
-    if (p.salva) {
-      return const Padding(
-        padding: EdgeInsets.all(12),
-        child: Icon(Icons.bookmark, semanticLabel: 'Já salva no perfil'),
-      );
-    }
-    if (_salvando.contains(p.id)) {
-      return const Padding(
-        padding: EdgeInsets.all(14),
-        child: SizedBox.square(
-            dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-      );
-    }
-    return IconButton(
-      tooltip: 'Salvar no meu perfil',
-      icon: const Icon(Icons.bookmark_add_outlined),
-      onPressed: () => _salvar(p),
+    return BotaoSalvar(
+      publicacao: p,
+      aoMudar: (nova) {
+        _lista.substituir(nova);
+        avisarSalva(context, p, nova);
+        _sessao.atualizarContadores();
+      },
     );
   }
 
@@ -208,7 +180,20 @@ class _BuscaPageState extends State<BuscaPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Buscar no PJe')),
-      body: LayoutBuilder(builder: (context, c) {
+      body: context.watch<SessaoController>().offline
+          ? EstadoVazio(
+              icone: Icons.wifi_off,
+              titulo: 'A busca no PJe precisa de internet',
+              texto: 'Sem conexão, a busca direto no site fica desligada. '
+                  'Você pode procurar nas publicações guardadas no aparelho, '
+                  'na aba Publicações.',
+              acao: FilledButton.icon(
+                onPressed: () => context.read<SessaoController>().tentarReconectar(),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Tentar reconectar'),
+              ),
+            )
+          : LayoutBuilder(builder: (context, c) {
         final largo = c.maxWidth >= 1000;
         return ListenableBuilder(
           listenable: _lista,

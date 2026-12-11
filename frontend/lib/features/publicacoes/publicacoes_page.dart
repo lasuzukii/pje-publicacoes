@@ -12,6 +12,7 @@ import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
 import '../../shared/widgets/seletores.dart';
 import '../sessao/sessao_controller.dart';
+import '../exportar/exportador_pdf.dart';
 import 'publicacao_detalhe_page.dart';
 
 /// Histórico salvo do perfil, com busca por texto e filtros.
@@ -85,6 +86,29 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     }
   }
 
+  Future<void> _baixarPdf() async {
+    final s = _sessao;
+    final exportador = ExportadorPdf.de(context);
+    // Junta todas as páginas do filtro atual (até 500).
+    final todas = <Publicacao>[];
+    try {
+      for (var pagina = 1; pagina <= 5; pagina++) {
+        final pag = await s.repo.listarPublicacoes(s.perfil.id, _filtro,
+            pagina: pagina, itensPorPagina: 100);
+        todas.addAll(pag.itens);
+        if (!pag.temMais) break;
+      }
+    } on ApiException catch (e) {
+      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
+      return;
+    }
+    if (!mounted) return;
+    await exportador.lista(context,
+        titulo: 'Publicações de ${s.perfil.nome}',
+        subtitulo: descreverFiltro(_filtro),
+        publicacoes: todas);
+  }
+
   void _abrir(Publicacao p) => abrirDetalhe(context, p, aoAlterar: _lista.substituir);
 
   @override
@@ -94,8 +118,17 @@ class _PublicacoesPageState extends State<PublicacoesPage>
         title: const Text('Publicações'),
         actions: [
           IconButton(
-            tooltip: 'Atualizar (buscar novas no PJe)',
-            onPressed: _sincronizando ? null : _sincronizar,
+            tooltip: 'Baixar PDF desta lista',
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            onPressed: _baixarPdf,
+          ),
+          IconButton(
+            tooltip: context.watch<SessaoController>().offline
+                ? 'Sem internet: Atualizar volta quando a conexão voltar'
+                : 'Atualizar (buscar novas no PJe)',
+            onPressed: _sincronizando || context.watch<SessaoController>().offline
+                ? null
+                : _sincronizar,
             icon: _sincronizando
                 ? const SizedBox.square(
                     dimension: 20,
@@ -180,7 +213,8 @@ class _PublicacoesPageState extends State<PublicacoesPage>
               onSelected: (v) => _aplicar(f.copyWith(somenteNaoLidas: v)),
             ),
             FilterChip(
-              label: const Text('Favoritas'),
+              avatar: const Icon(Icons.bookmark_border, size: 18),
+              label: const Text('Salvas'),
               selected: f.somenteFavoritas,
               onSelected: (v) => _aplicar(f.copyWith(somenteFavoritas: v)),
             ),
@@ -207,7 +241,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
               titulo: 'Nenhuma publicação salva ainda',
               texto: 'Toque em Atualizar para buscar no PJe as publicações '
                   'com seu nome ou OAB.',
-              acao: FilledButton.icon(
+              acao: context.watch<SessaoController>().offline ? null : FilledButton.icon(
                 onPressed: _sincronizando ? null : _sincronizar,
                 icon: const Icon(Icons.sync),
                 label: const Text('Atualizar'),
@@ -230,6 +264,10 @@ class _PublicacoesPageState extends State<PublicacoesPage>
           child: ListaPublicacoes(
             lista: l,
             aoTocar: _abrir,
+            aoSalvar: (p) {
+              l.substituir(p);
+              if (_filtro.somenteFavoritas && !p.favorita) l.carregar();
+            },
             cabecalho: Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
               child: Text(

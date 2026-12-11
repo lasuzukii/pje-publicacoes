@@ -65,14 +65,17 @@ lib/
     api_client.dart             # ÚNICO ponto de HTTP: X-API-Key, URL, erros → ApiException
     erros.dart                  # ApiException, códigos e mensagens do contrato
     config_store.dart           # servidor, chave, perfil escolhido, modo demonstração (no aparelho)
-    constantes.dart             # servidor padrão, UFs, tribunais, larguras de layout
+    constantes.dart             # nome do app, servidor padrão, UFs, tribunais, larguras de layout
+    armazenamento_local.dart    # chave/valor no aparelho (Hive); em memória nos testes
     formatos.dart  texto.dart   # datas em português, acentos, máscara CNJ
     tema.dart                   # Material 3, claro e escuro
   data/
-    models/                     # Perfil, Publicacao, Pagina, Resumo, Sincronizacao, Saude, filtros
+    models/                     # Perfil, Publicacao, Pasta, Pagina, Resumo, Sincronizacao, Saude, filtros
+    filtro_local.dart           # busca/filtro/ordem/paginação local (usado pelo fake e pelo cache)
     repositories/
       pje_repository.dart       # interface usada pelas telas
       http_pje_repository.dart  # implementação real (docs/API.md)
+      cache_pje_repository.dart # modo offline: guarda no aparelho, fila de alterações, 90 dias + salvas
       fake_pje_repository.dart  # simulação em memória: modo demonstração e testes
   features/
     sessao/                     # SessaoController: etapa de entrada, perfis, perfil atual
@@ -81,15 +84,18 @@ lib/
     resumo/                     # "Resumo de hoje" (tela inicial)
     publicacoes/                # histórico salvo com busca e filtros + detalhe
     busca/                      # "Buscar no PJe" (busca ao vivo)
-    shell/                      # navegação (barra inferior no celular, lateral no PC)
+    salvas/                     # publicações salvas organizadas em pastas
+    exportar/                   # PDF gerado no app (fonte DejaVu embutida para acentos)
+    shell/                      # navegação (barra inferior no celular, lateral no PC) + faixa offline
   shared/
     lista_paginada.dart         # estado de lista com "Carregar mais"
     recarregar_ao_mudar.dart    # recarrega telas quando os dados mudam (sincronizar, trocar perfil)
-    widgets/                    # cartão de publicação, estados vazio/erro/carregando, seletores
+    widgets/                    # cartão de publicação, estados vazio/erro/carregando, seletores, salvar em pastas
 test/
   core/  data/                  # unidade: cliente HTTP, rotas do contrato, modelos, regras
   features/fluxos_test.dart     # widget: fluxos F1–F5 de ponta a ponta
   features/usabilidade_test.dart# widget: 4 tamanhos de tela, texto grande, estados, acessibilidade
+  features/pdf_test.dart  offline_salvas_test.dart  # PDF, modo offline, fila, pastas
   integracao/                   # contra o backend real (só com PJE_API_URL)
 ```
 
@@ -100,6 +106,8 @@ Regras do app:
 - Textos da interface em português, sem jargão ("Publicações", "Buscar no PJe", "Resumo de hoje").
 - Padrão do servidor: `http://52.67.160.198` (editável na tela de Configuração; na versão web publicada no servidor, usa o próprio endereço da página). Pode ser trocado na compilação com `--dart-define=PJE_SERVIDOR=...`; `--dart-define=PJE_CHAVE=...` pré-preenche a chave.
 - Abrir uma publicação a marca como lida. Lista, resumo e selo de não lidas se atualizam sozinhos.
+- Modo offline: `CachePjeRepository` envolve o repositório HTTP. Guarda perfil, último resumo e publicações (últimos 90 dias por `data_disponibilizacao` + salvas de qualquer data; o resto é apagado a cada atualização). Sem internet mostra a faixa "Sem conexão, mostrando dados salvos em <data>", busca e lê localmente, gera PDF, e põe lida/salva/nota/pastas numa fila enviada quando a conexão volta. Busca ao vivo e Atualizar ficam desligadas com explicação.
+- PDF é gerado no próprio app (publicação, resumo do dia, lista filtrada ou pasta). No Windows abre "Salvar como"; no celular e na web, compartilhar/baixar.
 
 Estado com `provider` + `ChangeNotifier` (simples e testável). A interface
 depende só da interface `PjeRepository`, então os testes usam um repositório

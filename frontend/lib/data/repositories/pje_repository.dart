@@ -1,4 +1,5 @@
 import '../models/filtros.dart';
+import '../models/pasta.dart';
 import '../models/perfil.dart';
 import '../models/respostas.dart';
 import '../models/publicacao.dart';
@@ -35,9 +36,23 @@ abstract interface class PjeRepository {
   Future<Publicacao> salvarPublicacao(int perfilId, int publicacaoId);
   Future<int> marcarTodasLidas(int perfilId, {DateTime? data});
 
+  /// Define a lista completa de pastas da publicação (qualquer pasta já a
+  /// deixa salva; funciona com item da busca ao vivo).
+  Future<Publicacao> definirPastas(
+      int perfilId, int publicacaoId, List<int> pastas);
+
+  Future<List<Pasta>> listarPastas(int perfilId);
+  Future<Pasta> criarPasta(int perfilId, String nome, {String cor = ''});
+  Future<Pasta> atualizarPasta(int perfilId, int pastaId,
+      {required String nome, String cor = ''});
+  Future<void> excluirPasta(int perfilId, int pastaId);
+
   Future<Resumo> resumo(int perfilId, {DateTime? data});
   Future<Resumo> enviarResumo(int perfilId, {DateTime? data});
 
   /// Busca ao vivo no PJe, feita pelo servidor no Brasil.
   Future<Pagina> buscarNoPje(FiltroBusca filtro, {int? perfilId, int pagina = 1});
+
+  /// Envia um e-mail de teste (confere a configuração de SMTP do servidor).
+  Future<void> enviarEmailTeste(String para);
 }

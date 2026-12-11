@@ -48,6 +48,29 @@ class Resumo {
   final DateTime? enviadoEmailEm;
   final List<Publicacao> publicacoes;
 
+  Map<String, dynamic> toJson() => {
+        'perfil_id': perfilId,
+        'data': dataApi(data),
+        'total': total,
+        'novas': novas,
+        'gerado_em': geradoEm?.toIso8601String(),
+        'enviado_email_em': enviadoEmailEm?.toIso8601String(),
+        'publicacoes': [for (final p in publicacoes) p.toJson()],
+      };
+
+  Resumo copyWith({List<Publicacao>? publicacoes}) {
+    final pubs = publicacoes ?? this.publicacoes;
+    return Resumo(
+      perfilId: perfilId,
+      data: data,
+      total: pubs.length,
+      novas: pubs.where((p) => !p.lida).length,
+      geradoEm: geradoEm,
+      enviadoEmailEm: enviadoEmailEm,
+      publicacoes: pubs,
+    );
+  }
+
   factory Resumo.fromJson(Map<String, dynamic> j) => Resumo(
         perfilId: j['perfil_id'] as int,
         data: lerDataApi(j['data'] as String),

@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "PJe Publicações" "\0"
-            VALUE "FileDescription", "PJe Publicações" "\0"
+            VALUE "CompanyName", "Digníssimo Estagiário" "\0"
+            VALUE "FileDescription", "Digníssimo Estagiário" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "pje_publicacoes" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 br.com.pjepublicacoes. All rights reserved." "\0"
-            VALUE "OriginalFilename", "pje_publicacoes.exe" "\0"
-            VALUE "ProductName", "PJe Publicações" "\0"
+            VALUE "OriginalFilename", "DignissimoEstagiario.exe" "\0"
+            VALUE "ProductName", "Digníssimo Estagiário" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

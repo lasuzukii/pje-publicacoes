@@ -3,7 +3,9 @@ import 'dart:math';
 import '../../core/erros.dart';
 import '../../core/formatos.dart';
 import '../../core/texto.dart';
+import '../filtro_local.dart';
 import '../models/filtros.dart';
+import '../models/pasta.dart';
 import '../models/perfil.dart';
 import '../models/publicacao.dart';
 import '../models/respostas.dart';
@@ -13,6 +15,7 @@ class _Vinculo {
   bool lida = false;
   bool favorita = false;
   String nota = '';
+  final Set<int> pastas = {};
 }
 
 class _PerfilFake {
@@ -20,6 +23,7 @@ class _PerfilFake {
   Perfil dados;
   final Map<int, _Vinculo> vinculos = {};
   final Map<String, DateTime> resumosEnviados = {};
+  final Map<int, Pasta> pastas = {};
 }
 
 /// Repositório em memória que imita o backend (mesmas regras e erros do
@@ -55,6 +59,20 @@ class FakePjeRepository implements PjeRepository {
         }
         e.value.favorita = rnd.nextDouble() < 0.12;
       }
+      // Pastas de exemplo.
+      final urgentes = Pasta(id: _proximaPasta++, nome: 'Prazos urgentes', cor: '#E53935');
+      final audiencias = Pasta(id: _proximaPasta++, nome: 'Audiências', cor: '#1E88E5');
+      p.pastas[urgentes.id] = urgentes;
+      p.pastas[audiencias.id] = audiencias;
+      for (final e in p.vinculos.entries) {
+        final pub = _universo[e.key]!;
+        if (pub.texto.contains('audiência')) {
+          e.value.pastas.add(audiencias.id);
+          e.value.favorita = true;
+        } else if (e.value.favorita && e.value.pastas.isEmpty && rnd.nextBool()) {
+          e.value.pastas.add(urgentes.id);
+        }
+      }
       final primeira = p.vinculos.entries
           .firstWhere((e) => soData(_universo[e.key]!.dataDisponibilizacao) == this.hoje);
       primeira.value.lida = true;
@@ -74,6 +92,7 @@ class FakePjeRepository implements PjeRepository {
   final Set<int> _atrasadas = {};
   final Map<int, _PerfilFake> _perfis = {};
   int _proximoPerfil = 1;
+  int _proximaPasta = 1;
 
   // ---------------------------------------------------------------- dados
 
@@ -245,49 +264,15 @@ class FakePjeRepository implements PjeRepository {
     final v = p?.vinculos[pub.id];
     if (v == null) return pub.copyWith(salva: false);
     return pub.copyWith(
-        lida: v.lida, favorita: v.favorita, nota: v.nota, salva: true);
-  }
-
-  int _ordenar(Publicacao a, Publicacao b) {
-    final c = b.dataDisponibilizacao.compareTo(a.dataDisponibilizacao);
-    return c != 0 ? c : b.id.compareTo(a.id);
-  }
-
-  Pagina _paginar(List<Publicacao> lista, int pagina, int porPagina) {
-    final ini = (pagina - 1) * porPagina;
-    final itens = lista.skip(ini).take(porPagina).toList();
-    return Pagina(
-      itens: itens,
-      pagina: pagina,
-      itensPorPagina: porPagina,
-      total: lista.length,
-      temMais: ini + itens.length < lista.length,
-    );
+        lida: v.lida,
+        favorita: v.favorita,
+        nota: v.nota,
+        salva: true,
+        pastas: v.pastas.toList()..sort());
   }
 
   static ApiException _invalido(String msg) =>
       ApiException(CodigosErro.parametrosInvalidos, msg, status: 422);
-
-  bool _bateTexto(Publicacao p, String q) {
-    final termos = <String>[];
-    final aspas = RegExp(r'"([^"]+)"');
-    for (final m in aspas.allMatches(q)) {
-      termos.add(normalizar(m.group(1)!));
-    }
-    termos.addAll(normalizar(q.replaceAll(aspas, ' '))
-        .split(RegExp(r'\s+'))
-        .where((t) => t.isNotEmpty));
-    final alvo = normalizar([
-      p.texto, p.orgao, p.classe, p.tribunal, p.numeroProcessoMascara,
-      p.tipoComunicacao, p.tipoDocumento,
-      ...p.destinatarios.map((d) => d.nome),
-    ].join(' '));
-    final digitos = somenteDigitos(q);
-    if (digitos.length >= 7 && digitos.length == q.replaceAll(RegExp(r'[\s.\-/]'), '').length) {
-      return p.numeroProcesso.contains(digitos);
-    }
-    return termos.every(alvo.contains);
-  }
 
   Future<T> _executar<T>(String op, T Function() acao) async {
     chamadas[op] = (chamadas[op] ?? 0) + 1;
@@ -381,19 +366,12 @@ class FakePjeRepository implements PjeRepository {
           throw _invalido('A data inicial deve ser antes da final.');
         }
         final p = _perfil(perfilId);
-        final lista = [
-          for (final id in p.vinculos.keys) _comVinculo(_universo[id]!, p)
-        ].where((pub) {
-          if (f.inicio != null && pub.dataDisponibilizacao.isBefore(soData(f.inicio!))) return false;
-          if (f.fim != null && pub.dataDisponibilizacao.isAfter(soData(f.fim!))) return false;
-          if (f.tribunal.isNotEmpty && pub.tribunal.toUpperCase() != f.tribunal.toUpperCase()) return false;
-          if (f.somenteNaoLidas && pub.lida) return false;
-          if (f.somenteFavoritas && !pub.favorita) return false;
-          if (f.q.trim().isNotEmpty && !_bateTexto(pub, f.q.trim())) return false;
-          return true;
-        }).toList()
-          ..sort(_ordenar);
-        return _paginar(lista, pagina, itensPorPagina);
+        return filtrarEPaginar(
+          [for (final id in p.vinculos.keys) _comVinculo(_universo[id]!, p)],
+          f,
+          pagina: pagina,
+          itensPorPagina: itensPorPagina,
+        );
       });
 
   @override
@@ -422,6 +400,7 @@ class FakePjeRepository implements PjeRepository {
         }
         if (lida != null) v.lida = lida;
         if (favorita != null) v.favorita = favorita;
+        if (favorita == false) v.pastas.clear();
         if (nota != null) v.nota = nota;
         return _comVinculo(_universo[publicacaoId]!, p);
       });
@@ -458,13 +437,101 @@ class FakePjeRepository implements PjeRepository {
         return n;
       });
 
+  Pasta _comTotal(_PerfilFake p, Pasta x) => x.copyWith(
+      total: p.vinculos.values.where((v) => v.pastas.contains(x.id)).length);
+
+  void _validarNomePasta(_PerfilFake p, String nome, {int? exceto}) {
+    if (nome.trim().isEmpty) throw _invalido('Informe o nome da pasta.');
+    final n = normalizar(nome.trim());
+    if (p.pastas.values.any((x) => x.id != exceto && normalizar(x.nome) == n)) {
+      throw _invalido('Já existe uma pasta com esse nome.');
+    }
+  }
+
+  Pasta _pasta(_PerfilFake p, int id) =>
+      p.pastas[id] ??
+      (throw const ApiException(
+          CodigosErro.naoEncontrado, MensagensErro.naoEncontrado,
+          status: 404));
+
+  @override
+  Future<Publicacao> definirPastas(
+          int perfilId, int publicacaoId, List<int> pastas) =>
+      _executar('definirPastas', () {
+        final p = _perfil(perfilId);
+        final pub = _universo[publicacaoId];
+        if (pub == null) {
+          throw const ApiException(
+              CodigosErro.naoEncontrado, MensagensErro.naoEncontrado,
+              status: 404);
+        }
+        for (final id in pastas) {
+          _pasta(p, id);
+        }
+        final v = p.vinculos.putIfAbsent(publicacaoId, _Vinculo.new);
+        v.pastas
+          ..clear()
+          ..addAll(pastas);
+        if (pastas.isNotEmpty) v.favorita = true;
+        return _comVinculo(pub, p);
+      });
+
+  @override
+  Future<List<Pasta>> listarPastas(int perfilId) =>
+      _executar('listarPastas', () {
+        final p = _perfil(perfilId);
+        return [for (final x in p.pastas.values) _comTotal(p, x)]
+          ..sort((a, b) => normalizar(a.nome).compareTo(normalizar(b.nome)));
+      });
+
+  @override
+  Future<Pasta> criarPasta(int perfilId, String nome, {String cor = ''}) =>
+      _executar('criarPasta', () {
+        final p = _perfil(perfilId);
+        _validarNomePasta(p, nome);
+        final x = Pasta(
+            id: _proximaPasta++, nome: nome.trim(), cor: cor, criadoEm: DateTime.now());
+        p.pastas[x.id] = x;
+        return x;
+      });
+
+  @override
+  Future<Pasta> atualizarPasta(int perfilId, int pastaId,
+          {required String nome, String cor = ''}) =>
+      _executar('atualizarPasta', () {
+        final p = _perfil(perfilId);
+        final x = _pasta(p, pastaId);
+        _validarNomePasta(p, nome, exceto: pastaId);
+        return _comTotal(p, p.pastas[pastaId] = x.copyWith(nome: nome.trim(), cor: cor));
+      });
+
+  @override
+  Future<void> excluirPasta(int perfilId, int pastaId) =>
+      _executar('excluirPasta', () {
+        final p = _perfil(perfilId);
+        _pasta(p, pastaId);
+        p.pastas.remove(pastaId);
+        for (final v in p.vinculos.values) {
+          v.pastas.remove(pastaId);
+        }
+      });
+
+  /// E-mails "enviados" pelo teste (para os testes conferirem).
+  final List<String> emailsDeTeste = [];
+
+  @override
+  Future<void> enviarEmailTeste(String para) => _executar('enviarEmailTeste', () {
+        if (!para.contains('@')) throw _invalido('E-mail inválido.');
+        emailsDeTeste.add(para);
+      });
+
   Resumo _montarResumo(_PerfilFake p, DateTime? data) {
     final dia = soData(data ?? hoje);
     final pubs = [
       for (final id in p.vinculos.keys)
         if (soData(_universo[id]!.dataDisponibilizacao) == dia)
           _comVinculo(_universo[id]!, p)
-    ]..sort(_ordenar);
+    ]..sort(ordenarPublicacoes);
     return Resumo(
       perfilId: p.dados.id,
       data: dia,
@@ -545,8 +612,8 @@ class FakePjeRepository implements PjeRepository {
           }
           return true;
         }).map((pub) => _comVinculo(pub, p)).toList()
-          ..sort(_ordenar);
+          ..sort(ordenarPublicacoes);
         // Só período: o PJe devolve no máximo 5 por página.
-        return _paginar(lista, pagina, f.temFiltro ? 100 : 5);
+        return paginar(lista, pagina, f.temFiltro ? 100 : 5);
       });
 }

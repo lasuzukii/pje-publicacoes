@@ -8,20 +8,26 @@ import 'core/constantes.dart';
 import 'core/erros.dart';
 import 'core/tema.dart';
 import 'features/configuracao/configuracao_page.dart';
+import 'features/exportar/exportador_pdf.dart';
 import 'features/perfil/perfil_form_page.dart';
 import 'features/sessao/sessao_controller.dart';
 import 'features/shell/shell_page.dart';
 import 'shared/widgets/estados.dart';
 
 class PjeApp extends StatelessWidget {
-  const PjeApp({super.key, required this.sessao});
+  PjeApp({super.key, required this.sessao, ExportadorPdf? exportador})
+      : exportador = exportador ?? ExportadorPdf();
 
   final SessaoController sessao;
+  final ExportadorPdf exportador;
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider.value(
-      value: sessao,
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: sessao),
+        Provider.value(value: exportador),
+      ],
       child: MaterialApp(
         title: Constantes.nomeApp,
         debugShowCheckedModeBanner: false,

@@ -4,6 +4,7 @@ import '../../core/erros.dart';
 import '../../data/models/publicacao.dart';
 import '../lista_paginada.dart';
 import 'publicacao_card.dart';
+import 'salvar.dart';
 
 /// Lista com "Carregar mais" no fim. O cabeçalho rola junto.
 class ListaPublicacoes extends StatelessWidget {
@@ -14,6 +15,7 @@ class ListaPublicacoes extends StatelessWidget {
     this.cabecalho,
     this.mostrarEstado = true,
     this.acaoDoItem,
+    this.aoSalvar,
     this.controller,
   });
 
@@ -22,6 +24,9 @@ class ListaPublicacoes extends StatelessWidget {
   final Widget? cabecalho;
   final bool mostrarEstado;
   final Widget? Function(Publicacao)? acaoDoItem;
+
+  /// Se informado, cada cartão ganha o botão "Salvar" (pastas).
+  final ValueChanged<Publicacao>? aoSalvar;
   final ScrollController? controller;
 
   @override
@@ -42,7 +47,10 @@ class ListaPublicacoes extends StatelessWidget {
             publicacao: p,
             aoTocar: () => aoTocar(p),
             mostrarEstado: mostrarEstado,
-            acao: acaoDoItem?.call(p),
+            acao: acaoDoItem?.call(p) ??
+                (aoSalvar == null
+                    ? null
+                    : BotaoSalvar(publicacao: p, aoMudar: aoSalvar!)),
           );
         }
         return _Rodape(lista: lista);

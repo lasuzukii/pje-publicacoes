@@ -169,14 +169,15 @@ class ApiClient {
         return ApiException(CodigosErro.pjeLimite, MensagensErro.pjeLimite,
             status: status);
       case 502:
-        if (codigo == null) {
+        if (codigo == null && mensagem == null) {
           // nginx sem backend devolve 502 em HTML.
           return ApiException(CodigosErro.semConexao,
               'O servidor não respondeu. Tente em instantes.',
               status: status);
         }
         return ApiException(
-            codigo, mensagem ?? MensagensErro.pjeIndisponivel,
+            codigo ?? CodigosErro.pjeIndisponivel,
+            mensagem ?? MensagensErro.pjeIndisponivel,
             status: status);
     }
     return ApiException(

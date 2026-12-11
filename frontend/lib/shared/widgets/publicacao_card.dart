@@ -64,9 +64,6 @@ class PublicacaoCard extends StatelessWidget {
                           Text(dataAmigavel(p.dataDisponibilizacao),
                               style: tema.textTheme.labelMedium
                                   ?.copyWith(color: cores.onSurfaceVariant)),
-                          if (mostrarEstado && p.favorita)
-                            Icon(Icons.star, size: 16, color: Colors.amber.shade700,
-                                semanticLabel: 'Favorita'),
                           if (p.nota.isNotEmpty)
                             Icon(Icons.sticky_note_2_outlined, size: 16,
                                 color: cores.onSurfaceVariant,

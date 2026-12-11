@@ -43,6 +43,19 @@ class Perfil {
         naoLidas: j['nao_lidas'] as int? ?? 0,
       );
 
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'nome': nome,
+        'oab_numero': oabNumero,
+        'oab_uf': oabUf,
+        'email': email,
+        'receber_email': receberEmail,
+        'criado_em': criadoEm?.toIso8601String(),
+        'ultima_sincronizacao': ultimaSincronizacao?.toIso8601String(),
+        'total': total,
+        'nao_lidas': naoLidas,
+      };
+
   Perfil copyWith({
     String? nome,
     String? oabNumero,

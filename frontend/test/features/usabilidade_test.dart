@@ -8,7 +8,7 @@ import 'package:pje_publicacoes/features/sessao/sessao_controller.dart';
 
 import '../helpers.dart';
 
-const abas = ['Hoje', 'Publicações', 'Buscar no PJe', 'Perfil'];
+const abas = ['Hoje', 'Publicações', 'Salvas', 'Buscar', 'Perfil'];
 
 void main() {
   setUpAll(prepararFormatos);
@@ -31,7 +31,7 @@ void main() {
           expect(tester.takeException(), isNull, reason: 'aba $aba');
         }
         // Busca com resultados também cabe na tela.
-        await irPara(tester, 'Buscar no PJe');
+        await irPara(tester, 'Buscar');
         await tocarVisivel(tester, find.text('Usar meus dados'));
         await tocarVisivel(tester, find.byKey(const Key('botao-buscar-pje')));
         await tester.pumpAndSettle();
@@ -43,7 +43,7 @@ void main() {
     testWidgets('no celular a busca recolhe o formulário e mostra os resultados',
         (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Buscar no PJe');
+      await irPara(tester, 'Buscar');
       await tester.tap(find.text('Usar meus dados'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
@@ -59,7 +59,7 @@ void main() {
     testWidgets('no computador formulário e resultados ficam lado a lado',
         (tester) async {
       await montarApp(tester, tamanho: computador);
-      await irPara(tester, 'Buscar no PJe');
+      await irPara(tester, 'Buscar');
       await tester.tap(find.text('Usar meus dados'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
@@ -109,7 +109,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Resumo de hoje'), findsOneWidget);
 
-      await irPara(tester, 'Buscar no PJe');
+      await irPara(tester, 'Buscar');
       await tester.tap(find.text('Usar meus dados'));
       await tester.pump();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
@@ -173,7 +173,7 @@ void main() {
 
     testWidgets('busca ao vivo sem resultados', (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Buscar no PJe');
+      await irPara(tester, 'Buscar');
       await tester.enterText(find.byKey(const Key('busca-nome')), 'Ninguém Existe');
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
       await tester.pumpAndSettle();
