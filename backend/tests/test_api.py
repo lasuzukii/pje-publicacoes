@@ -108,7 +108,11 @@ def test_busca_ao_vivo(client, perfil):
     # por parte
     assert client.get("/api/busca", params={"parte": "empresa xyz"}).json()["total"] == 1
     # só período curto é aceito; longo sem filtro não
-    assert client.get("/api/busca", params={"inicio": "2026-12-01", "fim": "2026-12-10"}).json()["total"] == 5
+    r = client.get("/api/busca", params={"inicio": "2026-12-01", "fim": "2026-12-10"}).json()
+    assert r["total"] == 5 and r["itens_por_pagina"] == 5
+    # texto sozinho é um filtro aceito pelo PJe
+    r = client.get("/api/busca", params={"texto": "penhora"}).json()
+    assert [i["id"] for i in r["itens"]] == [900006] and r["itens_por_pagina"] == 100
     r = client.get("/api/busca", params={"inicio": "2026-01-01", "fim": "2026-12-10"})
     assert r.status_code == 422 and "31 dias" in r.json()["detail"]["mensagem"]
     assert client.get("/api/busca", params={"oab": "1"}).status_code == 422

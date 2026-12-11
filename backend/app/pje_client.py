@@ -17,6 +17,10 @@ from typing import Any, Callable
 import httpx
 
 ITENS_POR_PAGINA = 100
+# Regra do PJe (confirmada no servidor em 10/12/2026): sem nenhum destes filtros,
+# a consulta só aceita até 5 itens por página.
+ITENS_SEM_FILTRO = 5
+FILTROS_FORTES = ("siglaTribunal", "texto", "nomeParte", "nomeAdvogado", "numeroOab", "numeroProcesso")
 MAX_PAGINAS = 50  # trava de segurança: 5.000 itens por consulta
 
 
@@ -37,6 +41,7 @@ class Filtros:
     nome_parte: str = ""
     numero_processo: str = ""
     tribunal: str = ""
+    texto: str = ""
     inicio: date | None = None
     fim: date | None = None
 
@@ -54,11 +59,16 @@ class Filtros:
             p["numeroProcesso"] = so_digitos(self.numero_processo)
         if self.tribunal:
             p["siglaTribunal"] = self.tribunal.upper()
+        if self.texto:
+            p["texto"] = self.texto
         if self.inicio:
             p["dataDisponibilizacaoInicio"] = self.inicio.isoformat()
         if self.fim:
             p["dataDisponibilizacaoFim"] = self.fim.isoformat()
         return p
+
+    def itens_por_pagina(self) -> int:
+        return ITENS_POR_PAGINA if any(k in FILTROS_FORTES for k in self.params()) else ITENS_SEM_FILTRO
 
 
 @dataclass
@@ -89,12 +99,18 @@ class PjeClient:
         return self._cliente
 
     def buscar_pagina(self, filtros: Filtros, pagina: int = 1) -> PaginaPje:
-        params = {**filtros.params(), "pagina": str(pagina), "itensPorPagina": str(ITENS_POR_PAGINA)}
+        n = filtros.itens_por_pagina()
+        params = {**filtros.params(), "pagina": str(pagina), "itensPorPagina": str(n)}
         dados = self._get(params)
         brutos = dados.get("items") or []
-        total = int(dados.get("count") or 0)
         itens = [normalizar_item(b) for b in brutos]
-        tem_mais = pagina * ITENS_POR_PAGINA < total and len(brutos) > 0
+        # O "count" do PJe nem sempre é confiável (vem limitado a 10.000 e, filtrando
+        # só por tribunal, vem igual ao tamanho da página). Por isso: página cheia = pode ter mais.
+        anteriores = (pagina - 1) * n
+        total = max(int(dados.get("count") or 0), anteriores + len(brutos))
+        tem_mais = len(brutos) >= n or anteriores + len(brutos) < total
+        if not brutos:
+            tem_mais = False
         return PaginaPje(itens=itens, total=total, pagina=pagina, tem_mais=tem_mais)
 
     def buscar_todas(self, filtros: Filtros) -> list[dict[str, Any]]:
@@ -131,7 +147,7 @@ class PjeClient:
                 elif r.status_code >= 500:
                     ultimo = f"http{r.status_code}"
                 else:
-                    raise PjeErro("pje_indisponivel", f"O PJe recusou os filtros (HTTP {r.status_code}).")
+                    raise PjeErro("pje_indisponivel", f"O PJe recusou a consulta: {_mensagem(r)}")
             if tentativa < self.tentativas - 1:
                 self.dormir(self.espera_base * (2**tentativa))
         if ultimo == "limite":
@@ -139,6 +155,14 @@ class PjeClient:
         if ultimo == "tempo":
             raise PjeErro("pje_indisponivel", "O PJe demorou demais para responder.")
         raise PjeErro("pje_indisponivel", "O PJe está fora do ar no momento.")
+
+
+def _mensagem(r: httpx.Response) -> str:
+    try:
+        m = r.json().get("message")
+    except (ValueError, AttributeError):
+        m = None
+    return m or f"HTTP {r.status_code}"
 
 
 class FixturesClient(PjeClient):
@@ -150,6 +174,9 @@ class FixturesClient(PjeClient):
         self._dados = json.loads(arquivo.read_text(encoding="utf-8"))
 
     def _get(self, params: dict[str, str]) -> dict[str, Any]:
+        # imita a regra real do PJe
+        if not any(k in FILTROS_FORTES for k in params) and int(params.get("itensPorPagina", 5)) > ITENS_SEM_FILTRO:
+            raise PjeErro("pje_indisponivel", "O PJe recusou a consulta: limite de 5 itensPorPagina sem filtro.")
         itens = [i for i in self._dados["items"] if _casa_fixture(i, params)]
         itens.sort(key=lambda i: (i["data_disponibilizacao"], i["id"]), reverse=True)
         pagina = int(params.get("pagina", 1))
@@ -173,6 +200,8 @@ def _casa_fixture(item: dict[str, Any], p: dict[str, str]) -> bool:
         return False
     if "siglaTribunal" in p and p["siglaTribunal"] != item.get("siglaTribunal"):
         return False
+    if "texto" in p and _sem_acento(p["texto"]) not in _sem_acento(html_para_texto(item.get("texto") or "")):
+        return False
     d = item.get("data_disponibilizacao", "")
     if "dataDisponibilizacaoInicio" in p and d < p["dataDisponibilizacaoInicio"]:
         return False
@@ -182,6 +211,13 @@ def _casa_fixture(item: dict[str, Any], p: dict[str, str]) -> bool:
 
 
 # ---------------------------------------------------------------- normalização
+
+
+def _sem_acento(s: str) -> str:
+    import unicodedata
+
+    return "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
+
 
 _TAG = re.compile(r"<[^>]+>")
 _QUEBRA = re.compile(r"<\s*(br|/p|/div|/li|/tr|/h\d)\s*/?>", re.I)

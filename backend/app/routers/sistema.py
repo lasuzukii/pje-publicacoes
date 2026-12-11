@@ -16,7 +16,7 @@ def saude(verificar_pje: bool = False, estado=Depends(get_estado)):
     if verificar_pje:
         hoje = estado.relogio.hoje()
         try:
-            estado.cliente.buscar_pagina(Filtros(inicio=hoje, fim=hoje), 1)
+            estado.cliente.buscar_pagina(Filtros(inicio=hoje, fim=hoje), 1)  # 5 itens: consulta leve
             pje = {"alcancavel": True, "mensagem": "OK"}
         except PjeErro as e:
             pje = {"alcancavel": False, "mensagem": e.mensagem}
