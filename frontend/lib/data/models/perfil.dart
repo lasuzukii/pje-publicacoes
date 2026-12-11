@@ -1,0 +1,122 @@
+import '../../core/formatos.dart';
+
+class Perfil {
+  const Perfil({
+    required this.id,
+    required this.nome,
+    this.oabNumero = '',
+    this.oabUf = '',
+    this.email = '',
+    this.receberEmail = false,
+    this.criadoEm,
+    this.ultimaSincronizacao,
+    this.total = 0,
+    this.naoLidas = 0,
+  });
+
+  final int id;
+  final String nome;
+  final String oabNumero;
+  final String oabUf;
+  final String email;
+  final bool receberEmail;
+  final DateTime? criadoEm;
+  final DateTime? ultimaSincronizacao;
+  final int total;
+  final int naoLidas;
+
+  /// "123456/SP" ou "" se não tiver OAB.
+  String get oab => oabNumero.isEmpty ? '' : '$oabNumero/$oabUf';
+
+  String get primeiroNome => nome.trim().split(RegExp(r'\s+')).first;
+
+  factory Perfil.fromJson(Map<String, dynamic> j) => Perfil(
+        id: j['id'] as int,
+        nome: j['nome'] as String? ?? '',
+        oabNumero: j['oab_numero'] as String? ?? '',
+        oabUf: j['oab_uf'] as String? ?? '',
+        email: j['email'] as String? ?? '',
+        receberEmail: j['receber_email'] as bool? ?? false,
+        criadoEm: lerDataHora(j['criado_em']),
+        ultimaSincronizacao: lerDataHora(j['ultima_sincronizacao']),
+        total: j['total'] as int? ?? 0,
+        naoLidas: j['nao_lidas'] as int? ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'nome': nome,
+        'oab_numero': oabNumero,
+        'oab_uf': oabUf,
+        'email': email,
+        'receber_email': receberEmail,
+        'criado_em': criadoEm?.toIso8601String(),
+        'ultima_sincronizacao': ultimaSincronizacao?.toIso8601String(),
+        'total': total,
+        'nao_lidas': naoLidas,
+      };
+
+  Perfil copyWith({
+    String? nome,
+    String? oabNumero,
+    String? oabUf,
+    String? email,
+    bool? receberEmail,
+    DateTime? ultimaSincronizacao,
+    int? total,
+    int? naoLidas,
+  }) =>
+      Perfil(
+        id: id,
+        nome: nome ?? this.nome,
+        oabNumero: oabNumero ?? this.oabNumero,
+        oabUf: oabUf ?? this.oabUf,
+        email: email ?? this.email,
+        receberEmail: receberEmail ?? this.receberEmail,
+        criadoEm: criadoEm,
+        ultimaSincronizacao: ultimaSincronizacao ?? this.ultimaSincronizacao,
+        total: total ?? this.total,
+        naoLidas: naoLidas ?? this.naoLidas,
+      );
+}
+
+/// Corpo de POST/PUT `/api/perfis`.
+class PerfilEntrada {
+  const PerfilEntrada({
+    required this.nome,
+    this.oabNumero = '',
+    this.oabUf = '',
+    this.email = '',
+    this.receberEmail = true,
+  });
+
+  final String nome;
+  final String oabNumero;
+  final String oabUf;
+  final String email;
+  final bool receberEmail;
+
+  Map<String, dynamic> toJson() => {
+        'nome': nome,
+        'oab_numero': oabNumero,
+        'oab_uf': oabUf,
+        'email': email,
+        'receber_email': receberEmail,
+      };
+
+  /// Mesmas regras do servidor (docs/API.md). Devolve a mensagem do 1º erro.
+  String? validar() {
+    final letras = nome.replaceAll(RegExp(r'[^A-Za-zÀ-ÿ]'), '');
+    if (letras.length < 3) return 'Informe o nome (pelo menos 3 letras).';
+    if (oabNumero.isNotEmpty && !RegExp(r'^\d+$').hasMatch(oabNumero)) {
+      return 'O número da OAB deve ter só números.';
+    }
+    if (oabNumero.isNotEmpty && !RegExp(r'^[A-Z]{2}$').hasMatch(oabUf)) {
+      return 'Escolha a UF da OAB.';
+    }
+    if (email.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      return 'E-mail inválido.';
+    }
+    return null;
+  }
+}

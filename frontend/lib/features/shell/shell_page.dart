@@ -1,0 +1,180 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/constantes.dart';
+import '../busca/busca_page.dart';
+import '../perfil/perfil_page.dart';
+import '../publicacoes/publicacoes_page.dart';
+import '../../core/formatos.dart';
+import '../resumo/resumo_page.dart';
+import '../salvas/salvas_page.dart';
+import '../sessao/sessao_controller.dart';
+
+/// Navegação principal: barra inferior no celular (< 700 px) e menu
+/// lateral em telas maiores.
+class ShellPage extends StatefulWidget {
+  const ShellPage({super.key});
+
+  @override
+  State<ShellPage> createState() => _ShellPageState();
+}
+
+class _ShellPageState extends State<ShellPage> {
+  int _indice = 0;
+
+  static const _paginas = [
+    ResumoPage(),
+    PublicacoesPage(),
+    SalvasPage(),
+    BuscaPage(),
+    PerfilPage(),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final sessao = context.watch<SessaoController>();
+    final naoLidas = sessao.perfil.naoLidas;
+
+    Widget iconePublicacoes(bool selecionado) {
+      final icone = Icon(selecionado ? Icons.inbox : Icons.inbox_outlined);
+      if (naoLidas == 0) return icone;
+      return Badge(
+        label: Text(naoLidas > 99 ? '99+' : '$naoLidas'),
+        child: icone,
+      );
+    }
+
+    final destinos = <(Widget, Widget, String)>[
+      (const Icon(Icons.today_outlined), const Icon(Icons.today), 'Hoje'),
+      (iconePublicacoes(false), iconePublicacoes(true), 'Publicações'),
+      (const Icon(Icons.bookmarks_outlined), const Icon(Icons.bookmarks), 'Salvas'),
+      (const Icon(Icons.travel_explore_outlined), const Icon(Icons.travel_explore), 'Buscar'),
+      (const Icon(Icons.person_outline), const Icon(Icons.person), 'Perfil'),
+    ];
+
+    final conteudo = Column(children: [
+      Expanded(child: IndexedStack(index: _indice, children: _paginas)),
+      if (sessao.offline) const _FaixaOffline(),
+      if (sessao.modoDemo) const _FaixaDemo(),
+    ]);
+
+    return LayoutBuilder(builder: (context, c) {
+      if (c.maxWidth < Constantes.larguraMenuLateral) {
+        return Scaffold(
+          body: conteudo,
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _indice,
+            onDestinationSelected: (i) => setState(() => _indice = i),
+            destinations: [
+              for (final (icone, sel, rotulo) in destinos)
+                NavigationDestination(icon: icone, selectedIcon: sel, label: rotulo),
+            ],
+          ),
+        );
+      }
+      return Scaffold(
+        body: Row(children: [
+          NavigationRail(
+            selectedIndex: _indice,
+            onDestinationSelected: (i) => setState(() => _indice = i),
+            labelType: NavigationRailLabelType.all,
+            leading: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Icon(Icons.gavel_rounded,
+                  color: Theme.of(context).colorScheme.primary,
+                  semanticLabel: Constantes.nomeApp),
+            ),
+            destinations: [
+              for (final (icone, sel, rotulo) in destinos)
+                NavigationRailDestination(
+                    icon: icone, selectedIcon: sel, label: Text(rotulo)),
+            ],
+          ),
+          const VerticalDivider(width: 1),
+          Expanded(child: conteudo),
+        ]),
+      );
+    });
+  }
+}
+
+class _FaixaDemo extends StatelessWidget {
+  const _FaixaDemo();
+
+  @override
+  Widget build(BuildContext context) {
+    final cores = Theme.of(context).colorScheme;
+    return Material(
+      color: cores.tertiaryContainer,
+      child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Row(children: [
+            Icon(Icons.info_outline, size: 18, color: cores.onTertiaryContainer),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('Modo demonstração: dados fictícios',
+                  style: TextStyle(color: cores.onTertiaryContainer)),
+            ),
+            TextButton(
+              onPressed: context.read<SessaoController>().abrirConfiguracao,
+              child: const Text('Conectar ao servidor'),
+            ),
+          ]),
+      ),
+    );
+  }
+}
+
+/// "Sem conexão, mostrando dados salvos em ..." + tentar de novo.
+class _FaixaOffline extends StatefulWidget {
+  const _FaixaOffline();
+
+  @override
+  State<_FaixaOffline> createState() => _FaixaOfflineState();
+}
+
+class _FaixaOfflineState extends State<_FaixaOffline> {
+  bool _tentando = false;
+
+  Future<void> _tentar() async {
+    setState(() => _tentando = true);
+    final ok = await context.read<SessaoController>().tentarReconectar();
+    if (!mounted) return;
+    setState(() => _tentando = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(ok ? 'Conexão de volta. Dados atualizados.' : 'Ainda sem conexão.'),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sessao = context.watch<SessaoController>();
+    final cores = Theme.of(context).colorScheme;
+    final quando = sessao.salvoEm;
+    final pend = sessao.pendentes;
+    final texto = StringBuffer('Sem conexão, mostrando dados salvos')
+      ..write(quando == null ? '.' : ' em ${dataHora(quando)}.');
+    if (pend > 0) {
+      texto.write(' ${plural(pend, 'alteração será enviada', 'alterações serão enviadas')} quando a conexão voltar.');
+    }
+    return Material(
+      color: cores.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Row(children: [
+          Icon(Icons.wifi_off, size: 18, color: cores.onErrorContainer),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(texto.toString(),
+                key: const Key('faixa-offline'),
+                style: TextStyle(color: cores.onErrorContainer)),
+          ),
+          TextButton(
+            onPressed: _tentando ? null : _tentar,
+            child: const Text('Tentar de novo'),
+          ),
+        ]),
+      ),
+    );
+  }
+}

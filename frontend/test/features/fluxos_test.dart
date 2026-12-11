@@ -1,0 +1,368 @@
+// Testes de widget que simulam o uso real do app (fluxos F1–F5 de
+// docs/ARQUITETURA.md), com o repositório falso.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pje_publicacoes/core/erros.dart';
+import 'package:pje_publicacoes/data/models/perfil.dart';
+import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
+import 'package:pje_publicacoes/features/perfil/perfil_page.dart';
+import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
+import 'package:pje_publicacoes/features/sessao/sessao_controller.dart';
+
+import '../helpers.dart';
+
+void main() {
+  setUpAll(prepararFormatos);
+
+  group('F1 primeiro acesso', () {
+    testWidgets('configuração → novo perfil → resumo', (tester) async {
+      final repo = FakePjeRepository(comPerfil: false);
+      final sessao = await montarApp(tester, repo: repo, conectado: false);
+
+      expect(sessao.etapa, EtapaSessao.configuracao);
+      expect(find.text('Configuração'), findsOneWidget);
+      // Servidor padrão já vem preenchido.
+      expect(find.text('http://52.67.160.198'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('config-chave')), 'minha-chave');
+      await tester.tap(find.byKey(const Key('config-conectar')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Quem você quer acompanhar?'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('perfil-nome')), 'Maria Souza');
+      await tester.enterText(find.byKey(const Key('perfil-oab')), '123456');
+      await escolherNoDropdown(tester, const Key('perfil-uf'), 'SP');
+      await tester.ensureVisible(find.byKey(const Key('perfil-salvar')));
+      await tester.tap(find.byKey(const Key('perfil-salvar')));
+      await tester.pumpAndSettle();
+
+      expect(sessao.etapa, EtapaSessao.pronto);
+      expect(find.text('Resumo de hoje'), findsOneWidget);
+      expect(find.textContaining('Maria!'), findsOneWidget);
+      expect(repo.chamadas['criarPerfil'], 1);
+    });
+
+    testWidgets('perfil: UF obrigatória quando há OAB', (tester) async {
+      await montarApp(tester, repo: FakePjeRepository(comPerfil: false));
+      await tester.enterText(find.byKey(const Key('perfil-nome')), 'Maria Souza');
+      await tester.enterText(find.byKey(const Key('perfil-oab')), '123456');
+      await tester.tap(find.byKey(const Key('perfil-salvar')));
+      await tester.pumpAndSettle();
+      expect(find.text('Escolha a UF.'), findsOneWidget);
+    });
+
+    testWidgets('chave errada mostra mensagem clara', (tester) async {
+      final repo = FakePjeRepository(
+          simularErro: (op) => op == 'listarPerfis' ? erroChave : null);
+      await montarApp(tester, repo: repo, conectado: false);
+      await tester.enterText(find.byKey(const Key('config-chave')), 'errada');
+      await tester.tap(find.byKey(const Key('config-conectar')));
+      await tester.pumpAndSettle();
+      expect(find.text('Chave de acesso incorreta.'), findsOneWidget);
+    });
+
+    testWidgets('servidor fora do ar mostra mensagem clara', (tester) async {
+      final repo = FakePjeRepository(simularErro: (op) => erroRede);
+      await montarApp(tester, repo: repo, conectado: false);
+      await tester.tap(find.byKey(const Key('config-conectar')));
+      await tester.pumpAndSettle();
+      expect(find.text('Servidor fora do ar ou endereço errado.'), findsOneWidget);
+    });
+
+    testWidgets('servidor salvo mas fora do ar: tentar de novo ou configurar',
+        (tester) async {
+      ApiException? erro = erroRede;
+      final repo = FakePjeRepository(simularErro: (_) => erro);
+      final sessao = await montarApp(tester, repo: repo);
+      expect(sessao.etapa, EtapaSessao.erroConexao);
+      expect(find.text('Não foi possível conectar'), findsOneWidget);
+      expect(find.text('Configuração'), findsOneWidget);
+
+      erro = null;
+      await tester.tap(find.text('Tentar de novo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Resumo de hoje'), findsOneWidget);
+    });
+
+    testWidgets('modo demonstração entra sem servidor', (tester) async {
+      await montarApp(tester, conectado: false);
+      await tester.tap(find.byKey(const Key('config-demo')));
+      await tester.pumpAndSettle();
+      expect(find.text('Resumo de hoje'), findsOneWidget);
+      expect(find.text('Modo demonstração: dados fictícios'), findsOneWidget);
+    });
+  });
+
+  group('F2 resumo diário', () {
+    testWidgets('mostra publicações de hoje e quantas são novas', (tester) async {
+      await montarApp(tester);
+      expect(find.text('3'), findsOneWidget);
+      expect(find.text('publicações'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+      expect(find.text('novas'), findsOneWidget);
+      expect(find.text('Nova'), findsNWidgets(2));
+    });
+
+    testWidgets('Atualizar busca novas no PJe e avisa', (tester) async {
+      final repo = FakePjeRepository();
+      await montarApp(tester, repo: repo);
+      await tester.tap(find.byTooltip('Atualizar (buscar novas no PJe)'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 publicações novas encontradas.'), findsOneWidget);
+      expect(find.text('5'), findsOneWidget);
+      expect(find.text('4'), findsOneWidget); // novas
+    });
+
+    testWidgets('sem publicações hoje mostra estado vazio com ação', (tester) async {
+      final repo = FakePjeRepository(comPerfil: false);
+      await repo.criarPerfil(const PerfilEntrada(nome: 'Fulano de Tal'));
+      await montarApp(tester, repo: repo);
+      expect(find.text('Nenhuma publicação hoje'), findsOneWidget);
+      expect(find.text('Buscar agora no PJe'), findsOneWidget);
+    });
+
+    testWidgets('marcar todas do dia como lidas', (tester) async {
+      await montarApp(tester);
+      await tester.tap(find.byTooltip('Mais opções'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Marcar todas do dia como lidas'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 publicações marcadas como lidas'), findsOneWidget);
+      expect(find.text('Nova'), findsNothing);
+    });
+
+    testWidgets('enviar resumo por e-mail', (tester) async {
+      await montarApp(tester);
+      await tester.tap(find.byTooltip('Mais opções'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enviar resumo por e-mail'));
+      await tester.pumpAndSettle();
+      expect(find.text('Resumo enviado para maria@exemplo.com.'), findsOneWidget);
+    });
+  });
+
+  group('F3 histórico com busca por texto e data', () {
+    testWidgets('busca por palavra, sem acento e em maiúsculas', (tester) async {
+      await montarApp(tester);
+      await irPara(tester, 'Publicações');
+      final total = find.textContaining(RegExp(r'^\d+ publicações$'));
+      expect(total, findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('campo-busca-historico')), 'TUTELA URGENCIA');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('tutela de urgência'), findsWidgets);
+      expect(find.textContaining('Cite-se'), findsNothing);
+    });
+
+    testWidgets('nada encontrado → limpar filtros', (tester) async {
+      await montarApp(tester);
+      await irPara(tester, 'Publicações');
+      await tester.enterText(find.byKey(const Key('campo-busca-historico')), 'xyzzy');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(find.text('Nada encontrado'), findsOneWidget);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Limpar filtros'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(RegExp(r'^\d+ publicações$')), findsOneWidget);
+    });
+
+    testWidgets('filtro "Não lidas"', (tester) async {
+      final repo = FakePjeRepository();
+      final sessao = await montarApp(tester, repo: repo);
+      await irPara(tester, 'Publicações');
+      await tester.tap(find.widgetWithText(FilterChip, 'Não lidas'));
+      await tester.pumpAndSettle();
+      final n = sessao.perfil.naoLidas;
+      expect(find.text('$n ${n == 1 ? 'publicação' : 'publicações'}'), findsOneWidget);
+    });
+
+    testWidgets('filtro por período usa o seletor de datas em português', (tester) async {
+      await montarApp(tester, tamanho: computador);
+      await irPara(tester, 'Publicações');
+      await tester.tap(find.text('Qualquer data'));
+      await tester.pumpAndSettle();
+      expect(find.text('Escolha o período'), findsOneWidget);
+      await tester.tap(find.byTooltip('Fechar'));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('abrir detalhe marca como lida, favorita e anota', (tester) async {
+      final repo = FakePjeRepository();
+      final sessao = await montarApp(tester, repo: repo);
+      final antes = sessao.perfil.naoLidas;
+
+      await tester.tap(find.text('Nova').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Texto da publicação'), findsOneWidget);
+      expect(find.text('Lida'), findsOneWidget);
+      expect(sessao.perfil.naoLidas, antes - 1);
+
+      // Salvar numa pasta pela folha "Salvar".
+      await tester.tap(find.descendant(
+          of: find.byType(PublicacaoDetalhePage),
+          matching: find.byWidgetPredicate((w) =>
+              w is IconButton &&
+              (w.tooltip == 'Salvar' || w.tooltip == 'Salva (alterar pastas)'))));
+      await tester.pumpAndSettle();
+      expect(find.text('Salvar publicação'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('nova-pasta')), 'Cliente João');
+      await tester.tap(find.byTooltip('Criar pasta'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('salvar-concluir')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Publicação salva.').evaluate().isNotEmpty ||
+          find.text('Pastas atualizadas.').evaluate().isNotEmpty, isTrue);
+      expect(find.widgetWithText(Chip, 'Cliente João'), findsOneWidget);
+
+      await tester.scrollUntilVisible(find.text('Salvar anotação'), 200,
+          scrollable: find.descendant(
+              of: find.byType(PublicacaoDetalhePage),
+              matching: find.byType(Scrollable)).first);
+      await tester.enterText(find.byType(TextField), 'Prazo até sexta');
+      await tester.tap(find.text('Salvar anotação'));
+      await tester.pumpAndSettle();
+      expect(find.text('Anotação salva.'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Voltar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nova'), findsOneWidget);
+      expect(find.byIcon(Icons.bookmark), findsWidgets);
+    });
+  });
+
+  group('F4 busca ao vivo no PJe', () {
+    testWidgets('sem filtros explica o que preencher', (tester) async {
+      final repo = FakePjeRepository();
+      await montarApp(tester, repo: repo);
+      await irPara(tester, 'Buscar');
+      await tester.tap(find.byKey(const Key('botao-buscar-pje')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Preencha pelo menos um campo'), findsOneWidget);
+      expect(repo.chamadas['buscarNoPje'], isNull);
+    });
+
+    testWidgets('"Usar meus dados" busca pela OAB e mostra resultados', (tester) async {
+      final repo = FakePjeRepository();
+      await montarApp(tester, repo: repo);
+      await irPara(tester, 'Buscar');
+      await tester.tap(find.text('Usar meus dados'));
+      await tester.pumpAndSettle();
+      expect(find.text('Maria Souza'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('botao-buscar-pje')));
+      await tester.pumpAndSettle();
+      expect(repo.chamadas['buscarNoPje'], 1);
+      expect(find.textContaining('resultados'), findsOneWidget);
+      // Já salvas no perfil aparecem com o marcador.
+      expect(find.byIcon(Icons.bookmark), findsWidgets);
+    });
+
+    testWidgets('busca por outro advogado e salva no perfil', (tester) async {
+      final repo = FakePjeRepository();
+      await montarApp(tester, repo: repo);
+      await irPara(tester, 'Buscar');
+      await tester.enterText(find.byKey(const Key('busca-nome')), 'Carlos Pereira');
+      await tester.tap(find.byKey(const Key('botao-buscar-pje')));
+      await tester.pumpAndSettle();
+      final salvar = find.byTooltip('Salvar');
+      expect(salvar, findsWidgets);
+      await tocarVisivel(tester, salvar.first);
+      expect(find.text('Salvar publicação'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('nova-pasta')), 'Cliente Carlos');
+      await tester.tap(find.byTooltip('Criar pasta'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('salvar-concluir')));
+      await tester.pumpAndSettle();
+      expect(find.text('Publicação salva.'), findsOneWidget);
+      expect(repo.chamadas['criarPasta'], 1);
+      expect(repo.chamadas['definirPastas'], 1);
+
+    });
+
+    testWidgets('filtro de texto junto com nome', (tester) async {
+      await montarApp(tester);
+      await irPara(tester, 'Buscar');
+      await tester.enterText(find.byKey(const Key('busca-nome')), 'Maria Souza');
+      await tester.enterText(find.byKey(const Key('busca-texto')), 'audiência');
+      await tester.tap(find.byKey(const Key('botao-buscar-pje')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('audiência de conciliação'), findsWidgets);
+      expect(find.textContaining('Cite-se'), findsNothing);
+    });
+
+    testWidgets('PJe pedindo para esperar (429) mostra mensagem', (tester) async {
+      final repo = FakePjeRepository(
+          simularErro: (op) => op == 'buscarNoPje' ? erroLimite : null);
+      await montarApp(tester, repo: repo);
+      await irPara(tester, 'Buscar');
+      await tester.enterText(find.byKey(const Key('busca-nome')), 'Maria');
+      await tester.tap(find.byKey(const Key('botao-buscar-pje')));
+      await tester.pumpAndSettle();
+      expect(find.text('O PJe pediu para esperar. Tente em instantes.'), findsOneWidget);
+      expect(find.text('Tentar de novo'), findsOneWidget);
+    });
+  });
+
+  group('F5 e perfil', () {
+    testWidgets('editar perfil', (tester) async {
+      await montarApp(tester);
+      await irPara(tester, 'Perfil');
+      await tester.tap(find.byTooltip('Editar perfil'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('perfil-nome')), 'Maria Souza Lima');
+      await tester.tap(find.text('Salvar alterações'));
+      await tester.pumpAndSettle();
+      expect(find.text('Maria Souza Lima'), findsOneWidget);
+    });
+
+    testWidgets('criar segundo perfil e trocar', (tester) async {
+      final sessao = await montarApp(tester);
+      await irPara(tester, 'Perfil');
+      await tocarVisivel(tester, find.text('Novo perfil'), pagina: PerfilPage);
+      await tester.enterText(find.byKey(const Key('perfil-nome')), 'Carlos Pereira');
+      await tester.tap(find.byKey(const Key('perfil-salvar')));
+      await tester.pumpAndSettle();
+      expect(sessao.perfil.nome, 'Carlos Pereira');
+      expect(sessao.perfis, hasLength(2));
+
+      await tocarVisivel(tester, find.text('Maria Souza'));
+      expect(sessao.perfil.nome, 'Maria Souza');
+    });
+
+    testWidgets('excluir perfil pede confirmação', (tester) async {
+      final sessao = await montarApp(tester);
+      await irPara(tester, 'Perfil');
+      await tocarVisivel(tester, find.text('Excluir este perfil'), pagina: PerfilPage);
+      expect(find.text('Excluir perfil?'), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(sessao.etapa, EtapaSessao.pronto);
+
+      await tocarVisivel(tester, find.text('Excluir este perfil'), pagina: PerfilPage);
+      await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
+      await tester.pumpAndSettle();
+      expect(sessao.etapa, EtapaSessao.novoPerfil);
+      expect(find.text('Quem você quer acompanhar?'), findsOneWidget);
+    });
+
+    testWidgets('sincronizar escolhendo o período', (tester) async {
+      await montarApp(tester);
+      await irPara(tester, 'Perfil');
+      await tester.tap(find.text('Buscar publicações no PJe agora'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('30 dias'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2 publicações novas encontradas.'), findsOneWidget);
+    });
+
+    testWidgets('configuração abre e volta sem perder o perfil', (tester) async {
+      final sessao = await montarApp(tester);
+      await irPara(tester, 'Perfil');
+      await tocarVisivel(tester, find.text('Configuração do servidor'), pagina: PerfilPage);
+      expect(sessao.etapa, EtapaSessao.configuracao);
+      await tester.tap(find.byTooltip('Voltar'));
+      await tester.pumpAndSettle();
+      expect(sessao.etapa, EtapaSessao.pronto);
+    });
+  });
+}

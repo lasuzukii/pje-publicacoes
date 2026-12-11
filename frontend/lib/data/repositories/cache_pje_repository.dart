@@ -1,0 +1,607 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
+import '../../core/armazenamento_local.dart';
+import '../../core/erros.dart';
+import '../../core/formatos.dart';
+import '../filtro_local.dart';
+import '../models/filtros.dart';
+import '../models/pasta.dart';
+import '../models/perfil.dart';
+import '../models/publicacao.dart';
+import '../models/respostas.dart';
+import 'pje_repository.dart';
+
+/// Estado da conexão, para as telas mostrarem o aviso de offline.
+abstract interface class EstadoConexao implements Listenable {
+  /// A última tentativa de falar com o servidor falhou por falta de rede.
+  bool get offline;
+
+  /// Quando os dados guardados no aparelho foram atualizados pela última vez.
+  DateTime? get salvoEm;
+
+  /// Alterações feitas sem internet esperando para ir ao servidor.
+  int get pendentes;
+
+  /// Testa a conexão; se voltou, envia as alterações pendentes.
+  Future<bool> tentarReconectar();
+}
+
+/// Alteração feita offline (lida, favorita, nota) esperando para ser enviada.
+class _Pendente {
+  _Pendente(this.perfilId, this.publicacaoId,
+      {this.lida, this.favorita, this.nota, this.pastas});
+  final int perfilId;
+  final int publicacaoId;
+  bool? lida;
+  bool? favorita;
+  String? nota;
+  List<int>? pastas;
+
+  Map<String, dynamic> toJson() => {
+        'perfil_id': perfilId,
+        'publicacao_id': publicacaoId,
+        'lida': ?lida,
+        'favorita': ?favorita,
+        'nota': ?nota,
+        'pastas': ?pastas,
+      };
+
+  factory _Pendente.fromJson(Map<String, dynamic> j) => _Pendente(
+        j['perfil_id'] as int,
+        j['publicacao_id'] as int,
+        lida: j['lida'] as bool?,
+        favorita: j['favorita'] as bool?,
+        nota: j['nota'] as String?,
+        pastas: (j['pastas'] as List?)?.cast<int>(),
+      );
+
+  Publicacao aplicar(Publicacao p) => p.copyWith(
+        lida: lida,
+        favorita: favorita,
+        nota: nota,
+        pastas: pastas ?? (favorita == false ? const [] : null),
+      );
+}
+
+/// Envolve o repositório do servidor e guarda no aparelho o que vem dele
+/// (perfis, resumos e publicações). Sem conexão, responde com os dados
+/// guardados, faz a busca localmente e põe lida/favorita/nota numa fila que
+/// é enviada quando a conexão voltar. O que só existe no servidor (busca ao
+/// vivo, sincronizar, salvar, perfis) dá erro claro offline.
+///
+/// No aparelho ficam só as publicações dos últimos [diasGuardados] dias e as
+/// favoritas de qualquer data (docs/ARQUITETURA.md, 6.2).
+class CachePjeRepository extends ChangeNotifier
+    implements PjeRepository, EstadoConexao {
+  CachePjeRepository(
+    this._remoto,
+    this._local, {
+    String espaco = '',
+    DateTime Function()? agora,
+  })  : _prefixo = espaco.isEmpty ? '' : '$espaco|',
+        _agora = agora ?? DateTime.now;
+
+  final PjeRepository _remoto;
+  final ArmazenamentoLocal _local;
+  final String _prefixo;
+  final DateTime Function() _agora;
+
+  static const diasGuardados = 90;
+
+  bool _offline = false;
+  DateTime? _salvoEm;
+  List<_Pendente> _pendentes = [];
+  bool _carregado = false;
+  bool _enviando = false;
+  List<Perfil>? _perfis;
+  final Map<int, Map<int, Publicacao>> _pubs = {};
+
+  @override
+  bool get offline => _offline;
+  @override
+  DateTime? get salvoEm => _salvoEm;
+  @override
+  int get pendentes => _pendentes.length;
+
+  // ------------------------------------------------------------ armazenamento
+
+  String _k(String nome) => '$_prefixo$nome';
+
+  Future<void> _garantirCarregado() async {
+    if (_carregado) return;
+    _carregado = true;
+    final salvo = await _local.ler(_k('salvo_em'));
+    _salvoEm = salvo == null ? null : DateTime.tryParse(salvo);
+    final pend = await _local.ler(_k('pendentes'));
+    if (pend != null) {
+      _pendentes = [
+        for (final j in jsonDecode(pend) as List)
+          _Pendente.fromJson(j as Map<String, dynamic>)
+      ];
+    }
+  }
+
+  Future<Map<int, Publicacao>> _pubsDo(int perfilId) async {
+    final mem = _pubs[perfilId];
+    if (mem != null) return mem;
+    final texto = await _local.ler(_k('pubs:$perfilId'));
+    final mapa = <int, Publicacao>{};
+    if (texto != null) {
+      for (final j in jsonDecode(texto) as List) {
+        final p = Publicacao.fromJson(j as Map<String, dynamic>);
+        mapa[p.id] = p;
+      }
+    }
+    return _pubs[perfilId] = mapa;
+  }
+
+  Future<void> _gravarPubs(int perfilId) async {
+    final mapa = await _pubsDo(perfilId);
+    final limite = soData(_agora()).subtract(const Duration(days: diasGuardados - 1));
+    mapa.removeWhere((_, p) => p.dataDisponibilizacao.isBefore(limite) && !p.favorita);
+    await _local.gravar(_k('pubs:$perfilId'),
+        jsonEncode([for (final p in mapa.values) p.toJson()]));
+  }
+
+  Future<void> _marcarSalvo() async {
+    _salvoEm = _agora();
+    await _local.gravar(_k('salvo_em'), _salvoEm!.toIso8601String());
+  }
+
+  Future<void> _guardarPubs(int perfilId, Iterable<Publicacao> pubs) async {
+    final mapa = await _pubsDo(perfilId);
+    var mudou = false;
+    for (final p in pubs) {
+      if (!p.salva) continue;
+      mapa[p.id] = p;
+      mudou = true;
+    }
+    if (mudou) await _gravarPubs(perfilId);
+    await _marcarSalvo();
+  }
+
+  Future<List<Perfil>> _perfisGuardados() async {
+    if (_perfis != null) return _perfis!;
+    final texto = await _local.ler(_k('perfis'));
+    if (texto == null) return const [];
+    return _perfis = [
+      for (final j in jsonDecode(texto) as List) Perfil.fromJson(j as Map<String, dynamic>)
+    ];
+  }
+
+  Future<void> _guardarPerfis(List<Perfil> perfis) async {
+    _perfis = perfis;
+    await _local.gravar(_k('perfis'), jsonEncode([for (final p in perfis) p.toJson()]));
+  }
+
+  Future<void> _guardarPerfil(Perfil p) async {
+    final lista = [...await _perfisGuardados()];
+    final i = lista.indexWhere((x) => x.id == p.id);
+    if (i >= 0) {
+      lista[i] = p;
+    } else {
+      lista.add(p);
+    }
+    await _guardarPerfis(lista);
+  }
+
+  /// Perfil com contadores refeitos a partir das publicações guardadas.
+  Future<Perfil> _comContagemLocal(Perfil p) async {
+    final pubs = await _pubsDo(p.id);
+    if (pubs.isEmpty) return p;
+    return p.copyWith(
+      naoLidas: pubs.values.where((x) => !x.lida).length,
+      total: p.total < pubs.length ? pubs.length : p.total,
+    );
+  }
+
+  Future<void> _gravarPendentes() => _local.gravar(
+      _k('pendentes'), jsonEncode([for (final p in _pendentes) p.toJson()]));
+
+  Publicacao _comPendentes(int perfilId, Publicacao p) {
+    var r = p;
+    for (final x in _pendentes) {
+      if (x.perfilId == perfilId && x.publicacaoId == p.id) r = x.aplicar(r);
+    }
+    return r;
+  }
+
+  // ------------------------------------------------------------ conexão
+
+  void _mudarOffline(bool valor) {
+    if (_offline == valor) return;
+    _offline = valor;
+    notifyListeners();
+  }
+
+  /// Executa no servidor. Falha de rede → marca offline e usa [local]
+  /// (ou dá erro "precisa de internet" se não houver alternativa local).
+  Future<T> _executar<T>(
+    Future<T> Function() remoto, {
+    Future<T> Function()? local,
+    bool precisaInternet = false,
+  }) async {
+    await _garantirCarregado();
+    try {
+      final r = await remoto();
+      _mudarOffline(false);
+      if (_pendentes.isNotEmpty) unawaited(_enviarPendentes());
+      return r;
+    } on ApiException catch (e) {
+      if (!e.faltaDeConexao) rethrow;
+      _mudarOffline(true);
+      if (local != null) return local();
+      if (precisaInternet) {
+        throw const ApiException(CodigosErro.semInternet, MensagensErro.precisaInternet);
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _enviarPendentes() async {
+    if (_enviando) return;
+    _enviando = true;
+    try {
+      while (_pendentes.isNotEmpty) {
+        final p = _pendentes.first;
+        try {
+          var r = p.pastas == null
+              ? null
+              : await _remoto.definirPastas(p.perfilId, p.publicacaoId, p.pastas!);
+          if (p.lida != null || p.favorita != null || p.nota != null) {
+            r = await _remoto.atualizarPublicacao(p.perfilId, p.publicacaoId,
+                lida: p.lida, favorita: p.favorita, nota: p.nota);
+          }
+          if (r != null) (await _pubsDo(p.perfilId))[r.id] = r;
+        } on ApiException catch (e) {
+          if (e.faltaDeConexao) {
+            _mudarOffline(true);
+            return;
+          }
+          // Publicação/perfil não existe mais no servidor: descarta.
+        }
+        _pendentes.removeAt(0);
+        await _gravarPendentes();
+        await _gravarPubs(p.perfilId);
+        notifyListeners();
+      }
+    } finally {
+      _enviando = false;
+    }
+  }
+
+  @override
+  Future<bool> tentarReconectar() async {
+    await _garantirCarregado();
+    try {
+      await _remoto.listarPerfis();
+      _mudarOffline(false);
+      await _enviarPendentes();
+      return !_offline;
+    } on ApiException catch (e) {
+      if (e.faltaDeConexao) _mudarOffline(true);
+      return false;
+    }
+  }
+
+  /// Guarda no aparelho as publicações do perfil (até [maxPaginas] × 100),
+  /// para a busca offline ter o histórico recente. Erros são ignorados.
+  Future<void> preCarregar(int perfilId, {int maxPaginas = 5}) async {
+    final limite = soData(_agora()).subtract(const Duration(days: diasGuardados - 1));
+    try {
+      for (var pagina = 1; pagina <= maxPaginas; pagina++) {
+        final pag = await listarPublicacoes(
+            perfilId, FiltroPublicacoes(inicio: limite),
+            pagina: pagina, itensPorPagina: 100);
+        if (!pag.temMais || _offline) break;
+      }
+      await listarPublicacoes(
+          perfilId, const FiltroPublicacoes(somenteFavoritas: true),
+          itensPorPagina: 100);
+      await listarPastas(perfilId);
+    } catch (_) {}
+  }
+
+  // ------------------------------------------------------------ contrato
+
+  @override
+  Future<Saude> saude({bool verificarPje = false}) =>
+      _executar(() => _remoto.saude(verificarPje: verificarPje));
+
+  @override
+  Future<List<Perfil>> listarPerfis() => _executar(
+        () async {
+          final lista = await _remoto.listarPerfis();
+          await _guardarPerfis(lista);
+          return lista;
+        },
+        local: () async {
+          final lista = await _perfisGuardados();
+          if (lista.isEmpty) {
+            throw const ApiException(CodigosErro.semConexao, MensagensErro.semConexao);
+          }
+          return [for (final p in lista) await _comContagemLocal(p)];
+        },
+      );
+
+  @override
+  Future<Perfil> obterPerfil(int id) => _executar(
+        () async {
+          final p = await _remoto.obterPerfil(id);
+          await _guardarPerfil(p);
+          return p;
+        },
+        local: () async {
+          final p = (await _perfisGuardados()).where((x) => x.id == id).firstOrNull;
+          if (p == null) {
+            throw const ApiException(CodigosErro.semInternet, MensagensErro.precisaInternet);
+          }
+          return _comContagemLocal(p);
+        },
+      );
+
+  @override
+  Future<Perfil> criarPerfil(PerfilEntrada entrada, {bool sincronizar = true}) =>
+      _executar(() async {
+        final p = await _remoto.criarPerfil(entrada, sincronizar: sincronizar);
+        await _guardarPerfil(p);
+        return p;
+      }, precisaInternet: true);
+
+  @override
+  Future<Perfil> atualizarPerfil(int id, PerfilEntrada entrada) =>
+      _executar(() async {
+        final p = await _remoto.atualizarPerfil(id, entrada);
+        await _guardarPerfil(p);
+        return p;
+      }, precisaInternet: true);
+
+  @override
+  Future<void> excluirPerfil(int id) => _executar(() async {
+        await _remoto.excluirPerfil(id);
+        await _guardarPerfis([
+          for (final p in await _perfisGuardados())
+            if (p.id != id) p
+        ]);
+        _pubs.remove(id);
+        await _local.apagar(_k('pubs:$id'));
+      }, precisaInternet: true);
+
+  @override
+  Future<Sincronizacao> sincronizar(int perfilId, {int dias = 30}) =>
+      _executar(() => _remoto.sincronizar(perfilId, dias: dias),
+          precisaInternet: true);
+
+  @override
+  Future<Pagina> listarPublicacoes(int perfilId, FiltroPublicacoes filtro,
+          {int pagina = 1, int itensPorPagina = 20}) =>
+      _executar(
+        () async {
+          final pag = await _remoto.listarPublicacoes(perfilId, filtro,
+              pagina: pagina, itensPorPagina: itensPorPagina);
+          final itens = [for (final p in pag.itens) _comPendentes(perfilId, p)];
+          await _guardarPubs(perfilId, itens);
+          return Pagina(
+            itens: itens,
+            pagina: pag.pagina,
+            itensPorPagina: pag.itensPorPagina,
+            total: pag.total,
+            temMais: pag.temMais,
+          );
+        },
+        local: () async => filtrarEPaginar((await _pubsDo(perfilId)).values, filtro,
+            pagina: pagina, itensPorPagina: itensPorPagina),
+      );
+
+  @override
+  Future<Publicacao> obterPublicacao(int perfilId, int publicacaoId) => _executar(
+        () async {
+          final p = _comPendentes(perfilId,
+              await _remoto.obterPublicacao(perfilId, publicacaoId));
+          await _guardarPubs(perfilId, [p]);
+          return p;
+        },
+        local: () async {
+          final p = (await _pubsDo(perfilId))[publicacaoId];
+          if (p == null) {
+            throw const ApiException(CodigosErro.semInternet,
+                'Sem conexão, e esta publicação não está guardada no aparelho.');
+          }
+          return p;
+        },
+      );
+
+  Future<Publicacao> _alterarLocal(int perfilId, int publicacaoId,
+      {bool? lida, bool? favorita, String? nota, List<int>? pastas}) async {
+    final mapa = await _pubsDo(perfilId);
+    final atual = mapa[publicacaoId];
+    if (atual == null) {
+      throw const ApiException(CodigosErro.semInternet,
+          'Sem conexão, e esta publicação não está guardada no aparelho.');
+    }
+    final existente = _pendentes
+        .where((x) => x.perfilId == perfilId && x.publicacaoId == publicacaoId)
+        .firstOrNull;
+    final pend = existente ?? _Pendente(perfilId, publicacaoId);
+    if (lida != null) pend.lida = lida;
+    if (favorita != null) pend.favorita = favorita;
+    if (nota != null) pend.nota = nota;
+    if (pastas != null) {
+      pend.pastas = pastas;
+      if (pastas.isNotEmpty) pend.favorita = true;
+    }
+    if (favorita == false) pend.pastas = const [];
+    if (existente == null) _pendentes.add(pend);
+    final nova = pend.aplicar(atual);
+    mapa[publicacaoId] = nova;
+    await _gravarPendentes();
+    await _gravarPubs(perfilId);
+    notifyListeners();
+    return nova;
+  }
+
+  @override
+  Future<Publicacao> atualizarPublicacao(int perfilId, int publicacaoId,
+          {bool? lida, bool? favorita, String? nota}) =>
+      _executar(
+        () async {
+          final p = await _remoto.atualizarPublicacao(perfilId, publicacaoId,
+              lida: lida, favorita: favorita, nota: nota);
+          await _guardarPubs(perfilId, [p]);
+          return p;
+        },
+        local: () => _alterarLocal(perfilId, publicacaoId,
+            lida: lida, favorita: favorita, nota: nota),
+      );
+
+  @override
+  Future<Publicacao> salvarPublicacao(int perfilId, int publicacaoId) =>
+      _executar(() async {
+        final p = await _remoto.salvarPublicacao(perfilId, publicacaoId);
+        await _guardarPubs(perfilId, [p]);
+        return p;
+      }, precisaInternet: true);
+
+  @override
+  Future<int> marcarTodasLidas(int perfilId, {DateTime? data}) => _executar(
+        () async {
+          final n = await _remoto.marcarTodasLidas(perfilId, data: data);
+          final mapa = await _pubsDo(perfilId);
+          for (final e in mapa.entries.toList()) {
+            if (data == null || soData(e.value.dataDisponibilizacao) == soData(data)) {
+              mapa[e.key] = e.value.copyWith(lida: true);
+            }
+          }
+          await _gravarPubs(perfilId);
+          return n;
+        },
+        local: () async {
+          var n = 0;
+          for (final p in (await _pubsDo(perfilId)).values.toList()) {
+            if (p.lida) continue;
+            if (data != null && soData(p.dataDisponibilizacao) != soData(data)) continue;
+            await _alterarLocal(perfilId, p.id, lida: true);
+            n++;
+          }
+          return n;
+        },
+      );
+
+  @override
+  Future<Publicacao> definirPastas(
+          int perfilId, int publicacaoId, List<int> pastas) =>
+      _executar(
+        () async {
+          final p = await _remoto.definirPastas(perfilId, publicacaoId, pastas);
+          await _guardarPubs(perfilId, [p]);
+          return p;
+        },
+        local: () => _alterarLocal(perfilId, publicacaoId, pastas: pastas),
+      );
+
+  Future<void> _guardarPastas(int perfilId, List<Pasta> pastas) => _local.gravar(
+      _k('pastas:$perfilId'), jsonEncode([for (final p in pastas) p.toJson()]));
+
+  Future<List<Pasta>> _pastasGuardadas(int perfilId) async {
+    final texto = await _local.ler(_k('pastas:$perfilId'));
+    if (texto == null) return const [];
+    return [for (final j in jsonDecode(texto) as List) Pasta.fromJson(j as Map<String, dynamic>)];
+  }
+
+  @override
+  Future<List<Pasta>> listarPastas(int perfilId) => _executar(
+        () async {
+          final l = await _remoto.listarPastas(perfilId);
+          await _guardarPastas(perfilId, l);
+          return l;
+        },
+        local: () async {
+          final pubs = (await _pubsDo(perfilId)).values;
+          return [
+            for (final x in await _pastasGuardadas(perfilId))
+              x.copyWith(total: pubs.where((p) => p.pastas.contains(x.id)).length)
+          ];
+        },
+      );
+
+  @override
+  Future<Pasta> criarPasta(int perfilId, String nome, {String cor = ''}) =>
+      _executar(() async {
+        final x = await _remoto.criarPasta(perfilId, nome, cor: cor);
+        await _guardarPastas(perfilId, [...await _pastasGuardadas(perfilId), x]);
+        return x;
+      }, precisaInternet: true);
+
+  @override
+  Future<Pasta> atualizarPasta(int perfilId, int pastaId,
+          {required String nome, String cor = ''}) =>
+      _executar(() async {
+        final x = await _remoto.atualizarPasta(perfilId, pastaId, nome: nome, cor: cor);
+        await _guardarPastas(perfilId, [
+          for (final p in await _pastasGuardadas(perfilId)) p.id == pastaId ? x : p
+        ]);
+        return x;
+      }, precisaInternet: true);
+
+  @override
+  Future<void> excluirPasta(int perfilId, int pastaId) => _executar(() async {
+        await _remoto.excluirPasta(perfilId, pastaId);
+        await _guardarPastas(perfilId, [
+          for (final p in await _pastasGuardadas(perfilId))
+            if (p.id != pastaId) p
+        ]);
+        final mapa = await _pubsDo(perfilId);
+        for (final e in mapa.entries.toList()) {
+          if (e.value.pastas.contains(pastaId)) {
+            mapa[e.key] = e.value.copyWith(
+                pastas: [...e.value.pastas]..remove(pastaId));
+          }
+        }
+        await _gravarPubs(perfilId);
+      }, precisaInternet: true);
+
+  @override
+  Future<void> enviarEmailTeste(String para) =>
+      _executar(() => _remoto.enviarEmailTeste(para), precisaInternet: true);
+
+  @override
+  Future<Resumo> resumo(int perfilId, {DateTime? data}) => _executar(
+        () async {
+          final r = await _remoto.resumo(perfilId, data: data);
+          final ajustado = r.copyWith(
+              publicacoes: [for (final p in r.publicacoes) _comPendentes(perfilId, p)]);
+          await _guardarPubs(perfilId, ajustado.publicacoes);
+          final chave = dataApi(r.data);
+          await _local.gravar(_k('resumo:$perfilId:$chave'), jsonEncode(ajustado.toJson()));
+          if (data == null) await _local.gravar(_k('resumo:$perfilId:ultimo'), chave);
+          return ajustado;
+        },
+        local: () async {
+          final chave = data != null
+              ? dataApi(data)
+              : await _local.ler(_k('resumo:$perfilId:ultimo'));
+          final texto = chave == null ? null : await _local.ler(_k('resumo:$perfilId:$chave'));
+          if (texto == null) {
+            throw const ApiException(CodigosErro.semInternet,
+                'Sem conexão, e o resumo deste dia não está guardado no aparelho.');
+          }
+          final r = Resumo.fromJson(jsonDecode(texto) as Map<String, dynamic>);
+          final mapa = await _pubsDo(perfilId);
+          return r.copyWith(publicacoes: [for (final p in r.publicacoes) mapa[p.id] ?? p]);
+        },
+      );
+
+  @override
+  Future<Resumo> enviarResumo(int perfilId, {DateTime? data}) =>
+      _executar(() => _remoto.enviarResumo(perfilId, data: data),
+          precisaInternet: true);
+
+  @override
+  Future<Pagina> buscarNoPje(FiltroBusca filtro, {int? perfilId, int pagina = 1}) =>
+      _executar(
+          () => _remoto.buscarNoPje(filtro, perfilId: perfilId, pagina: pagina),
+          precisaInternet: true);
+}

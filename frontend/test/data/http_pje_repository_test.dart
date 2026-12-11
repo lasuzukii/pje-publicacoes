@@ -1,0 +1,114 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:pje_publicacoes/core/api_client.dart';
+import 'package:pje_publicacoes/data/models/filtros.dart';
+import 'package:pje_publicacoes/data/models/perfil.dart';
+import 'package:pje_publicacoes/data/repositories/http_pje_repository.dart';
+
+import 'modelos_test.dart' show perfilJson, publicacaoJson;
+
+/// Confere que cada método chama a rota certa do contrato (docs/API.md).
+void main() {
+  late List<http.Request> pedidos;
+  late Object? Function(http.Request) responder;
+  late HttpPjeRepository repo;
+
+  setUp(() {
+    pedidos = [];
+    responder = (_) => {};
+    repo = HttpPjeRepository(ApiClient(
+      servidor: 'http://srv',
+      chave: 'k',
+      cliente: MockClient((req) async {
+        pedidos.add(req);
+        final corpo = responder(req);
+        return http.Response.bytes(
+            corpo == null ? [] : utf8.encode(jsonEncode(corpo)),
+            corpo == null ? 204 : 200);
+      }),
+    ));
+  });
+
+  String rota() => '${pedidos.last.method} ${pedidos.last.url.toString().replaceFirst('http://srv', '')}';
+
+  final pagina = {'itens': [publicacaoJson], 'pagina': 1, 'itens_por_pagina': 20, 'total': 1, 'tem_mais': false};
+
+  test('perfis', () async {
+    responder = (_) => [perfilJson];
+    expect((await repo.listarPerfis()).single.nome, 'Maria Souza');
+    expect(rota(), 'GET /api/perfis');
+
+    responder = (_) => perfilJson;
+    await repo.criarPerfil(const PerfilEntrada(nome: 'Maria Souza', oabNumero: '123456', oabUf: 'SP'));
+    expect(rota(), 'POST /api/perfis?sincronizar=true');
+    expect(jsonDecode(pedidos.last.body), {
+      'nome': 'Maria Souza', 'oab_numero': '123456', 'oab_uf': 'SP',
+      'email': '', 'receber_email': true,
+    });
+
+    await repo.atualizarPerfil(1, const PerfilEntrada(nome: 'Maria'));
+    expect(rota(), 'PUT /api/perfis/1');
+
+    responder = (_) => null;
+    await repo.excluirPerfil(1);
+    expect(rota(), 'DELETE /api/perfis/1');
+
+    responder = (_) => {'encontradas': 1, 'novas': 1, 'inicio': '2026-12-04', 'fim': '2026-12-10'};
+    await repo.sincronizar(1, dias: 7);
+    expect(rota(), 'POST /api/perfis/1/sincronizar?dias=7');
+  });
+
+  test('publicações do histórico com filtros', () async {
+    responder = (_) => pagina;
+    await repo.listarPublicacoes(
+      1,
+      FiltroPublicacoes(q: 'tutela', inicio: DateTime(2026, 12, 1), fim: DateTime(2026, 12, 10),
+          tribunal: 'TJSP', somenteNaoLidas: true),
+      pagina: 2,
+    );
+    expect(rota(),
+        'GET /api/perfis/1/publicacoes?q=tutela&inicio=2026-12-01&fim=2026-12-10&tribunal=TJSP&somente_nao_lidas=true&pagina=2&itens_por_pagina=20');
+
+    responder = (_) => publicacaoJson;
+    await repo.atualizarPublicacao(1, 9, favorita: true);
+    expect(rota(), 'PATCH /api/perfis/1/publicacoes/9');
+    expect(jsonDecode(pedidos.last.body), {'favorita': true});
+
+    await repo.salvarPublicacao(1, 9);
+    expect(rota(), 'POST /api/perfis/1/publicacoes/9/salvar');
+
+    responder = (_) => {'atualizadas': 3};
+    expect(await repo.marcarTodasLidas(1, data: DateTime(2026, 12, 10)), 3);
+    expect(rota(), 'POST /api/perfis/1/publicacoes/marcar-todas-lidas?data=2026-12-10');
+  });
+
+  test('resumo', () async {
+    responder = (_) => {'perfil_id': 1, 'data': '2026-12-10', 'total': 0, 'novas': 0,
+        'gerado_em': null, 'enviado_email_em': null, 'publicacoes': []};
+    await repo.resumo(1);
+    expect(rota(), 'GET /api/perfis/1/resumo');
+    await repo.enviarResumo(1, data: DateTime(2026, 12, 9));
+    expect(rota(), 'POST /api/perfis/1/resumo/enviar?data=2026-12-09');
+  });
+
+  test('busca ao vivo no PJe', () async {
+    responder = (_) => pagina;
+    await repo.buscarNoPje(
+      const FiltroBusca(nome: 'Maria Souza', oab: '123456', uf: 'SP', texto: 'tutela'),
+      perfilId: 1,
+    );
+    expect(rota(),
+        'GET /api/busca?nome=Maria+Souza&oab=123456&uf=SP&texto=tutela&perfil_id=1&pagina=1');
+  });
+
+  test('saúde', () async {
+    responder = (_) => {'status': 'ok', 'versao': '1.0.0', 'pje': null};
+    expect((await repo.saude()).versao, '1.0.0');
+    expect(rota(), 'GET /api/saude');
+    await repo.saude(verificarPje: true);
+    expect(rota(), 'GET /api/saude?verificar_pje=1');
+  });
+}

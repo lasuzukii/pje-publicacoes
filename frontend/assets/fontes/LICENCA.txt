@@ -1,0 +1,4 @@
+DejaVu Sans — fontes derivadas da Bitstream Vera, em domínio público para as
+alterações DejaVu. Licença Bitstream Vera: permite usar, copiar, modificar e
+distribuir, inclusive embutidas em programas. Texto completo:
+https://dejavu-fonts.github.io/License.html
