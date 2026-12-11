@@ -178,7 +178,8 @@ jobs:
   web:
     name: Web (para o servidor)
     needs: app-testes
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # main e PRs abertos publicam a versão web (o servidor baixa com deploy/atualizar.sh)
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

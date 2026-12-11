@@ -14,7 +14,9 @@ CREATE TABLE IF NOT EXISTS perfis (
     oab_uf TEXT NOT NULL DEFAULT '',
     email TEXT NOT NULL DEFAULT '',
     receber_email INTEGER NOT NULL DEFAULT 1,
-    estagiario TEXT NOT NULL DEFAULT 'otavio',
+    estagiario_nome TEXT NOT NULL DEFAULT 'Pedro',
+    estagiario_icone TEXT NOT NULL DEFAULT 'penteado',
+    estagiario_cor TEXT NOT NULL DEFAULT 'marinho',
     criado_em TEXT NOT NULL DEFAULT (datetime('now')),
     ultima_sincronizacao TEXT
 );
@@ -110,8 +112,19 @@ def iniciar_banco(caminho: str) -> None:
 def _migrar(conn: sqlite3.Connection) -> None:
     """Ajustes em bancos criados por versões anteriores."""
     colunas = {r["name"] for r in conn.execute("PRAGMA table_info(perfis)")}
-    if "estagiario" not in colunas:
-        conn.execute("ALTER TABLE perfis ADD COLUMN estagiario TEXT NOT NULL DEFAULT 'otavio'")
+    novas = {"estagiario_nome": "Pedro", "estagiario_icone": "penteado", "estagiario_cor": "marinho"}
+    for coluna, padrao in novas.items():
+        if coluna not in colunas:
+            conn.execute(f"ALTER TABLE perfis ADD COLUMN {coluna} TEXT NOT NULL DEFAULT '{padrao}'")
+    if "estagiario" in colunas:  # versão com personagens fixos: converte e remove o campo antigo
+        from .services.estagiarios import MIGRACAO
+
+        for antigo, (nome, icone, cor) in MIGRACAO.items():
+            conn.execute(
+                "UPDATE perfis SET estagiario_nome=?, estagiario_icone=?, estagiario_cor=? WHERE estagiario=?",
+                (nome, icone, cor, antigo),
+            )
+        conn.execute("ALTER TABLE perfis DROP COLUMN estagiario")
 
 
 @contextmanager

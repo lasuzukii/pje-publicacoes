@@ -12,13 +12,59 @@ CID_FOTO = "foto-estagiario"
 
 
 @dataclass(frozen=True)
-class Estagiario:
-    id: str
+class Cor:
     nome: str
-    jeito: str
     cor: str
     fundo: str
-    feminino: bool = False
+
+
+ICONES: dict[str, bool] = {  # id -> feminino ("Sua estagiária")
+    "penteado": False,
+    "coque": True,
+    "cachos": False,
+    "chanel": True,
+    "careca": False,
+}
+CORES: dict[str, Cor] = {
+    "marinho": Cor("Marinho", "#1E3A6E", "#E3E9F5"),
+    "vinho": Cor("Vinho", "#7A2340", "#F6E4EA"),
+    "verde": Cor("Verde", "#2E6B4F", "#E2F0E8"),
+    "petroleo": Cor("Petróleo", "#0F6670", "#DDF0F1"),
+    "ameixa": Cor("Ameixa", "#5B3F8C", "#ECE6F5"),
+    "grafite": Cor("Grafite", "#3F4654", "#E8EAEE"),
+    "terracota": Cor("Terracota", "#9A3F1F", "#F7E5DD"),
+    "oliva": Cor("Oliva", "#545A1C", "#EEEFDC"),
+}
+NOME_PADRAO, ICONE_PADRAO, COR_PADRAO = "Pedro", "penteado", "marinho"
+# perfis da versão com personagens fixos (campo antigo `estagiario`)
+MIGRACAO = {
+    "otavio": ("Otávio", "penteado", "marinho"),
+    "beatriz": ("Beatriz", "coque", "vinho"),
+    "caio": ("Caio", "cachos", "verde"),
+    "helena": ("Helena", "chanel", "petroleo"),
+    "joaquim": ("Joaquim", "careca", "ameixa"),
+}
+AMBAR_TEXTO = "#8A5A00"
+AMBAR_FUNDO = "#FFF4DC"
+
+
+@dataclass(frozen=True)
+class Estagiario:
+    nome: str
+    icone: str
+    cor_id: str
+
+    @property
+    def cor(self) -> str:
+        return CORES[self.cor_id].cor
+
+    @property
+    def fundo(self) -> str:
+        return CORES[self.cor_id].fundo
+
+    @property
+    def feminino(self) -> bool:
+        return ICONES[self.icone]
 
     @property
     def titulo(self) -> str:
@@ -29,27 +75,16 @@ class Estagiario:
         return f"{self.nome}, {self.titulo.lower()}"
 
     def foto_png(self) -> bytes | None:
-        arq = FOTOS / f"{self.id}.png"
+        arq = FOTOS / f"{self.icone}-{self.cor_id}.png"
         return arq.read_bytes() if arq.exists() else None
 
 
-ESTAGIARIOS: dict[str, Estagiario] = {
-    e.id: e
-    for e in (
-        Estagiario("otavio", "Otávio", "o caprichoso", "#1E3A6E", "#E3E9F5"),
-        Estagiario("beatriz", "Beatriz", "a meticulosa", "#7A2340", "#F6E4EA", feminino=True),
-        Estagiario("caio", "Caio", "o esforçado", "#2E6B4F", "#E2F0E8"),
-        Estagiario("helena", "Helena", "a ágil", "#0F6670", "#DDF0F1", feminino=True),
-        Estagiario("joaquim", "Joaquim", "o veterano do 12º semestre", "#5B3F8C", "#ECE6F5"),
-    )
-}
-PADRAO = "otavio"
-AMBAR_TEXTO = "#8A5A00"
-AMBAR_FUNDO = "#FFF4DC"
-
-
-def obter(estagiario_id: str | None) -> Estagiario:
-    return ESTAGIARIOS.get(estagiario_id or PADRAO, ESTAGIARIOS[PADRAO])
+def do_perfil(perfil: dict) -> Estagiario:
+    """Estagiário montado no perfil, com padrões para valores ausentes ou desconhecidos."""
+    nome = (perfil.get("estagiario_nome") or "").strip() or NOME_PADRAO
+    icone = perfil.get("estagiario_icone") if perfil.get("estagiario_icone") in ICONES else ICONE_PADRAO
+    cor = perfil.get("estagiario_cor") if perfil.get("estagiario_cor") in CORES else COR_PADRAO
+    return Estagiario(nome, icone, cor)
 
 
 _DIAS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]

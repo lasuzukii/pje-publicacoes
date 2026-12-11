@@ -65,7 +65,7 @@ def assunto_email(n: int, m: int) -> str:
 
 def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any]) -> tuple[str, str, str, str]:
     """Devolve (remetente, assunto, texto, html) na voz do estagiário escolhido."""
-    e = estagiarios.obter(perfil.get("estagiario"))
+    e = estagiarios.do_perfil(perfil)
     esc = html.escape
     data_br = "/".join(reversed(resumo["data"].split("-")))
     pubs = resumo["publicacoes"]
@@ -98,25 +98,24 @@ def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any]) -> tuple[str, st
                "Os prazos e audiências são encontrados automaticamente no texto; confira a publicação original.",
                "Fonte: Comunica PJe / DJEN."]
     data_extenso = estagiarios.data_por_extenso(date.fromisoformat(resumo["data"]))
-    foto = (f"<img src='cid:{estagiarios.CID_FOTO}' width='72' height='72' alt='{esc(e.nome)}' "
-            "style='display:block;width:72px;height:72px;border-radius:50%;border:3px solid #fff;"
-            f"background:{e.fundo}'>")
+    foto = (f"<img src='cid:{estagiarios.CID_FOTO}' width='40' height='40' alt='' "
+            "style='display:block;width:40px;height:40px;max-width:40px;border-radius:50%;border:2px solid #fff'>")
     cabecalho = (
         f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='background:{e.cor};color:#fff'>"
-        "<tr><td style='padding:20px 0 20px 20px;width:78px;vertical-align:middle'>" + foto + "</td>"
-        "<td style='padding:20px;vertical-align:middle'>"
-        f"<div style='font-family:Georgia,\"Times New Roman\",serif;font-size:26px;font-weight:bold;line-height:1.1'>{esc(e.nome)}</div>"
-        f"<div style='font-size:14px;margin-top:4px'>{esc(e.titulo)} · {esc(e.jeito[0].upper() + e.jeito[1:])}</div>"
-        f"<div style='font-size:12px;opacity:.8;margin-top:6px'>Digníssimo Estagiário · Resumo de {esc(data_extenso)}</div>"
+        "<tr><td width='44' style='width:44px;padding:12px 0 12px 16px;vertical-align:middle'>" + foto + "</td>"
+        "<td style='padding:12px 16px 12px 10px;vertical-align:middle'>"
+        f"<div style='font-size:15px;line-height:1.3'><b>{esc(e.nome)}</b>"
+        f"<span style='opacity:.85'> · {esc(e.titulo)}</span></div>"
+        f"<div style='font-size:11px;opacity:.75;line-height:1.3'>Digníssimo Estagiário · Resumo de {esc(data_extenso)}</div>"
         "</td></tr></table>"
     )
     corpo_html = (
         f"<div style='font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;background:{e.fundo};"
         "border-radius:12px;overflow:hidden'>" + cabecalho +
-        f"<div style='padding:18px 20px'><p style='margin:0 0 6px;font-size:17px;font-weight:bold;color:{e.cor}'>{esc(assunto)}</p>"
+        f"<div style='padding:16px'><p style='margin:0 0 6px;font-size:17px;font-weight:bold;color:{e.cor}'>{esc(assunto)}</p>"
         f"<p style='margin:0 0 14px'>{esc(abertura)}</p>{''.join(blocos)}"
         f"<p style='margin:18px 0 0'>Respeitosamente,<br><b>{esc(e.nome)}</b><br>"
-        f"<small style='color:#666'>{esc(e.nome)}, {esc(e.jeito)}, {esc(e.titulo.lower())}</small></p>"
+        f"<small style='color:#666'>{esc(e.titulo)}</small></p>"
         "<p style='color:#777;font-size:12px;margin-top:18px'>Os prazos e audiências são encontrados automaticamente "
         "no texto; confira a publicação original. Fonte: Comunica PJe / DJEN.</p></div></div>"
     )
@@ -124,7 +123,7 @@ def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any]) -> tuple[str, st
 
 
 def imagens_email(perfil: dict[str, Any]) -> dict[str, bytes]:
-    foto = estagiarios.obter(perfil.get("estagiario")).foto_png()
+    foto = estagiarios.do_perfil(perfil).foto_png()
     return {estagiarios.CID_FOTO: foto} if foto else {}
 
 
