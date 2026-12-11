@@ -38,6 +38,7 @@ Todo 422 (inclusive validação automática de campos) vem nesse mesmo formato, 
   "oab_uf": "SP",
   "email": "maria@exemplo.com",
   "receber_email": true,
+  "estagiario": "otavio",
   "criado_em": "2026-12-10T20:01:00-03:00",
   "ultima_sincronizacao": "2026-12-10T20:01:09-03:00",
   "total": 42,
@@ -45,12 +46,14 @@ Todo 422 (inclusive validação automática de campos) vem nesse mesmo formato, 
 }
 ```
 `ultima_sincronizacao` pode ser `null`. `email` pode ser `""`.
+`estagiario` = personagem escolhido pelo usuário: `otavio` (padrão), `beatriz`, `caio`, `helena` ou `joaquim`.
+Define a cor do app e a voz dos textos e do e-mail (ver "Estagiários" abaixo). Servidor antigo sem o campo: o app usa `otavio`.
 
 ### PerfilEntrada (corpo de POST/PUT)
 ```json
-{ "nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP", "email": "", "receber_email": true }
+{ "nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP", "email": "", "receber_email": true, "estagiario": "otavio" }
 ```
-Regras: `nome` obrigatório (mín. 3 letras). `oab_numero` só dígitos (pode ser vazio se só quiser acompanhar pelo nome). `oab_uf` 2 letras maiúsculas, obrigatório se houver `oab_numero`.
+Regras: `estagiario` opcional (ausente = mantém o atual; no POST, `otavio`); valor fora da lista → 422 `dados_invalidos`. `nome` obrigatório (mín. 3 letras). `oab_numero` só dígitos (pode ser vazio se só quiser acompanhar pelo nome). `oab_uf` 2 letras maiúsculas, obrigatório se houver `oab_numero`.
 
 ### Publicacao
 ```json
@@ -88,6 +91,35 @@ Regras: `nome` obrigatório (mín. 3 letras). `oab_numero` só dígitos (pode se
 { "id": 3, "nome": "Prazos urgentes", "cor": "#E53935", "total": 12, "criado_em": "2026-12-11T00:10:00-03:00" }
 ```
 Nome único por perfil (sem diferenciar maiúsculas). `cor` opcional (`""` ou `#RRGGBB`).
+
+### Estagiários
+
+O usuário escolhe um estagiário; ele fala com o usuário como "chefe" no app e no e-mail. Cor principal e assinatura:
+
+| id | Nome | Jeito | Cor | Fundo claro |
+| --- | --- | --- | --- | --- |
+| `otavio` | Otávio | o caprichoso | `#1E3A6E` | `#E3E9F5` |
+| `beatriz` | Beatriz | a meticulosa | `#7A2340` | `#F6E4EA` |
+| `caio` | Caio | o esforçado | `#2E6B4F` | `#E2F0E8` |
+| `helena` | Helena | a ágil | `#0F6670` | `#DDF0F1` |
+| `joaquim` | Joaquim | o veterano do 12º semestre | `#5B3F8C` | `#ECE6F5` |
+
+E-mail diário: remetente "`<Nome>`, seu estagiário"; assunto "Chefe, N publicações hoje (M com prazo ou audiência)"
+(sem a parte entre parênteses quando M = 0; "Chefe, nada novo hoje" quando N = 0); cabeçalho na cor do estagiário;
+fecho "Respeitosamente, `<Nome>`". Destaques de prazo/audiência em âmbar (`#8A5A00` sobre `#FFF4DC`), sempre com
+"confira no texto". Rodapé: os prazos são encontrados automaticamente no texto; confira a publicação original.
+
+### Destaques de prazo e audiência
+
+Regra comum ao app (`frontend/lib/core/prazos.dart`) e ao servidor (contagem do assunto do e-mail). Aplicada ao
+`texto` sem acentos e em minúsculas; audiência tem prioridade; vale a primeira ocorrência.
+
+- Audiência: `audiencia[^.;]{0,120}?(\d{1,2})/(\d{1,2})/(\d{2,4})(?:[^.;\d]{0,25}?(\d{1,2})\s*(?:h|:)\s*(\d{2})?)?`
+  → "Audiência: 20/01/2027 às 14h".
+- Prazo: `(?:prazo\s+(?:legal\s+)?(?:de\s+)?|no\s+prazo\s+de\s+|em\s+|dentro\s+de\s+)(N)\s*(?:\([^)]{1,20}\)\s*)?dias?(\s+uteis)?`,
+  onde N = 1 a 3 dígitos ou por extenso (um, dois, tres, quatro, cinco, seis, sete, oito, dez, doze, quinze, vinte,
+  trinta, quarenta, sessenta, noventa); vale de 1 a 365 → "Prazo: 15 dias" / "Prazo: 5 dias úteis".
+- Nunca calcular a data final do prazo.
 
 ### Pagina (lista paginada)
 ```json
