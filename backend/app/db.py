@@ -63,6 +63,11 @@ CREATE TABLE IF NOT EXISTS resumos (
     criado_em TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE (perfil_id, data)
 );
+
+CREATE TABLE IF NOT EXISTS execucoes_resumo (   -- um registro por dia em que o resumo automático rodou
+    data TEXT PRIMARY KEY,
+    concluida_em TEXT NOT NULL
+);
 """
 
 

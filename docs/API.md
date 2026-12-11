@@ -24,8 +24,7 @@ Todo erro devolve status HTTP ≠ 2xx e o corpo:
 | 503 | `pje_limite` | PJe devolveu 429 mesmo após novas tentativas | "O PJe pediu para esperar. Tente em instantes." |
 | 502 | `pje_indisponivel` | PJe fora do ar / tempo esgotado / bloqueio de IP | a `mensagem` do servidor |
 
-Para 422 gerado pela validação automática do FastAPI, `detail` pode vir como
-lista; o app deve então mostrar "Dados inválidos".
+Todo 422 (inclusive validação automática de campos) vem nesse mesmo formato, com uma `mensagem` legível.
 
 ## Objetos
 

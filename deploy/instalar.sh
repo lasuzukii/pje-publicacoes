@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Instala/atualiza o backend do PJe Publicações no servidor (Ubuntu 24.04).
+# Uso: sudo bash /opt/pje-app/src/deploy/instalar.sh
+# É seguro rodar de novo: só atualiza o que mudou e mantém dados e chave.
+set -euo pipefail
+
+RAIZ=/opt/pje-app
+SRC=$RAIZ/src
+VENV=$RAIZ/venv
+DADOS=/var/lib/pje-app
+ENV_FILE=$RAIZ/.env
+WEB=$RAIZ/web
+USUARIO=pje
+
+[ "$(id -u)" -eq 0 ] || { echo "Rode com sudo."; exit 1; }
+passo() { echo; echo "==> $*"; }
+
+passo "1/7 Pacotes do sistema"
+export DEBIAN_FRONTEND=noninteractive
+if ! command -v nginx >/dev/null || ! python3 -m venv --help >/dev/null 2>&1; then
+  apt-get update -qq
+  apt-get install -y -qq python3-venv python3-pip nginx git curl >/dev/null
+fi
+
+passo "2/7 Usuário e pastas"
+id "$USUARIO" >/dev/null 2>&1 || useradd --system --home "$RAIZ" --shell /usr/sbin/nologin "$USUARIO"
+mkdir -p "$DADOS" "$WEB"
+chown -R "$USUARIO:$USUARIO" "$DADOS"
+
+# o servidor baixa o código com a chave de leitura criada na instalação
+[ -f /root/.ssh/pje_deploy ] && git -C "$SRC" config core.sshCommand "ssh -i /root/.ssh/pje_deploy -o StrictHostKeyChecking=accept-new" || true
+
+passo "3/7 Ambiente Python"
+[ -d "$VENV" ] || python3 -m venv "$VENV"
+"$VENV/bin/pip" install -q --upgrade pip
+"$VENV/bin/pip" install -q -r "$SRC/backend/requirements.txt"
+
+passo "4/7 Configuração (.env)"
+if [ ! -f "$ENV_FILE" ]; then
+  CHAVE=$(python3 -c "import secrets;print(secrets.token_urlsafe(24))")
+  cat > "$ENV_FILE" <<CONF
+APP_API_KEY=$CHAVE
+DB_PATH=$DADOS/pje.db
+RESUMO_HORA=07:00
+FUSO=America/Sao_Paulo
+PJE_BASE_URL=https://comunicaapi.pje.jus.br/api/v1/comunicacao
+PJE_FONTE=api
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USUARIO=
+SMTP_SENHA=
+SMTP_REMETENTE=
+CONF
+  echo "Criada nova chave de acesso."
+fi
+chown root:"$USUARIO" "$ENV_FILE"; chmod 640 "$ENV_FILE"
+
+passo "5/7 Serviço do backend (systemd)"
+cat > /etc/systemd/system/pje-backend.service <<UNIT
+[Unit]
+Description=PJe Publicações - backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=$USUARIO
+Group=$USUARIO
+WorkingDirectory=$SRC/backend
+Environment=ENV_FILE=$ENV_FILE
+ExecStart=$VENV/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=$DADOS
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable -q pje-backend
+systemctl restart pje-backend
+
+passo "6/7 Nginx (porta 80)"
+[ -f "$WEB/index.html" ] || cat > "$WEB/index.html" <<HTML
+<!doctype html><meta charset="utf-8"><title>PJe Publicações</title>
+<p style="font-family:sans-serif">Servidor do PJe Publicações no ar. A API está em <a href="/api/saude">/api/saude</a>.</p>
+HTML
+cat > /etc/nginx/sites-available/pje-app <<'NGINX'
+server {
+    listen 80 default_server;
+    server_name _;
+    client_max_body_size 1m;
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 300s;
+    }
+
+    location / {
+        root /opt/pje-app/web;
+        try_files $uri $uri/ /index.html;
+    }
+}
+NGINX
+ln -sf /etc/nginx/sites-available/pje-app /etc/nginx/sites-enabled/pje-app
+rm -f /etc/nginx/sites-enabled/default
+nginx -t -q && systemctl reload nginx
+
+passo "7/7 Verificando"
+for _ in $(seq 1 20); do
+  curl -sf http://127.0.0.1/api/saude >/dev/null && break
+  sleep 1
+done
+curl -s "http://127.0.0.1/api/saude?verificar_pje=1"; echo
+CHAVE=$(grep '^APP_API_KEY=' "$ENV_FILE" | cut -d= -f2-)
+IP=$(curl -s -m 5 https://checkip.amazonaws.com || echo "IP-DO-SERVIDOR")
+echo
+echo "==============================================================="
+echo " Pronto! Dados para o app:"
+echo "   Servidor: http://$IP"
+echo "   Chave de acesso: $CHAVE"
+echo "==============================================================="

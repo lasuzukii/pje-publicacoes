@@ -1,0 +1,91 @@
+from datetime import datetime
+
+from fastapi.testclient import TestClient
+
+from app.db import conectar
+from app.pje_client import FixturesClient
+from app.scheduler import Agendador
+from app.services import resumo as resumo_srv
+from tests.conftest import CHAVE
+
+
+def test_resumo_do_dia(client, perfil):
+    r = client.get(f"/api/perfis/{perfil['id']}/resumo").json()
+    assert r["data"] == "2026-12-10" and r["total"] == 2 and r["novas"] == 2
+    assert [p["id"] for p in r["publicacoes"]] == [900002, 900001]
+    r = client.get(f"/api/perfis/{perfil['id']}/resumo", params={"data": "2026-12-09"}).json()
+    assert [p["id"] for p in r["publicacoes"]] == [900003]
+
+
+def test_resumo_inclui_novas_desde_o_anterior(client, perfil, relogio):
+    pid = perfil["id"]
+    client.get(f"/api/perfis/{pid}/resumo", params={"data": "2026-12-09"})
+    # publicação antiga encontrada só depois do resumo anterior (salva pela busca ao vivo)
+    relogio.momento = relogio.momento.replace(hour=10)
+    client.get("/api/busca", params={"nome": "pedro"})
+    client.post(f"/api/perfis/{pid}/publicacoes/900006/salvar")
+    r = client.get(f"/api/perfis/{pid}/resumo").json()
+    assert {p["id"] for p in r["publicacoes"]} == {900001, 900002, 900006}
+
+
+def test_envio_email_e_validacoes(app_factory, emails):
+    with TestClient(app_factory(), headers={"X-API-Key": CHAVE}) as c:
+        pid = c.post("/api/perfis", json={"nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP",
+                                         "email": "m@ex.com"}).json()["id"]
+        r = c.post(f"/api/perfis/{pid}/resumo/enviar")
+        assert r.status_code == 422 and "e-mail" in r.json()["detail"]["mensagem"]
+    with TestClient(app_factory(smtp_host="smtp.x", smtp_remetente="app@x.com"), headers={"X-API-Key": CHAVE}) as c:
+        r = c.post(f"/api/perfis/{pid}/resumo/enviar")
+        assert r.status_code == 200 and r.json()["enviado_email_em"]
+    para, assunto, texto, html = emails[0]
+    assert para == "m@ex.com" and "2 publicações" in assunto and "tutela" in texto.lower() and "<b>" in html
+
+
+def test_resumo_diario_automatico(tmp_path, relogio, emails):
+    from tests.conftest import make_config
+    from app.main import criar_app
+
+    cfg = make_config(tmp_path, smtp_host="smtp.x", smtp_remetente="app@x.com")
+    env = lambda c, para, a, t, h: emails.append(para)  # noqa: E731
+    app = criar_app(cfg, FixturesClient(), relogio, env)
+    with TestClient(app, headers={"X-API-Key": CHAVE}) as c:
+        c.post("/api/perfis", json={"nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP", "email": "m@ex.com"})
+        c.post("/api/perfis", json={"nome": "Pedro Oliveira", "oab_numero": "654321", "oab_uf": "RJ",
+                                    "email": "p@ex.com", "receber_email": False})
+        c.post("/api/perfis", json={"nome": "Sem Email Nenhum"})
+    tarefa = lambda conn: resumo_srv.rodar_resumo_diario(conn, cfg, FixturesClient(), relogio, env)  # noqa: E731
+
+    relogio.momento = datetime(2026, 12, 10, 6, 59, tzinfo=relogio.tz)
+    ag = Agendador(cfg.db_path, relogio, "07:00", tarefa)
+    assert ag.verificar() is False  # antes da hora
+    relogio.momento = datetime(2026, 12, 10, 11, 30, tzinfo=relogio.tz)  # servidor voltou atrasado
+    assert ag.verificar() is True
+    assert emails == ["m@ex.com"]  # só quem tem e-mail e quer receber
+    assert ag.verificar() is False  # não roda duas vezes no dia
+    conn = conectar(cfg.db_path)
+    assert conn.execute("SELECT COUNT(*) FROM resumos WHERE data='2026-12-10'").fetchone()[0] == 3
+    relogio.momento = datetime(2026, 12, 11, 7, 0, tzinfo=relogio.tz)
+    assert ag.verificar() is True  # dia seguinte
+
+
+def test_falha_de_um_perfil_nao_para_os_outros(tmp_path, relogio, emails):
+    from tests.conftest import make_config
+    from app.main import criar_app
+
+    cfg = make_config(tmp_path)
+    with TestClient(criar_app(cfg, FixturesClient(), relogio, None), headers={"X-API-Key": CHAVE}) as c:
+        c.post("/api/perfis", json={"nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP"})
+        c.post("/api/perfis", json={"nome": "Pedro Oliveira", "oab_numero": "654321", "oab_uf": "RJ"})
+
+    class Quebrado(FixturesClient):
+        def _get(self, params):
+            if params.get("numeroOab") == "123456":
+                raise RuntimeError("boom")
+            return super()._get(params)
+
+    conn = conectar(cfg.db_path)
+    res = resumo_srv.rodar_resumo_diario(conn, cfg, Quebrado(), relogio, lambda *a: None)
+    assert res[1].startswith("erro") and res[2] == "ok"
+    # com erro, o dia não é marcado como concluído (tenta de novo mais tarde)
+    from app import repositories as repo
+    assert repo.execucao_feita(conn, "2026-12-10") is False
