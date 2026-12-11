@@ -122,5 +122,3 @@ class EncaminharEntrada(BaseModel):
 class PastasDaPublicacao(BaseModel):
     pastas: list[int] = Field(default_factory=list, max_length=50)
 
-
-Rotulo = Literal["audiencia", "citacao", "intimacao", "notificacao", "edital", "sentenca", "decisao", "despacho"] | None

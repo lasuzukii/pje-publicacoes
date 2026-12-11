@@ -43,7 +43,6 @@ CREATE TABLE IF NOT EXISTS publicacoes (
     prazo_data TEXT,
     prazo_estimada INTEGER,
     prazo_calculado INTEGER NOT NULL DEFAULT 0,
-    rotulos TEXT,
     criado_em TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_pub_data ON publicacoes(data_disponibilizacao);
@@ -166,17 +165,10 @@ def _migrar(conn: sqlite3.Connection) -> None:
             (info and info["tipo"], info and info["rotulo"], info and info["data"],
              None if not info else int(info["estimada"]), r["id"]),
         )
-    if "rotulos" not in col_pub:
-        conn.execute("ALTER TABLE publicacoes ADD COLUMN rotulos TEXT")
-    from .services.estagiarios import rotulos
-
-    tipo_com = "tipo_comunicacao" if "tipo_comunicacao" in col_pub else "''"
-    tipo_doc = "tipo_documento" if "tipo_documento" in col_pub else "''"
-    for r in conn.execute(
-        f"SELECT id, {tipo_com} AS com, {tipo_doc} AS doc, texto FROM publicacoes WHERE rotulos IS NULL"
-    ).fetchall():
-        ids = rotulos(r["com"], r["doc"], r["texto"])
-        conn.execute("UPDATE publicacoes SET rotulos=? WHERE id=?", (_rotulos_csv(ids), r["id"]))
+    if "pastas_padrao" not in colunas:  # cria uma vez as pastas prontas; depois a pessoa pode apagar
+        conn.execute("ALTER TABLE perfis ADD COLUMN pastas_padrao INTEGER NOT NULL DEFAULT 0")
+    for r in conn.execute("SELECT id FROM perfis WHERE pastas_padrao = 0").fetchall():
+        criar_pastas_padrao(conn, r["id"])
     if "estagiario" in colunas:  # versão com personagens fixos: converte e remove o campo antigo
         from .services.estagiarios import MIGRACAO
 
@@ -196,14 +188,28 @@ def fechar_ao_fim(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
-def _rotulos_csv(ids: list[str]) -> str:
-    """Guarda como ",audiencia,citacao," para filtrar com LIKE '%,id,%'."""
-    return "," + ",".join(ids) + "," if ids else ""
-
-
 def _sem_acento(texto: str | None) -> str:
     """Minúsculas e sem acento, para comparar a anotação com o que foi digitado."""
     import unicodedata
 
     t = unicodedata.normalize("NFD", (texto or "").lower())
     return "".join(c for c in t if unicodedata.category(c) != "Mn")
+
+
+PASTAS_PADRAO = [
+    ("Audiência", "#E53935"), ("Citação", "#FB8C00"), ("Intimação", "#1E88E5"), ("Notificação", "#43A047"),
+    ("Edital", "#8E24AA"), ("Sentença", "#6D4C41"), ("Decisão", "#FDD835"), ("Despacho", "#546E7A"),
+]
+
+
+def criar_pastas_padrao(conn: sqlite3.Connection, perfil_id: int) -> None:
+    """Pastas prontas em Salvas (funcionam como etiquetas). Não cria nome repetido e não salva nada sozinho."""
+    from datetime import datetime
+
+    agora = datetime.now().astimezone().isoformat(timespec="seconds")
+    existentes = {_sem_acento(r[0]) for r in conn.execute("SELECT nome FROM pastas WHERE perfil_id=?", (perfil_id,))}
+    for nome, cor in PASTAS_PADRAO:
+        if _sem_acento(nome) not in existentes:
+            conn.execute("INSERT INTO pastas (perfil_id, nome, cor, criado_em) VALUES (?,?,?,?)",
+                         (perfil_id, nome, cor, agora))
+    conn.execute("UPDATE perfis SET pastas_padrao = 1 WHERE id = ?", (perfil_id,))

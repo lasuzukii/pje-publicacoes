@@ -188,24 +188,12 @@ Regras confirmadas na API real do PJe (10/12/2026):
 - `prazo`: só itens com `prazo.data` de hoje em diante, do mais próximo ao mais distante.
 Na busca ao vivo a ordenação vale para a página buscada (o app reordena ao carregar mais páginas). Valor inválido → 422.
 
-### Rótulos da publicação
-`Publicacao` ganha `"rotulos": ["audiencia", "citacao"]`: ids, cada um no máximo uma vez, sempre nesta ordem.
-Regra (texto e campos sem acento e em minúsculas):
-
-| id | Nome na tela | Quando |
-|---|---|---|
-| `audiencia` | Audiência | o texto cita audiência com data (mesma regex do destaque) |
-| `citacao` | Citação | `tipo_comunicacao` contém "citac" ou o texto contém "cite-se" |
-| `intimacao` | Intimação | `tipo_comunicacao` contém "intimac" |
-| `notificacao` | Notificação | `tipo_comunicacao` contém "notific" |
-| `edital` | Edital | `tipo_comunicacao` ou `tipo_documento` contém "edital" |
-| `sentenca` | Sentença | `tipo_documento` contém "sentenc" |
-| `decisao` | Decisão | `tipo_documento` contém "decis" |
-| `despacho` | Despacho | `tipo_documento` contém "despach" |
-
-`GET /api/perfis/{id}/publicacoes` e `GET /api/busca` aceitam `rotulo` (um id): só itens com esse rótulo. Id inválido → 422.
-Na busca ao vivo o filtro vale para a página buscada (o PJe não filtra por rótulo). O app calcula igual quando o
-servidor não manda `rotulos` (offline ou servidor antigo).
+### Pastas prontas (etiquetas)
+Todo perfil já vem com as pastas **Audiência, Citação, Intimação, Notificação, Edital, Sentença, Decisão e Despacho**
+em Salvas (cores da paleta de pastas). Perfis existentes ganham as que faltarem uma única vez (pastas com o mesmo nome,
+sem diferenciar acento, não são duplicadas); se a pessoa apagar uma, ela não volta. Nada é salvo automaticamente:
+a publicação só entra numa pasta quando a pessoa coloca. O app mostra as pastas da publicação como etiquetas e filtra
+pela aba Publicações com o `pasta_id` que já existe. (Não há campo `rotulos` nem filtro `rotulo`.)
 
 ### Busca na anotação
 Em `GET /api/perfis/{id}/publicacoes`, `q` também acha a anotação (`nota`) do perfil: o item entra se o texto da
