@@ -38,7 +38,9 @@ Todo 422 (inclusive validação automática de campos) vem nesse mesmo formato, 
   "oab_uf": "SP",
   "email": "maria@exemplo.com",
   "receber_email": true,
-  "estagiario": "otavio",
+  "estagiario_nome": "Pedro",
+  "estagiario_icone": "penteado",
+  "estagiario_cor": "marinho",
   "criado_em": "2026-12-10T20:01:00-03:00",
   "ultima_sincronizacao": "2026-12-10T20:01:09-03:00",
   "total": 42,
@@ -46,14 +48,19 @@ Todo 422 (inclusive validação automática de campos) vem nesse mesmo formato, 
 }
 ```
 `ultima_sincronizacao` pode ser `null`. `email` pode ser `""`.
-`estagiario` = personagem escolhido pelo usuário: `otavio` (padrão), `beatriz`, `caio`, `helena` ou `joaquim`.
-Define a cor do app e a voz dos textos e do e-mail (ver "Estagiários" abaixo). Servidor antigo sem o campo: o app usa `otavio`.
+`estagiario_nome`, `estagiario_icone` e `estagiario_cor` = o estagiário que o usuário montou (nome, desenho e cor principal
+do app e do e-mail; ver "Estagiários" abaixo). Servidor antigo sem esses campos: o app usa Pedro, `penteado`, `marinho`.
 
 ### PerfilEntrada (corpo de POST/PUT)
 ```json
-{ "nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP", "email": "", "receber_email": true, "estagiario": "otavio" }
+{ "nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP", "email": "", "receber_email": true,
+  "estagiario_nome": "Pedro", "estagiario_icone": "penteado", "estagiario_cor": "marinho" }
 ```
-Regras: `estagiario` opcional (ausente = mantém o atual; no POST, `otavio`); valor fora da lista → 422 `parametros_invalidos`. `nome` obrigatório (mín. 3 letras). `oab_numero` só dígitos (pode ser vazio se só quiser acompanhar pelo nome). `oab_uf` 2 letras maiúsculas, obrigatório se houver `oab_numero`.
+Regras dos campos `estagiario_*`: todos opcionais; ausente = mantém o atual (no POST, o padrão: Pedro, `penteado`, `marinho`).
+`estagiario_nome` sem espaços nas pontas, até 30 caracteres; vazio = "Pedro". `estagiario_icone` e `estagiario_cor` só
+os ids das tabelas abaixo. Fora disso → 422 `parametros_invalidos`. O campo antigo `estagiario` deixa de existir: perfis
+que tinham `estagiario` viram nome/ícone/cor equivalentes (`otavio` → Otávio, `penteado`, `marinho`; `beatriz` → Beatriz,
+`coque`, `vinho`; `caio` → Caio, `cachos`, `verde`; `helena` → Helena, `chanel`, `petroleo`; `joaquim` → Joaquim, `careca`, `ameixa`). `nome` obrigatório (mín. 3 letras). `oab_numero` só dígitos (pode ser vazio se só quiser acompanhar pelo nome). `oab_uf` 2 letras maiúsculas, obrigatório se houver `oab_numero`.
 
 ### Publicacao
 ```json
@@ -94,21 +101,40 @@ Nome único por perfil (sem diferenciar maiúsculas). `cor` opcional (`""` ou `#
 
 ### Estagiários
 
-O usuário escolhe um estagiário; ele fala com o usuário como "chefe" no app e no e-mail. Cor principal e assinatura:
+O usuário monta o próprio estagiário: escolhe o desenho, digita o nome e escolhe a cor principal, e pode mudar
+tudo depois no Perfil. O estagiário fala com o usuário como "chefe" no app e no e-mail. Padrão: **Pedro**,
+`penteado`, `marinho` (no app, "Pedro" aparece em cinza no campo do nome, como exemplo, até a pessoa digitar).
 
-| id | Nome | Jeito | Cor | Fundo claro |
-| --- | --- | --- | --- | --- |
-| `otavio` | Otávio | o caprichoso | `#1E3A6E` | `#E3E9F5` |
-| `beatriz` | Beatriz | a meticulosa | `#7A2340` | `#F6E4EA` |
-| `caio` | Caio | o esforçado | `#2E6B4F` | `#E2F0E8` |
-| `helena` | Helena | a ágil | `#0F6670` | `#DDF0F1` |
-| `joaquim` | Joaquim | o veterano do 12º semestre | `#5B3F8C` | `#ECE6F5` |
+Desenhos (estilo giz, fundo transparente, roupa em grafite neutro; o círculo de fundo é pintado na cor "fundo
+claro" escolhida). Arquivos `estagiario-<icone>.png` (256 px) em `/mnt/project-files/design/estagiarios/`.
+"Feminino" só decide "Sua estagiária" em vez de "Seu estagiário".
+
+| `estagiario_icone` | Desenho | Feminino |
+| --- | --- | --- |
+| `penteado` | Cabelo penteado de lado e óculos quadrados | não |
+| `coque` | Coque e óculos redondos | sim |
+| `cachos` | Cabelo cacheado e crachá | não |
+| `chanel` | Cabelo chanel ruivo e sardas | sim |
+| `careca` | Careca com barba grisalha e gravata-borboleta | não |
+
+Cores (texto branco sobre a cor principal passa de 4,5:1):
+
+| `estagiario_cor` | Nome | Cor principal | Fundo claro |
+| --- | --- | --- | --- |
+| `marinho` | Marinho | `#1E3A6E` | `#E3E9F5` |
+| `vinho` | Vinho | `#7A2340` | `#F6E4EA` |
+| `verde` | Verde | `#2E6B4F` | `#E2F0E8` |
+| `petroleo` | Petróleo | `#0F6670` | `#DDF0F1` |
+| `ameixa` | Ameixa | `#5B3F8C` | `#ECE6F5` |
+| `grafite` | Grafite | `#3F4654` | `#E8EAEE` |
+| `terracota` | Terracota | `#9A3F1F` | `#F7E5DD` |
+| `oliva` | Oliva | `#545A1C` | `#EEEFDC` |
 
 E-mail diário: remetente "`<Nome>`, seu estagiário" (ou "sua estagiária"); assunto "Chefe, N publicações hoje (M com prazo ou audiência)"
-(sem a parte entre parênteses quando M = 0; "Chefe, nada novo hoje" quando N = 0); cabeçalho na cor do estagiário
-com o "perfil" dele: foto à esquerda (PNG redondo de 72 px, anexo inline `cid:`, arquivos `estagiario-<id>.png` em
-`/mnt/project-files/design/estagiarios/`; e-mail não mostra SVG) e, à direita, o nome em destaque, "Seu estagiário ·
-<jeito>" ("Sua estagiária" para Beatriz e Helena) e, menor, "Digníssimo Estagiário · Resumo de <data>";
+(sem a parte entre parênteses quando M = 0; "Chefe, nada novo hoje" quando N = 0); cabeçalho na cor principal
+com o "perfil" do estagiário: foto à esquerda (PNG redondo de 72 px, anexo inline `cid:`: o desenho sobre um círculo
+no fundo claro da cor escolhida; e-mail não mostra SVG) e, à direita, o nome em destaque, "Seu estagiário"
+("Sua estagiária" nos desenhos femininos) e, menor, "Digníssimo Estagiário · Resumo de <data>";
 fecho "Respeitosamente, `<Nome>`". Destaques de prazo/audiência em âmbar (`#8A5A00` sobre `#FFF4DC`), sempre com
 "confira no texto". Rodapé: os prazos são encontrados automaticamente no texto; confira a publicação original.
 
