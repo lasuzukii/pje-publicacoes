@@ -55,7 +55,9 @@ igual em qualquer lugar e em qualquer aparelho.
 | `app/services/estagiarios.py` | Nome, ícone e cor do estagiário; destaque e cálculo de prazos no texto. |
 | `app/scheduler.py` | Tarefa em segundo plano que dispara o resumo todo dia na hora configurada (fuso America/Sao_Paulo). |
 | `app/routers/*` | Endpoints REST, um arquivo por assunto: `perfis`, `publicacoes`, `pastas`, `anexos`, `busca`, `email`, `sistema`. |
-| `app/deps.py` | Conexão por requisição, chave de acesso, erros padronizados e `perfil_ou_404`/`publicacao_ou_404`. |
+| `app/deps.py` | Conexão por requisição, erros padronizados e `perfil_ou_404`/`publicacao_ou_404`. |
+| `app/auth.py` | Quem chama: token do Cognito (`Authorization: Bearer`, confere com as chaves públicas do Cognito) ou a chave de administração; bloqueia perfil de outro escritório. |
+| `app/repositories/contas.py` + `app/routers/conta.py` | Pessoas, escritórios (ou conta individual), convites e importação dos perfis antigos. |
 | `app/main.py` | Monta o FastAPI, CORS, autenticação por chave, inicia o agendador. |
 
 ### 3.2 App Flutter (`frontend/`)
@@ -107,7 +109,8 @@ test/
 ```
 
 Regras do app:
-- Toda chamada HTTP passa por `core/api_client.dart` (põe `X-API-Key`, converte erros do contrato em `ApiException(codigo, mensagem)`).
+- Toda chamada HTTP passa por `core/api_client.dart` (põe o token do login ou a `X-API-Key`, renova o token uma vez depois de um 401, converte erros do contrato em `ApiException(codigo, mensagem)`).
+- Login: `core/login.dart` (`ServicoLogin`; `LoginCognito` usa `flutter_web_auth_2` com PKCE no navegador do sistema). Tokens e a última conta ficam no aparelho (`ConfigStore`). As rotas `/api/conta` ficam em `data/repositories/conta_repository.dart` (`ContaRepository`), separadas de `PjeRepository` porque só existem com login. Telas: `features/conta/` (entrada e Minha conta). A cópia offline é separada por pessoa (`<servidor>#<conta>`).
 - As telas só conhecem `PjeRepository` (via `SessaoController.repo`); `HttpPjeRepository` implementa, `FakePjeRepository` (em `lib/`, usado no modo demonstração e nos testes) simula com as mesmas regras e erros do servidor.
 - Layout responsivo: largura < 700 px → `NavigationBar` inferior; ≥ 700 px → `NavigationRail` lateral. Conteúdo limitado a 960 px de largura. Na busca ao vivo, ≥ 1000 px mostra formulário e resultados lado a lado; no celular o formulário recolhe depois de buscar.
 - Textos da interface em português, sem jargão ("Hoje", "Buscar", "Salvas", "Geral", "Perfil").
@@ -129,6 +132,9 @@ publicacoes(id [id do PJe], data_disponibilizacao, tribunal, tipo_comunicacao, o
             texto_html, texto, destinatarios_json, advogados_json, criado_em)
 publicacoes_fts(texto, numero_processo, orgao, classe, tribunal)   -- índice de busca
 perfil_publicacao(perfil_id, publicacao_id, lida, favorita, nota, encontrada_em)
+escritorios(id, nome, tipo ['individual'|'escritorio'], criado_em)       -- perfis.escritorio_id aponta para cá
+usuarios(id, sub [Cognito], email, nome, foto_url, escritorio_id, papel ['dono'|'membro'], perfil_id, ...)
+convites(id, escritorio_id, email, codigo, criado_por, criado_em, aceito_em)
 resumos(id, perfil_id, data, total, novas, enviado_email_em, criado_em)
 ```
 
@@ -204,3 +210,15 @@ Arrastar a lista para baixo em Hoje/Buscar → `POST /sincronizar` → mostra "X
 - Backend: `pytest` com respostas reais simuladas (fixtures JSON no formato do PJe) — cliente, sincronização, deduplicação, busca FTS, resumo, agendador, autenticação.
 - App: testes de widget simulando o uso real (primeiro acesso, criar perfil, buscar por texto, filtrar por data, marcar lida, busca ao vivo, mensagens de erro), testes de usabilidade em 4 tamanhos de tela (320 px a 1366 px), texto ampliado, estados de carregando/vazio/erro e diretrizes de acessibilidade (alvos de toque, rótulos, contraste). `test/integracao/` roda o fluxo completo contra o backend real (`PJE_FONTE=fixtures`).
 - Validação real: `deploy/validar.sh` roda no servidor e confere a busca de verdade no PJe.
+
+## Login e cópia de segurança na AWS
+
+```
+ App ──(1) tela de entrada (Google ou e-mail)──▶ Amazon Cognito (sa-east-1, grátis até 10 mil pessoas/mês)
+  │  ◀──(2) id_token (1 h) + refresh_token (90 dias)─┘
+  └──(3) Authorization: Bearer id_token ──▶ Backend (EC2) ── confere a assinatura com as chaves do Cognito
+                                              │
+                                              └── todo dia 03:30: backup do banco + anexos ──▶ S3 (60 dias)
+```
+Os dados continuam no servidor (SQLite); o Cognito só cuida de quem é a pessoa. Tudo é criado pela pilha
+`deploy/aws/dignissimo.yaml`; o passo a passo para a dona do projeto está em `docs/LOGIN-AWS.md`.

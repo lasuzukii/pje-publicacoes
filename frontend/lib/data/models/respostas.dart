@@ -1,3 +1,4 @@
+import '../../core/login.dart';
 import '../../core/formatos.dart';
 import 'publicacao.dart';
 
@@ -117,7 +118,11 @@ class Saude {
     this.emailAtivo = false,
     this.pjeAlcancavel,
     this.pjeMensagem,
+    this.login,
   });
+
+  /// Tela de entrada do Cognito; null = servidor só com chave de acesso.
+  final ConfigLogin? login;
 
   final String status;
   final String versao;
@@ -139,6 +144,7 @@ class Saude {
       emailAtivo: j['email_ativo'] as bool? ?? false,
       pjeAlcancavel: pje is Map ? pje['alcancavel'] as bool? : null,
       pjeMensagem: pje is Map ? pje['mensagem'] as String? : null,
+      login: ConfigLogin.fromJson(j['login']),
     );
   }
 }

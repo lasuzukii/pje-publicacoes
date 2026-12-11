@@ -10,6 +10,7 @@ import 'core/erros.dart';
 import 'core/estagiarios.dart';
 import 'core/tema.dart';
 import 'features/configuracao/configuracao_page.dart';
+import 'features/conta/entrar_page.dart';
 import 'features/exportar/exportador_pdf.dart';
 import 'features/perfil/perfil_form_page.dart';
 import 'features/sessao/sessao_controller.dart';
@@ -73,6 +74,7 @@ class _Entrada extends StatelessWidget {
       EtapaSessao.iniciando => const Scaffold(
         body: Carregando(mensagem: 'Conectando ao servidor...'),
       ),
+      EtapaSessao.entrar => const EntrarPage(),
       EtapaSessao.configuracao => const ConfiguracaoPage(),
       EtapaSessao.erroConexao => const _ErroConexao(),
       EtapaSessao.novoPerfil => const PerfilFormPage(primeiroAcesso: true),

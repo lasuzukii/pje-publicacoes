@@ -9,12 +9,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from .auth import ator_atual, verificador_padrao
 from .config import CHAVE_PADRAO, VERSAO, Config, carregar_config
 from .db import iniciar_banco
-from .deps import exigir_chave
 from .pje_client import PjeClient, PjeErro, criar_cliente
 from .relogio import Relogio
-from .routers import anexos, anotacoes, busca, email, pastas, perfis, publicacoes, sistema
+from .routers import anexos, anotacoes, busca, conta, email, pastas, perfis, publicacoes, sistema
 from .scheduler import Agendador
 from .services import resumo as resumo_srv
 from .services.email import enviar_email
@@ -28,6 +28,7 @@ def criar_app(
     cliente: PjeClient | None = None,
     relogio: Relogio | None = None,
     enviador=None,
+    verificador=None,
 ) -> FastAPI:
     cfg = config or carregar_config()
     if cfg.api_key == CHAVE_PADRAO and cfg.pje_fonte == "api":
@@ -52,6 +53,7 @@ def criar_app(
     app.state.relogio = rel
     app.state.cliente = cli
     app.state.enviador = env
+    app.state.verificador = verificador or verificador_padrao(cfg)
 
     app.add_middleware(
         CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"], expose_headers=["*"]
@@ -75,8 +77,8 @@ def criar_app(
         )
 
     app.include_router(sistema.router, prefix="/api")
-    protegido = [Depends(exigir_chave)]
-    for modulo in (perfis, publicacoes, pastas, anexos, anotacoes, busca, email):
+    protegido = [Depends(ator_atual)]
+    for modulo in (conta, perfis, publicacoes, pastas, anexos, anotacoes, busca, email):
         app.include_router(modulo.router, prefix="/api", dependencies=protegido)
     return app
 

@@ -9,6 +9,11 @@ class ApiException implements Exception {
   final int? status;
 
   bool get chaveInvalida => codigo == CodigosErro.chaveInvalida;
+
+  /// Login vencido ou cancelado no servidor: volta para a tela de entrada.
+  bool get sessaoExpirada =>
+      codigo == CodigosErro.sessaoExpirada ||
+      codigo == CodigosErro.loginNecessario;
   bool get semConexao => codigo == CodigosErro.semConexao;
 
   /// Falha de rede (servidor inalcançável ou lento): o app passa a usar os
@@ -36,6 +41,8 @@ class ApiException implements Exception {
 
 abstract final class CodigosErro {
   static const chaveInvalida = 'chave_invalida';
+  static const sessaoExpirada = 'sessao_expirada';
+  static const loginNecessario = 'login_necessario';
   static const naoEncontrado = 'nao_encontrado';
   static const originalIndisponivel = 'original_indisponivel';
   static const parametrosInvalidos = 'parametros_invalidos';
@@ -54,6 +61,7 @@ abstract final class MensagensErro {
   static const tempoEsgotado =
       'O servidor demorou demais para responder. Tente de novo.';
   static const chaveInvalida = 'Chave de acesso incorreta.';
+  static const sessaoExpirada = 'Sua sessão expirou. Entre de novo.';
   static const naoEncontrado = 'Não encontrado.';
   static const dadosInvalidos = 'Dados inválidos.';
   static const pjeLimite = 'O PJe pediu para esperar. Tente em instantes.';

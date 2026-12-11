@@ -4,6 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Response
 
 from .. import repositories as repo
+from ..auth import Ator, ator_atual
 from ..deps import get_conn, get_estado, nao_encontrado, publicacao_ou_404
 from ..schemas import AnotacaoEntrada
 from .anexos import caminho_anexo
@@ -20,12 +21,13 @@ def _anotacao_ou_404(conn, perfil_id: int, pub_id: int, anot_id: int) -> dict:
 
 
 @router.post("/{perfil_id}/publicacoes/{pub_id}/anotacoes", status_code=201)
-def criar(perfil_id: int, pub_id: int, dados: AnotacaoEntrada, conn=Depends(get_conn), estado=Depends(get_estado)):
+def criar(perfil_id: int, pub_id: int, dados: AnotacaoEntrada, conn=Depends(get_conn), estado=Depends(get_estado),
+          ator: Ator = Depends(ator_atual)):
     pub = publicacao_ou_404(conn, perfil_id, pub_id)
     agora = estado.relogio.agora_iso()
     if not pub["salva"]:  # veio da busca ao vivo: guarda no perfil primeiro
         repo.vincular(conn, perfil_id, [pub_id], agora)
-    anot_id = repo.criar_anotacao(conn, perfil_id, pub_id, dados.texto, agora, autor=None)  # autor: vem com o login
+    anot_id = repo.criar_anotacao(conn, perfil_id, pub_id, dados.texto, agora, autor=ator.autor)
     repo.sincronizar_nota(conn, perfil_id, pub_id)
     return repo.obter_anotacao(conn, perfil_id, pub_id, anot_id)
 

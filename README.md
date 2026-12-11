@@ -10,6 +10,7 @@ tudo o que sai com o nome/OAB do advogado.
 - **Servidor** (`backend/`): Python FastAPI + SQLite, roda no EC2 em São Paulo (a API do PJe só aceita IP do Brasil).
 - **Implantação** (`deploy/`): script de instalação do servidor (systemd + nginx).
 - **Documentação** (`docs/`): [Arquitetura](docs/ARQUITETURA.md) e [Contrato da API](docs/API.md).
+- **Login e backup na AWS**: passo a passo em [docs/LOGIN-AWS.md](docs/LOGIN-AWS.md) (Google ou e-mail pelo Amazon Cognito, contas de escritório, cópia diária no S3).
 
 ## Rodar o backend localmente
 ```bash

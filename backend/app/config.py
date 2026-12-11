@@ -37,6 +37,15 @@ class Config:
     pje_fonte: str  # "api" (padrão) ou "fixtures" (dados de exemplo, sem rede)
 
     app_url: str = ""  # endereço da versão web (botão "Abrir no app" do e-mail)
+    # login de cada pessoa (Amazon Cognito, com Google e e-mail/senha). Vazio = só a chave de acesso.
+    cognito_regiao: str = ""
+    cognito_pool_id: str = ""
+    cognito_cliente_id: str = ""
+    cognito_dominio: str = ""  # ex. dignissimo.auth.sa-east-1.amazoncognito.com (tela de entrada)
+
+    @property
+    def login_ativo(self) -> bool:
+        return bool(self.cognito_regiao and self.cognito_pool_id and self.cognito_cliente_id)
 
     @property
     def anexos_dir(self) -> str:
@@ -64,4 +73,8 @@ def carregar_config() -> Config:
         agendador_ativo=e("AGENDADOR_ATIVO", "1") == "1",
         app_url=e("APP_URL", ""),
         pje_fonte=e("PJE_FONTE", "api"),
+        cognito_regiao=e("COGNITO_REGIAO", ""),
+        cognito_pool_id=e("COGNITO_POOL_ID", ""),
+        cognito_cliente_id=e("COGNITO_CLIENTE_ID", ""),
+        cognito_dominio=e("COGNITO_DOMINIO", ""),
     )

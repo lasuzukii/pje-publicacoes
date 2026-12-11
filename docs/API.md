@@ -5,7 +5,9 @@ Flutter (`frontend/`). Qualquer mudança aqui precisa ser feita nos dois lados.
 
 - Base: `http://<servidor>/api` (no EC2: `http://52.67.160.198/api`; local: `http://localhost:8000/api`).
 - Formato: JSON UTF-8. Datas: `AAAA-MM-DD`. Data/hora: ISO 8601 (`2026-12-10T07:00:03-03:00`).
-- Autenticação: cabeçalho `X-API-Key: <chave>` em todas as rotas, **exceto** `GET /api/saude`.
+- Autenticação, em todas as rotas **exceto** `GET /api/saude` (ver "Contas, login e escritório"):
+  - `Authorization: Bearer <id_token>` do Amazon Cognito (login com Google ou e-mail/senha): a pessoa só vê os perfis do seu escritório;
+  - ou `X-API-Key: <chave>` (administração da dona do servidor; vê tudo).
 - Nomes de campos em `snake_case`, em português.
 
 ## Erros
@@ -18,7 +20,10 @@ Todo erro devolve status HTTP ≠ 2xx e o corpo:
 
 | HTTP | `codigo` | Quando | O que o app mostra |
 |---|---|---|---|
-| 401 | `chave_invalida` | Falta/errada `X-API-Key` | "Chave de acesso incorreta" + botão para Configuração |
+| 401 | `chave_invalida` | Falta/errada `X-API-Key` (e sem token) | "Chave de acesso incorreta" + botão para Configuração |
+| 401 | `sessao_expirada` | Token do login vencido/inválido | o app renova o token uma vez; se falhar, volta à tela de entrada |
+| 401 | `login_necessario` | Rota de `/api/conta` chamada só com a chave | "Entre com sua conta" |
+| 403 | `somente_dono` | Membro tentou convidar, remover ou renomear o escritório | a `mensagem` do servidor |
 | 404 | `nao_encontrado` | Perfil/publicação não existe | "Não encontrado" |
 | 422 | `parametros_invalidos` | Filtro inválido (ex.: `inicio` > `fim`, busca sem filtro) | a `mensagem` do servidor |
 | 503 | `pje_limite` | PJe devolveu 429 mesmo após novas tentativas | "O PJe pediu para esperar. Tente em instantes." |
@@ -177,8 +182,11 @@ Regra comum ao app (`frontend/lib/core/prazos.dart`) e ao servidor (contagem do 
 ### Saude
 ```json
 { "status": "ok", "versao": "1.0.0", "hora_servidor": "2026-12-10T20:00:00-03:00", "fuso": "America/Sao_Paulo",
-  "resumo_hora": "07:00", "email_ativo": false, "pje": null }
+  "resumo_hora": "07:00", "email_ativo": false, "pje": null,
+  "login": { "regiao": "sa-east-1", "dominio": "dignissimo-estagiario.auth.sa-east-1.amazoncognito.com",
+             "cliente_id": "abc123" } }
 ```
+`login` é `null` quando o servidor não tem login configurado (só chave de acesso).
 `pje` é `null`, ou com `?verificar_pje=1`: `{ "alcancavel": true, "mensagem": "OK" }`.
 
 ## Rotas
@@ -350,3 +358,54 @@ Erros: 422 (e-mail não configurado, destinatário inválido, anexos grandes dem
 ### No app (sem rota nova)
 WhatsApp (compartilhar/wa.me), abrir no site (`link`), PDF da publicação e **zip da pasta** (PDFs + anexos baixados)
 são feitos no próprio app. O perfil do estagiário é editado tocando na foto dele.
+
+## Contas, login e escritório
+
+**Login.** O app abre a tela de entrada do Cognito (`https://<login.dominio>/oauth2/authorize`, OAuth 2 com PKCE,
+`lang=pt-BR`; com `identity_provider=Google` para ir direto ao Google), troca o código por tokens em
+`/oauth2/token` e manda o `id_token` em `Authorization: Bearer`. O servidor confere assinatura, `aud` (= `cliente_id`),
+`iss` e `token_use = "id"`. Endereços de volta: `dignissimo://login` (Android/iPhone), `http://localhost:43823/`
+(Windows) e `https://<endereço web>/auth.html` (navegador).
+
+**Primeiro login** cria a pessoa e uma conta **individual** com ela como `dono`. O 1º perfil que ela cria vira a
+OAB dela (`perfil_id`). Perfis criados com login pertencem ao escritório de quem criou; com a chave, ficam sem
+escritório até alguém importar.
+
+**Escritório.** Todas as pessoas do mesmo escritório veem os mesmos perfis, publicações, pastas e anotações.
+Cada anotação guarda o autor (`autor.id` = `Conta.id`). O app abre o resumo do dia na OAB da pessoa logada
+(`perfil_id`) e usa `escritorio.membros` para o filtro "Advogado" (`perfil_id` do membro nas publicações,
+`autor_id` nas anotações). Perfil de outro escritório → `404 nao_encontrado` (também em `GET /api/busca?perfil_id=`).
+
+### Conta
+```json
+{ "id": "u_12", "nome": "Maria Souza", "email": "maria@ex.com", "foto_url": "https://...", "papel": "dono",
+  "perfil_id": 3,
+  "escritorio": { "id": 5, "nome": "Souza & Lima", "tipo": "escritorio",
+                  "membros": [ { "id": "u_12", "nome": "Maria Souza", "email": "maria@ex.com", "foto_url": null,
+                                 "papel": "dono", "perfil_id": 3 } ] },
+  "convites_recebidos": [ { "id": 7, "email": "maria@ex.com", "codigo": "K7M2QX9P", "criado_em": "...",
+                            "escritorio": "Outro Escritório" } ] }
+```
+`papel`: `dono` (administra) ou `membro`. `tipo`: `individual` ou `escritorio` (vira `escritorio` no 1º convite).
+
+### Convite
+```json
+{ "id": 7, "email": "joao@ex.com", "codigo": "K7M2QX9P", "criado_em": "2026-12-11T15:00:00-03:00", "email_enviado": true }
+```
+Código de 8 letras/números (sem 0/O/1/I). Só vale para quem entrar com o **mesmo e-mail** do convite.
+Com SMTP configurado, o servidor manda o convite por e-mail (link `<APP_URL>/#/convite/<codigo>`).
+
+| Método | Rota | Corpo | Resposta |
+|---|---|---|---|
+| GET | `/api/conta` | — | `Conta` (cria a pessoa no 1º acesso) |
+| PUT | `/api/conta` | `{ "nome"?: str, "perfil_id"?: int \| null }` (`perfil_id` precisa ser do escritório) | `Conta` |
+| PUT | `/api/conta/escritorio` | `{ "nome"?: str, "tipo"?: "individual" \| "escritorio" }` (só dono) | `Conta` |
+| GET | `/api/conta/convites` | — (só dono) | `[Convite]` pendentes |
+| POST | `/api/conta/convites` | `{ "email": "..." }` (só dono; repetir devolve o mesmo convite) | `201 Convite` |
+| DELETE | `/api/conta/convites/{id}` | — (só dono) | `204` |
+| POST | `/api/conta/convites/aceitar` | `{ "codigo": "..." }` | `Conta` (agora no escritório; `404 convite_invalido` se não for do seu e-mail) |
+| DELETE | `/api/conta/membros/{id}` | — dono remove alguém, ou a pessoa sai (`id` = o dela). O dono não sai. | `204` |
+| POST | `/api/conta/importar` | — exige token **e** `X-API-Key` (só dono) | `{ "importados": n }` |
+
+Ao aceitar um convite, quem era o único numa conta individual leva os perfis dela para o escritório; quem sai ou
+é removido volta para uma conta individual nova e vazia (a OAB fica no escritório).

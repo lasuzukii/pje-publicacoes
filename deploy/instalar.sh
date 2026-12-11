@@ -108,15 +108,15 @@ systemctl enable -q pje-backend
 systemctl enable -q --now pje-backup.timer
 systemctl restart pje-backend
 
-passo "6/7 Nginx (porta 80)"
+passo "6/7 Nginx (porta 80 e, com domínio, HTTPS na 443)"
 [ -f "$WEB/index.html" ] || cat > "$WEB/index.html" <<HTML
 <!doctype html><meta charset="utf-8"><title>Digníssimo Estagiário</title>
 <p style="font-family:sans-serif">Servidor do Digníssimo Estagiário no ar. A API está em <a href="/api/saude">/api/saude</a>.</p>
 HTML
-cat > /etc/nginx/sites-available/pje-app <<'NGINX'
-server {
-    listen 80 default_server;
-    server_name _;
+mkdir -p /var/www/acme  # validação do certificado (Let's Encrypt)
+DOMINIO=$(grep '^DOMINIO=' "$ENV_FILE" | cut -d= -f2- || true)
+CERT=/etc/letsencrypt/live/$DOMINIO
+API=$(cat <<'LOC'
     client_max_body_size 12m;
     server_tokens off;
     add_header X-Content-Type-Options nosniff always;
@@ -129,10 +129,12 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_read_timeout 300s;
     }
-
+LOC
+)
+SITE=$(cat <<'LOC'
     # arquivos que dizem ao navegador qual versão do app usar: sempre confere com o servidor,
     # para a atualização aparecer sem precisar limpar o cache
-    location ~* ^/(index\.html|flutter_service_worker\.js|flutter_bootstrap\.js|flutter\.js|main\.dart\.js|version\.json|manifest\.json)$ {
+    location ~* ^/(index\.html|auth\.html|flutter_service_worker\.js|flutter_bootstrap\.js|flutter\.js|main\.dart\.js|version\.json|manifest\.json)$ {
         root /opt/pje-app/web;
         add_header Cache-Control "no-cache" always;
         add_header X-Content-Type-Options nosniff always;
@@ -143,8 +145,48 @@ server {
         root /opt/pje-app/web;
         try_files $uri $uri/ /index.html;
     }
+LOC
+)
+ACME='    location /.well-known/acme-challenge/ { root /var/www/acme; }'
+if [ -n "$DOMINIO" ] && [ -f "$CERT/fullchain.pem" ]; then
+  # HTTPS: o app e o login usam https://DOMINIO. A API no IP antigo (http) continua funcionando
+  # para os apps já instalados (eles passam sozinhos para o HTTPS); a versão web vai para o HTTPS.
+  cat > /etc/nginx/sites-available/pje-app <<NGINX
+server {
+    listen 80 default_server;
+    server_name _;
+$ACME
+$API
+    location / { return 301 https://$DOMINIO\$request_uri; }
+}
+server {
+    listen 80;
+    server_name $DOMINIO;
+$ACME
+    location / { return 301 https://\$host\$request_uri; }
+}
+server {
+    listen 443 ssl http2;
+    server_name $DOMINIO;
+    ssl_certificate $CERT/fullchain.pem;
+    ssl_certificate_key $CERT/privkey.pem;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+$API
+$SITE
 }
 NGINX
+  sed -i "s#^APP_URL=.*#APP_URL=https://$DOMINIO#" "$ENV_FILE"
+else
+  cat > /etc/nginx/sites-available/pje-app <<NGINX
+server {
+    listen 80 default_server;
+    server_name _;
+$ACME
+$API
+$SITE
+}
+NGINX
+fi
 ln -sf /etc/nginx/sites-available/pje-app /etc/nginx/sites-enabled/pje-app
 rm -f /etc/nginx/sites-enabled/default
 nginx -t -q && systemctl reload nginx

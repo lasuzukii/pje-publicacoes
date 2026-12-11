@@ -9,12 +9,17 @@ import 'package:http_parser/http_parser.dart';
 import 'erros.dart';
 import 'formatos.dart';
 
-/// Único ponto do app que faz HTTP. Põe a `X-API-Key`, monta a URL
-/// `<servidor>/api/...` e converte erros do contrato em [ApiException].
+/// Entrega o token de login (`Authorization: Bearer`). Com [renovar], troca
+/// por um novo (depois de um 401). Devolve null quando não há login.
+typedef FonteToken = Future<String?> Function({bool renovar});
+
+/// Único ponto do app que faz HTTP. Põe o token de login (ou a `X-API-Key`),
+/// monta a URL `<servidor>/api/...` e converte erros do contrato em [ApiException].
 class ApiClient {
   ApiClient({
     required String servidor,
     required this.chave,
+    this.token,
     http.Client? cliente,
     this.tempoLimite = const Duration(seconds: 60),
   })  : servidor = normalizarServidor(servidor),
@@ -22,6 +27,7 @@ class ApiClient {
 
   final String servidor;
   final String chave;
+  final FonteToken? token;
   final Duration tempoLimite;
   final http.Client _cliente;
 
@@ -91,15 +97,17 @@ class ApiClient {
     Duration? tempo,
   }) async {
     final uri = montarUri(caminho, parametros);
-    final req = http.Request(metodo, uri)
-      ..headers['Accept'] = 'application/json'
-      ..headers['X-API-Key'] = chave;
-    if (corpo != null) {
-      req.headers['Content-Type'] = 'application/json; charset=utf-8';
-      req.bodyBytes = utf8.encode(jsonEncode(corpo));
+    http.Request montar() {
+      final req = http.Request(metodo, uri)
+        ..headers['Accept'] = 'application/json';
+      if (corpo != null) {
+        req.headers['Content-Type'] = 'application/json; charset=utf-8';
+        req.bodyBytes = utf8.encode(jsonEncode(corpo));
+      }
+      return req;
     }
 
-    final resp = await _executar(req, tempo);
+    final resp = await _executarComLogin(montar, tempo);
     return _lerJson(resp);
   }
 
@@ -111,21 +119,22 @@ class ApiClient {
       String tipo = 'application/octet-stream',
       Map<String, String> campos = const {},
       Duration? tempoLimite}) async {
-    final req = http.MultipartRequest('POST', montarUri(caminho))
-      ..headers['Accept'] = 'application/json'
-      ..headers['X-API-Key'] = chave
-      ..fields.addAll(campos)
-      ..files.add(http.MultipartFile.fromBytes(campo, bytes,
-          filename: nome, contentType: _tipoMidia(tipo)));
-    final resp = await _executar(req, tempoLimite ?? const Duration(minutes: 2));
+    http.MultipartRequest montar() =>
+        http.MultipartRequest('POST', montarUri(caminho))
+          ..headers['Accept'] = 'application/json'
+          ..fields.addAll(campos)
+          ..files.add(http.MultipartFile.fromBytes(campo, bytes,
+              filename: nome, contentType: _tipoMidia(tipo)));
+    final resp = await _executarComLogin(
+        montar, tempoLimite ?? const Duration(minutes: 2));
     return _lerJson(resp);
   }
 
   /// Baixa um arquivo (bytes crus).
   Future<Uint8List> baixar(String caminho, {Duration? tempoLimite}) async {
-    final req = http.Request('GET', montarUri(caminho))
-      ..headers['X-API-Key'] = chave;
-    final resp = await _executar(req, tempoLimite ?? const Duration(minutes: 2));
+    final resp = await _executarComLogin(
+        () => http.Request('GET', montarUri(caminho)),
+        tempoLimite ?? const Duration(minutes: 2));
     if (resp.statusCode >= 200 && resp.statusCode < 300) return resp.bodyBytes;
     _lerJson(resp);
     return resp.bodyBytes;
@@ -137,6 +146,25 @@ class ApiClient {
     } on FormatException {
       return null;
     }
+  }
+
+  /// Põe as credenciais e envia. Se o token venceu (401), renova uma vez e
+  /// repete o pedido.
+  Future<http.Response> _executarComLogin(
+      http.BaseRequest Function() montar, Duration? tempo) async {
+    Future<http.Response> enviar({bool renovar = false}) async {
+      final req = montar();
+      final t = token == null ? null : await token!(renovar: renovar);
+      if (t != null && t.isNotEmpty) req.headers['Authorization'] = 'Bearer $t';
+      if (chave.isNotEmpty) req.headers['X-API-Key'] = chave;
+      return _executar(req, tempo);
+    }
+
+    final resp = await enviar();
+    if (resp.statusCode == 401 && token != null) {
+      return enviar(renovar: true);
+    }
+    return resp;
   }
 
   Future<http.Response> _executar(http.BaseRequest req, Duration? tempo) async {
@@ -196,6 +224,10 @@ class ApiClient {
     }
 
     switch (status) {
+      case 401 when codigo == CodigosErro.sessaoExpirada ||
+            codigo == CodigosErro.loginNecessario:
+        return ApiException(codigo!, mensagem ?? MensagensErro.sessaoExpirada,
+            status: status);
       case 401:
         return ApiException(CodigosErro.chaveInvalida, MensagensErro.chaveInvalida,
             status: status);
