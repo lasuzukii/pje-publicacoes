@@ -109,6 +109,9 @@ void main() {
     test('só texto vale (servidor usa os últimos 30 dias)', () {
       expect(const FiltroBusca(texto: 'tutela').validar(), isNull);
     });
+    test('tribunal sozinho vale', () {
+      expect(const FiltroBusca(tribunal: 'TJSP').validar(), isNull);
+    });
     test('nome basta', () {
       expect(const FiltroBusca(nome: 'Maria').validar(), isNull);
     });

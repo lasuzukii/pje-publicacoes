@@ -546,6 +546,7 @@ class FakePjeRepository implements PjeRepository {
           return true;
         }).map((pub) => _comVinculo(pub, p)).toList()
           ..sort(_ordenar);
-        return _paginar(lista, pagina, 100);
+        // Só período: o PJe devolve no máximo 5 por página.
+        return _paginar(lista, pagina, f.temFiltro ? 100 : 5);
       });
 }

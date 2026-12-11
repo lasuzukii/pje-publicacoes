@@ -237,9 +237,8 @@ class _BuscaPageState extends State<BuscaPage> {
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(
-          'Pesquisa direto no Comunica PJe. Sem período, procura nos últimos '
-          '30 dias. Sem nome, OAB, parte ou processo, o período pode ter até '
-          '${FiltroBusca.maxDiasSemFiltro} dias.',
+          'Pesquisa direto no Comunica PJe. Preencha qualquer campo. '
+          'Sem período, procura nos últimos 30 dias.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         if (temPerfil) ...[
@@ -339,8 +338,8 @@ class _BuscaPageState extends State<BuscaPage> {
           textInputAction: TextInputAction.search,
           onSubmitted: (_) => _buscar(),
           decoration: const InputDecoration(
-              labelText: 'Palavra no texto (opcional)',
-              helperText: 'Funciona melhor junto com nome, OAB ou tribunal',
+              labelText: 'Palavra no texto',
+              helperText: 'Busca do próprio PJe no texto das publicações',
               helperMaxLines: 2,
               border: OutlineInputBorder()),
         ),

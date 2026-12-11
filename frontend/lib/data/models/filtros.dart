@@ -77,11 +77,14 @@ class FiltroBusca {
 
   static const maxDiasSemFiltro = 31;
 
-  bool get temPessoaOuProcesso =>
+  /// Filtros que o PJe aceita sozinhos (docs/API.md, busca ao vivo).
+  bool get temFiltro =>
       nome.trim().isNotEmpty ||
       oab.trim().isNotEmpty ||
       parte.trim().isNotEmpty ||
-      processo.trim().isNotEmpty;
+      processo.trim().isNotEmpty ||
+      tribunal.trim().isNotEmpty ||
+      texto.trim().isNotEmpty;
 
   /// Mesmas regras do servidor (docs/API.md). Devolve a mensagem ou null.
   String? validar() {
@@ -91,12 +94,8 @@ class FiltroBusca {
     if (oab.trim().isNotEmpty && uf.isEmpty) {
       return 'Escolha a UF da OAB.';
     }
-    if (temPessoaOuProcesso) return null;
-    final algumFiltro = texto.trim().isNotEmpty ||
-        tribunal.isNotEmpty ||
-        inicio != null ||
-        fim != null;
-    if (!algumFiltro) {
+    if (temFiltro) return null;
+    if (inicio == null && fim == null) {
       return 'Preencha pelo menos um campo: nome, OAB, parte, nº do processo, '
           'tribunal, período ou palavra.';
     }
@@ -104,7 +103,7 @@ class FiltroBusca {
     if (inicio != null &&
         fim != null &&
         fim!.difference(inicio!).inDays + 1 > maxDiasSemFiltro) {
-      return 'Sem nome, OAB, parte ou processo, o período pode ter no '
+      return 'Só com período (sem outro campo), o período pode ter no '
           'máximo $maxDiasSemFiltro dias.';
     }
     return null;
