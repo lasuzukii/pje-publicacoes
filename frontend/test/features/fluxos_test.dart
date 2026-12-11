@@ -256,7 +256,12 @@ void main() {
       await montarApp(tester, repo: repo);
       await irPara(tester, 'Geral');
       // Tudo aberto, avisa que um campo basta e o botão só liga com algo preenchido.
-      expect(find.byKey(const Key('busca-dica')), findsOneWidget);
+      // A explicação fica no "?" do topo.
+      await tester.tap(find.byKey(const Key('ajuda')).last);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('um campo já basta'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('ajuda-entendi')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('busca-parte')), findsOneWidget);
       expect(find.byKey(const Key('busca-texto')), findsOneWidget);
       expect(find.byKey(const Key('botao-buscar-pje')), findsOneWidget);

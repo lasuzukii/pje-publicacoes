@@ -2,6 +2,8 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/ajudas.dart';
+import '../../shared/widgets/ajuda.dart';
 import '../../core/erros.dart';
 import '../../shared/widgets/escolha_estagiario.dart';
 import '../../core/formatos.dart';
@@ -157,6 +159,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
       appBar: AppBar(
         title: Text(_data == null ? 'Hoje' : 'Resumo do dia'),
         actions: [
+          const BotaoAjuda(falas: Ajudas.hoje),
           BotaoSelecionar(selecao: _selecao),
           PopupMenuButton<String>(
             tooltip: 'Mais opções',
@@ -202,7 +205,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
 
   Widget _corpo(Resumo? r) {
     if (_carregando && r == null) {
-      return const Carregando(mensagem: 'Um instante, chefe. Separando o resumo...');
+      return const Carregando(mensagem: 'Um instante, doutor. Separando o resumo...');
     }
     if (_erro != null && r == null) {
       return EstadoErro(erro: _erro!, aoTentarDeNovo: recarregar);

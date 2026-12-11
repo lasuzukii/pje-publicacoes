@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/ajudas.dart';
+import '../../shared/widgets/ajuda.dart';
 import '../../core/erros.dart';
 import '../../core/formatos.dart';
 import '../../core/voz.dart';
@@ -11,7 +13,6 @@ import '../../shared/lista_paginada.dart';
 import '../../shared/painel_detalhe.dart';
 import '../../shared/recarregar_ao_mudar.dart';
 import '../../shared/widgets/estados.dart';
-import '../../shared/widgets/fala_estagiario.dart';
 import '../../shared/widgets/filtrar_ordenar.dart';
 import '../../core/prazos.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
@@ -133,6 +134,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       appBar: AppBar(
         title: const Text('Buscar'),
         actions: [
+          const BotaoAjuda(falas: Ajudas.buscar),
           IconButton(
             tooltip: 'Baixar PDF desta lista',
             icon: const Icon(Icons.picture_as_pdf_outlined),
@@ -152,8 +154,6 @@ class _PublicacoesPageState extends State<PublicacoesPage>
         lista: LarguraLimitada(
           child: Column(
             children: [
-              const _Subtitulo(texto: Voz.subtituloPublicacoes,
-              ),
               _filtros(context),
               Expanded(
                 child: ListenableBuilder(
@@ -207,15 +207,6 @@ class _PublicacoesPageState extends State<PublicacoesPage>
             ordem: f.ordem,
             aoOrdenar: _abrirOrdenar,
           ),
-          if (f.ordem == OrdemPublicacoes.prazo)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                textoOrdemPrazo,
-                key: const Key('aviso-ordem-prazo'),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
         ],
       ),
     );
@@ -233,7 +224,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       if (_filtro.ordem == OrdemPublicacoes.prazo && _filtro.vazio) {
         return const EstadoVazio(
           icone: Icons.event_available_outlined,
-          titulo: 'Nenhum prazo por vir, chefe',
+          titulo: 'Nenhum prazo por vir, doutor',
           texto: 'Não achei prazo nem audiência futura nas publicações que separei.',
         );
       }
@@ -313,20 +304,4 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       ],
     );
   }
-}
-
-/// Explica de onde vem o que a aba mostra (Buscar x Geral).
-class _Subtitulo extends StatelessWidget {
-  const _Subtitulo({required this.texto});
-  final String texto;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 16, 4),
-        child: FalaEstagiario(
-          texto: texto,
-          chaveTexto: const Key('subtitulo-aba'),
-          tamanhoFoto: 32,
-        ),
-      );
 }

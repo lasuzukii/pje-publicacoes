@@ -220,7 +220,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('ordem-prazo')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('aviso-ordem-prazo')), findsOneWidget);
+
       expect(find.widgetWithText(FilledButton, 'Prazo mais próximo'), findsOneWidget);
       // Na lista aparece a data, não os dias.
       expect(find.textContaining(RegExp(r'Prazo: \d+ dia')), findsNothing);
@@ -230,7 +230,7 @@ void main() {
       await tester.tap(find.byKey(const Key('ordem-data_asc')));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(FilledButton, 'Mais antigas primeiro'), findsOneWidget);
-      expect(find.byKey(const Key('aviso-ordem-prazo')), findsNothing);
+
       expect(tester.takeException(), isNull);
     });
 

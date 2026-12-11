@@ -140,7 +140,7 @@ Future<void> baixarZip(
   final todas = await carregarTodas(context, filtro);
   if (todas == null || !context.mounted) return;
   if (todas.isEmpty) {
-    mostrarAviso(context, 'Não há publicações aqui para pôr no ZIP, chefe.');
+    mostrarAviso(context, 'Não há publicações aqui para pôr no ZIP, doutor.');
     return;
   }
   final perfilId = s.perfil.id;

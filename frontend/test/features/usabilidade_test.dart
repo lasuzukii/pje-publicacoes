@@ -2,7 +2,6 @@
 // carregando/vazio/erro e diretrizes de acessibilidade.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pje_publicacoes/core/voz.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
 import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
 import 'package:pje_publicacoes/features/sessao/sessao_controller.dart';
@@ -72,7 +71,7 @@ void main() {
       // Depois: o formulário vira uma faixa e lista + detalhe ocupam a tela.
       expect(find.text('Alterar busca'), findsOneWidget);
       expect(find.textContaining('resultados'), findsOneWidget);
-      expect(find.text('Escolha uma publicação, chefe'), findsOneWidget);
+      expect(find.text('Escolha uma publicação, patrão'), findsOneWidget);
       await tester.tap(find.byType(PublicacaoCard).first);
       await tester.pumpAndSettle();
       expect(find.byType(PublicacaoDetalhePage), findsOneWidget);
@@ -133,7 +132,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump();
       expect(sessao.etapa, EtapaSessao.pronto);
-      expect(find.text('Um instante, chefe. Separando o resumo...'), findsOneWidget);
+      expect(find.text('Um instante, doutor. Separando o resumo...'), findsOneWidget);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('resumo-frase')), findsOneWidget);
 
@@ -142,7 +141,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
       await tester.pump();
-      expect(find.text('Pesquisando no Diário oficial, chefe...'), findsOneWidget);
+      expect(find.text('Pesquisando no Diário oficial, patrão...'), findsOneWidget);
       await tester.pumpAndSettle();
     });
 
@@ -195,7 +194,7 @@ void main() {
       await tocarNoFormulario(tester, find.byKey(const Key('perfil-salvar')));
       await irPara(tester, 'Buscar');
       expect(find.text('Ainda não separei nada, chefe'), findsOneWidget);
-      expect(find.text(Voz.subtituloPublicacoes), findsOneWidget);
+
       expect(find.widgetWithText(FilledButton, 'Atualizar'), findsOneWidget);
     });
 

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/ajudas.dart';
+import '../../shared/widgets/ajuda.dart';
 import '../../core/formatos.dart';
 import '../../core/prazos.dart';
 import '../../core/voz.dart';
@@ -17,7 +19,6 @@ import '../../shared/widgets/seletores.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
 import '../../shared/selecao.dart';
 import '../exportar/acoes_selecao.dart';
-import '../../shared/widgets/fala_estagiario.dart';
 import '../sessao/sessao_controller.dart';
 
 /// Aba "Geral": busca ao vivo no Comunica PJe, feita pelo servidor.
@@ -239,7 +240,10 @@ class _BuscaPageState extends State<BuscaPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Geral'),
-        actions: [BotaoSelecionar(selecao: _selecao)],
+        actions: [
+          const BotaoAjuda(falas: Ajudas.geral),
+          BotaoSelecionar(selecao: _selecao),
+        ],
       ),
       bottomNavigationBar: BarraSelecao(
         selecao: _selecao,
@@ -347,18 +351,6 @@ class _BuscaPageState extends State<BuscaPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const FalaEstagiario(
-            texto: Voz.subtituloBusca,
-            chaveTexto: Key('subtitulo-aba'),
-            tamanhoFoto: 32,
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'Não precisa preencher tudo: um campo já basta.',
-            key: const Key('busca-dica'),
-            style: tema.textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 12),
           TextField(
             key: const Key('busca-principal'),
             controller: _principal,
@@ -431,8 +423,6 @@ class _BuscaPageState extends State<BuscaPage> {
             onSubmitted: (_) => _buscar(),
             decoration: const InputDecoration(
               labelText: 'Palavra no texto',
-              helperText: 'Funciona melhor junto com nome, OAB ou tribunal',
-              helperMaxLines: 2,
             ),
           ),
           if (_erroFormulario != null) ...[
@@ -482,7 +472,7 @@ class _BuscaPageState extends State<BuscaPage> {
     if (l.carregando) {
       estado = const Padding(
         padding: EdgeInsets.all(32),
-        child: Carregando(mensagem: 'Pesquisando no Diário oficial, chefe...'),
+        child: Carregando(mensagem: 'Pesquisando no Diário oficial, patrão...'),
       );
     } else if (l.erro != null) {
       estado = EstadoErro(erro: l.erro!, aoTentarDeNovo: l.carregar);
@@ -539,13 +529,11 @@ class _BuscaPageState extends State<BuscaPage> {
                   ordem: _ordem,
                   aoOrdenar: _abrirOrdenar,
                 ),
-                if (_ordem == OrdemPublicacoes.prazo)
+                if (_ordem == OrdemPublicacoes.prazo && _organizar(l.itens).isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                      _organizar(l.itens).isEmpty
-                          ? 'Nenhum resultado carregado tem prazo ou audiência por vir.'
-                          : textoOrdemPrazo,
+                      'Nenhum resultado carregado tem prazo ou audiência por vir.',
                       key: const Key('aviso-ordem-prazo'),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),

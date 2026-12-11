@@ -102,7 +102,7 @@ class _ListaComDetalheState extends State<ListaComDetalhe> {
                   return widget.vazio ??
                       const EstadoVazio(
                         icone: Icons.article_outlined,
-                        titulo: 'Escolha uma publicação, chefe',
+                        titulo: 'Escolha uma publicação, patrão',
                         texto: 'Ela abre aqui ao lado, com o texto completo.',
                       );
                 }

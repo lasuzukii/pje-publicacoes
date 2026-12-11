@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/ajudas.dart';
+import '../../shared/widgets/ajuda.dart';
 import '../../core/constantes.dart';
 import '../../core/erros.dart';
 import '../../core/estagiarios.dart';
@@ -119,7 +121,10 @@ class _PerfilPageState extends State<PerfilPage> {
     final outros = sessao.perfis.where((p) => p.id != perfil.id).toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Perfil')),
+      appBar: AppBar(
+        title: const Text('Perfil'),
+        actions: const [BotaoAjuda(falas: Ajudas.perfil)],
+      ),
       body: LarguraLimitada(
         largura: 720,
         child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -184,8 +189,7 @@ class _PerfilPageState extends State<PerfilPage> {
             ),
             subtitle: Text(sessao.offline
                 ? 'Sem internet, chefe. Atualizo quando a conexão voltar.'
-                : 'Para atualizar, arraste a lista para baixo em Hoje ou '
-                    'Buscar. Toque aqui para eu reler um período maior.'),
+                : 'Toque para reler um período maior'),
             enabled: !_sincronizando && !sessao.offline,
             onTap: _escolherSincronizacao,
           ),

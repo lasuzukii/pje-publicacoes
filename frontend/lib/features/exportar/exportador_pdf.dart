@@ -61,7 +61,7 @@ class ExportadorPdf {
       required List<Publicacao> publicacoes,
       required BaixarAnexo baixarAnexo,
       BaixarOriginal? baixarOriginal}) async {
-    mostrarAviso(context, 'Preparando o ZIP, chefe...');
+    mostrarAviso(context, 'Preparando o ZIP, patrão...');
     var anexosFora = 0;
     var originaisFora = 0;
     try {

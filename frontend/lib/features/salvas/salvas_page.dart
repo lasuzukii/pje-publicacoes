@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/ajudas.dart';
+import '../../shared/widgets/ajuda.dart';
 import '../../core/erros.dart';
 import '../../core/formatos.dart';
 import '../../data/models/filtros.dart';
@@ -204,9 +206,7 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
             if (pastas.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(16),
-                child: Text('Nenhuma pasta ainda. Crie pastas para organizar as '
-                    'publicações salvas, por exemplo "Prazos urgentes" ou o nome '
-                    'de um cliente.'),
+                child: Text('Nenhuma pasta ainda.'),
               ),
             for (final x in pastas)
               ListTile(
@@ -238,7 +238,10 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Salvas')),
+      appBar: AppBar(
+        title: const Text('Salvas'),
+        actions: const [BotaoAjuda(falas: Ajudas.salvas)],
+      ),
       body: corpo,
       floatingActionButton: offline
           ? null

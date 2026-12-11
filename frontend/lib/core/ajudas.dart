@@ -1,0 +1,59 @@
+/// Explicações de cada página, ditas pelo estagiário no botão "?" do topo.
+/// O tratamento varia entre doutor, chefe e patrão.
+abstract final class Ajudas {
+  static const hoje = [
+    'Aqui fica o resumo do dia, doutor: tudo o que saiu no Diário com o seu '
+        'nome ou a sua OAB.',
+    'Para eu ler o Diário de novo, é só arrastar a lista para baixo, chefe.',
+    'Toque numa publicação para ler tudo. Segure o dedo em uma para marcar '
+        'várias e fazer ZIP, PDF, pôr em pasta ou compartilhar.',
+    'Quer ver outro dia, patrão? Toque na data.',
+  ];
+
+  static const buscar = [
+    'Aqui eu procuro no que já separei para você, doutor. Funciona até sem '
+        'internet.',
+    'Digite um texto, o número do processo ou algo da sua anotação. Em Filtrar '
+        'dá para escolher a categoria (intimação, citação...), o período, o '
+        'tribunal ou só as não lidas.',
+    'Em Ordenar, chefe, dá para ver o prazo mais próximo primeiro. O prazo em '
+        'dias é aproximado, sem feriados: confira sempre no texto.',
+    'Para procurar em todo o Diário oficial, de qualquer advogado, use a aba '
+        'Geral, patrão. Arrastar a lista para baixo também me faz ler o Diário.',
+  ];
+
+  static const geral = [
+    'Aqui eu procuro em todo o Diário oficial, de qualquer advogado ou parte, '
+        'chefe. Precisa de internet.',
+    'Não precisa preencher tudo, doutor: um campo já basta. O botão Pesquisar '
+        'acende quando já tenho o suficiente.',
+    'A palavra no texto funciona melhor junto com um nome, uma OAB ou um '
+        'tribunal.',
+    'Daqui só fica guardado o que você salvar, patrão.',
+  ];
+
+  static const salvas = [
+    'Aqui ficam as publicações que você salvou, doutor.',
+    'Crie pastas para organizar, chefe: "Prazos urgentes" ou o nome de um '
+        'cliente, por exemplo. A pasta aparece como etiqueta na publicação.',
+    'Nos três pontinhos da pasta dá para baixar um ZIP com os PDFs, os '
+        'documentos originais e os anexos, patrão.',
+  ];
+
+  static const perfil = [
+    'Aqui ficam os seus dados e os meus, doutor. Toque na minha foto para '
+        'mudar meu nome, desenho ou cor.',
+    'Para eu ler o Diário de novo, arraste a lista para baixo em Hoje ou '
+        'Buscar, chefe. Aqui dá para eu reler um período maior.',
+    'Todo dia, no horário escolhido, mando por e-mail tudo o que saiu desde o '
+        'último e-mail, patrão.',
+  ];
+
+  static const detalhe = [
+    'Este é o texto completo da publicação, doutor.',
+    'Em Exportar você compartilha ou baixa o PDF completo, com anotação e '
+        'anexos, ou manda só o link, chefe.',
+    'Na anotação dá para escrever e anexar fotos ou documentos. Fica salvo '
+        'sozinho, patrão.',
+  ];
+}

@@ -1,7 +1,8 @@
 import 'formatos.dart';
 import 'texto.dart';
 
-/// Textos na voz do estagiário. Ele trata o usuário como "chefe", com
+/// Textos na voz do estagiário. Ele varia o tratamento (doutor, chefe,
+/// patrão), com
 /// educação e sem gírias. Erros e prazos: clareza antes de graça.
 abstract final class Voz {
   /// "Olá, doutor Maria." (o mesmo a qualquer hora).
@@ -41,17 +42,11 @@ abstract final class Voz {
     return partes.join(' ');
   }
 
-  static const confiraNoTexto = 'Encontrei isto no texto, chefe. '
+  static const confiraNoTexto = 'Encontrei isto no texto, doutor. '
       'Confira antes de contar o prazo.';
 
-  // Buscar (no que já está guardado) x Geral (ao vivo no Diário oficial).
-  static const subtituloPublicacoes = 'Procuro no que eu já separei para você, '
-      'chefe. Funciona sem internet. Para procurar em todo o Diário, use Geral.';
-  static const subtituloBusca = 'Procuro em todo o Diário oficial, de qualquer '
-      'advogado ou parte, chefe. Precisa de internet; só fica guardado o que '
-      'você salvar.';
   static const nadaNoGuardado =
       'Não achei nada no que já separei. Quer que eu procure no Diário oficial?';
   static const nadaNaBusca =
-      'O Diário não trouxe nada com esses dados, chefe. Tente outro período ou tribunal.';
+      'O Diário não trouxe nada com esses dados, patrão. Tente outro período ou tribunal.';
 }

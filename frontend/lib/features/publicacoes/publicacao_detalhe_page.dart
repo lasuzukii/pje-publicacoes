@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/ajudas.dart';
+import '../../shared/widgets/ajuda.dart';
 import '../../core/erros.dart';
 import '../../core/estagiarios.dart';
 import '../../core/formatos.dart';
@@ -221,7 +223,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
       if (mounted) {
         mostrarAviso(
           context,
-          'Não consegui abrir o arquivo, chefe.',
+          'Não consegui abrir o arquivo, patrão.',
           erro: true,
         );
       }
@@ -231,7 +233,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     if (f.bytes.length > _maxAnexo) {
       mostrarAviso(
         context,
-        'Esse arquivo passa de 10 MB, chefe. Escolha um menor.',
+        'Esse arquivo passa de 10 MB, doutor. Escolha um menor.',
         erro: true,
       );
       return;
@@ -326,7 +328,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
         uri != null &&
         await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      mostrarAviso(context, 'Não consegui abrir o site, chefe.', erro: true);
+      mostrarAviso(context, 'Não consegui abrir o site, doutor.', erro: true);
     }
   }
 
@@ -345,6 +347,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
         automaticallyImplyLeading: !widget.embutido,
         title: const Text('Publicação'),
         actions: [
+          const BotaoAjuda(falas: Ajudas.detalhe),
           // Abrir já marca como lida; o menu só serve para desfazer.
           if (p.salva)
             PopupMenuButton<String>(
