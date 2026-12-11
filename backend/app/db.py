@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS perfis (
     estagiario_nome TEXT NOT NULL DEFAULT 'Pedro',
     estagiario_icone TEXT NOT NULL DEFAULT 'penteado',
     estagiario_cor TEXT NOT NULL DEFAULT 'marinho',
+    resumo_hora TEXT NOT NULL DEFAULT '07:00',
+    ultimo_email_em TEXT,
     criado_em TEXT NOT NULL DEFAULT (datetime('now')),
     ultima_sincronizacao TEXT
 );
@@ -36,6 +38,11 @@ CREATE TABLE IF NOT EXISTS publicacoes (
     texto TEXT NOT NULL DEFAULT '',
     destinatarios_json TEXT NOT NULL DEFAULT '[]',
     advogados_json TEXT NOT NULL DEFAULT '[]',
+    prazo_tipo TEXT,
+    prazo_rotulo TEXT,
+    prazo_data TEXT,
+    prazo_estimada INTEGER,
+    prazo_calculado INTEGER NOT NULL DEFAULT 0,
     criado_em TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_pub_data ON publicacoes(data_disponibilizacao);
@@ -85,6 +92,26 @@ CREATE TABLE IF NOT EXISTS pasta_publicacao (
     FOREIGN KEY (perfil_id, publicacao_id) REFERENCES perfil_publicacao(perfil_id, publicacao_id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS anexos (     -- fotos e documentos do comentário de uma publicação
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    perfil_id INTEGER NOT NULL,
+    publicacao_id INTEGER NOT NULL,
+    nome TEXT NOT NULL,
+    tipo TEXT NOT NULL,
+    tamanho INTEGER NOT NULL,
+    arquivo TEXT NOT NULL,              -- nome do arquivo em disco (pasta de anexos)
+    criado_em TEXT NOT NULL,
+    FOREIGN KEY (perfil_id, publicacao_id) REFERENCES perfil_publicacao(perfil_id, publicacao_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_anexos_pub ON anexos(perfil_id, publicacao_id);
+
+CREATE TABLE IF NOT EXISTS execucoes_perfil (   -- resumo automático já rodou para o perfil neste dia
+    perfil_id INTEGER NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,
+    data TEXT NOT NULL,
+    concluida_em TEXT NOT NULL,
+    PRIMARY KEY (perfil_id, data)
+);
+
 CREATE TABLE IF NOT EXISTS execucoes_resumo (   -- um registro por dia em que o resumo automático rodou
     data TEXT PRIMARY KEY,
     concluida_em TEXT NOT NULL
@@ -112,10 +139,31 @@ def iniciar_banco(caminho: str) -> None:
 def _migrar(conn: sqlite3.Connection) -> None:
     """Ajustes em bancos criados por versões anteriores."""
     colunas = {r["name"] for r in conn.execute("PRAGMA table_info(perfis)")}
-    novas = {"estagiario_nome": "Pedro", "estagiario_icone": "penteado", "estagiario_cor": "marinho"}
+    novas = {"estagiario_nome": "'Pedro'", "estagiario_icone": "'penteado'", "estagiario_cor": "'marinho'",
+             "resumo_hora": "'07:00'"}
     for coluna, padrao in novas.items():
         if coluna not in colunas:
-            conn.execute(f"ALTER TABLE perfis ADD COLUMN {coluna} TEXT NOT NULL DEFAULT '{padrao}'")
+            conn.execute(f"ALTER TABLE perfis ADD COLUMN {coluna} TEXT NOT NULL DEFAULT {padrao}")
+    if "ultimo_email_em" not in colunas:
+        conn.execute("ALTER TABLE perfis ADD COLUMN ultimo_email_em TEXT")
+    col_pub = {r["name"] for r in conn.execute("PRAGMA table_info(publicacoes)")}
+    for coluna, tipo in (("prazo_tipo", "TEXT"), ("prazo_rotulo", "TEXT"), ("prazo_data", "TEXT"),
+                         ("prazo_estimada", "INTEGER"), ("prazo_calculado", "INTEGER NOT NULL DEFAULT 0")):
+        if coluna not in col_pub:
+            conn.execute(f"ALTER TABLE publicacoes ADD COLUMN {coluna} {tipo}")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_pub_prazo ON publicacoes(prazo_data)")
+    from .services.estagiarios import prazo_info
+
+    for r in conn.execute(
+        "SELECT id, texto, data_disponibilizacao FROM publicacoes WHERE prazo_calculado = 0"
+    ).fetchall():
+        info = prazo_info(r["texto"], r["data_disponibilizacao"])
+        conn.execute(
+            "UPDATE publicacoes SET prazo_tipo=?, prazo_rotulo=?, prazo_data=?, prazo_estimada=?, prazo_calculado=1"
+            " WHERE id=?",
+            (info and info["tipo"], info and info["rotulo"], info and info["data"],
+             None if not info else int(info["estimada"]), r["id"]),
+        )
     if "estagiario" in colunas:  # versão com personagens fixos: converte e remove o campo antigo
         from .services.estagiarios import MIGRACAO
 

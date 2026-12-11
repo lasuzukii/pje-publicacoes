@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response
 
@@ -75,9 +76,11 @@ def publicacoes(
     somente_favoritas: bool = False,
     pasta_id: int | None = None,
     sem_pasta: bool = False,
+    ordem: Literal["data_desc", "data_asc", "prazo"] = "data_desc",
     pagina: int = Query(1, ge=1),
     itens_por_pagina: int = Query(20, ge=1, le=100),
     conn=Depends(get_conn),
+    estado=Depends(get_estado),
 ):
     _perfil_ou_404(conn, perfil_id)
     if inicio and fim and inicio > fim:
@@ -85,7 +88,7 @@ def publicacoes(
     return repo.buscar_publicacoes(
         conn, perfil_id, q=q, inicio=inicio.isoformat() if inicio else None, fim=fim.isoformat() if fim else None,
         tribunal=tribunal, somente_nao_lidas=somente_nao_lidas, somente_favoritas=somente_favoritas,
-        pasta_id=pasta_id, sem_pasta=sem_pasta, pagina=pagina, itens_por_pagina=itens_por_pagina,
+        pasta_id=pasta_id, sem_pasta=sem_pasta, ordem=ordem, hoje=estado.relogio.hoje().isoformat(), pagina=pagina, itens_por_pagina=itens_por_pagina,
     )
 
 

@@ -221,3 +221,52 @@ Regras confirmadas na API real do PJe (10/12/2026):
 - `total` é aproximado: o PJe limita a contagem em 10.000 e, filtrando só por tribunal, informa o tamanho da página.
   Use `tem_mais` para decidir se mostra "Carregar mais".
 - Cada item retornado fica guardado no servidor, para que `.../salvar` funcione depois.
+
+## v1.1 (servidor já implementado; combinar no app)
+
+### Perfil
+- `resumo_hora`: `"HH:MM"` (padrão `"07:00"`, horário de Brasília). Opcional no POST/PUT; ausente = mantém; formato inválido → 422.
+- O e-mail diário de cada perfil sai no seu `resumo_hora` e traz **tudo o que foi encontrado desde o último e-mail enviado**
+  (mais as publicações do dia). Se o servidor estiver fora no horário, envia assim que voltar.
+- Campos do estagiário: ver "Estagiários" (`estagiario_nome`, `estagiario_icone`, `estagiario_cor`).
+
+### Publicacao: campos novos
+```json
+"prazo": { "tipo": "prazo", "rotulo": "Prazo: 15 dias", "data": "2026-12-28", "estimada": true },
+"anexos": [ { "id": 7, "nome": "foto.jpg", "tipo": "image/jpeg", "tamanho": 183422, "criado_em": "2026-12-11T01:02:03-03:00" } ]
+```
+- `prazo` é `null` quando o texto não tem prazo/audiência. Audiência: `data` = a do texto, `estimada = false`
+  (`data` pode ser `null` se a data do texto for inválida). Prazo em dias: `data` estimada pelo CPC sem feriados
+  (publicação = 1º dia útil após a disponibilização; contagem a partir do dia útil seguinte; dias úteis pulam sábado e
+  domingo; corridos quando o texto não diz "úteis"; fim em dia não útil vai para o próximo útil), `estimada = true`.
+  O app mostra "aprox." quando `estimada` e mantém "confira no texto".
+- Na busca ao vivo, `anexos` vem sempre `[]`.
+
+### Ordenação
+`GET /api/perfis/{id}/publicacoes` e `GET /api/busca` aceitam `ordem`:
+- `data_desc` (padrão): disponibilização mais recente primeiro;
+- `data_asc`: mais antiga primeiro;
+- `prazo`: só itens com `prazo.data` de hoje em diante, do mais próximo ao mais distante.
+Na busca ao vivo a ordenação vale para a página buscada (o app reordena ao carregar mais páginas). Valor inválido → 422.
+
+### Anexos do comentário
+| Método | Rota | Corpo | Resposta |
+|---|---|---|---|
+| POST | `/api/perfis/{id}/publicacoes/{pub_id}/anexos` | multipart, campo `arquivo` (até 10 MB; jpg, jpeg, png, gif, webp, heic, pdf, doc, docx, xls, xlsx, odt, ods, txt, rtf, csv; até 30 por publicação) | `201 Anexo` (413 `arquivo_grande`; 422 tipo/vazio/limite) |
+| GET | `/api/perfis/{id}/publicacoes/{pub_id}/anexos/{anexo_id}` | — (exige `X-API-Key`) | o arquivo |
+| DELETE | `/api/perfis/{id}/publicacoes/{pub_id}/anexos/{anexo_id}` | — | `204` |
+Anexar a um resultado da busca ao vivo guarda a publicação no perfil.
+
+### Encaminhar por e-mail
+`POST /api/perfis/{id}/publicacoes/{pub_id}/encaminhar`
+```json
+{ "para": ["cliente@x.com"], "mensagem": "opcional, até 2000", "incluir_nota": false, "incluir_anexos": true }
+```
+`para` aceita lista (até 10) ou texto separado por vírgula/ponto e vírgula. Resposta `{ "enviado": true, "para": [...], "anexos": n }`.
+Remetente "`<nome do advogado>` via Digníssimo Estagiário", "Responder para" = e-mail do perfil, corpo na voz do estagiário
+com dados do processo, texto completo, destaque de prazo e (opcional) a anotação e os anexos (máx. 20 MB juntos).
+Erros: 422 (e-mail não configurado, destinatário inválido, anexos grandes demais), 502 `email_falhou`.
+
+### No app (sem rota nova)
+WhatsApp (compartilhar/wa.me), abrir no site (`link`), PDF da publicação e **zip da pasta** (PDFs + anexos baixados)
+são feitos no próprio app. O perfil do estagiário é editado tocando na foto dele.

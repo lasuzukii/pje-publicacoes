@@ -111,7 +111,7 @@ cat > /etc/nginx/sites-available/pje-app <<'NGINX'
 server {
     listen 80 default_server;
     server_name _;
-    client_max_body_size 1m;
+    client_max_body_size 12m;
 
     location /api/ {
         proxy_pass http://127.0.0.1:8000;

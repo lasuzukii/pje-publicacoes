@@ -14,7 +14,7 @@ from .db import iniciar_banco
 from .deps import exigir_chave
 from .pje_client import PjeClient, PjeErro, criar_cliente
 from .relogio import Relogio
-from .routers import busca, email, perfis, sistema
+from .routers import anexos, busca, email, perfis, sistema
 from .scheduler import Agendador
 from .services import resumo as resumo_srv
 from .services.email import enviar_email
@@ -38,10 +38,7 @@ def criar_app(
         iniciar_banco(cfg.db_path)
         ag = None
         if cfg.agendador_ativo:
-            ag = Agendador(
-                cfg.db_path, rel, cfg.resumo_hora,
-                lambda conn: resumo_srv.rodar_resumo_diario(conn, cfg, cli, rel, env),
-            )
+            ag = Agendador(cfg.db_path, rel, lambda conn: resumo_srv.rodar_resumo_diario(conn, cfg, cli, rel, env))
             ag.iniciar()
         yield
         if ag:
@@ -79,6 +76,7 @@ def criar_app(
     app.include_router(perfis.router, prefix="/api", dependencies=protegido)
     app.include_router(busca.router, prefix="/api", dependencies=protegido)
     app.include_router(email.router, prefix="/api", dependencies=protegido)
+    app.include_router(anexos.router, prefix="/api", dependencies=protegido)
     return app
 
 

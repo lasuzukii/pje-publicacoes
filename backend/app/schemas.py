@@ -21,6 +21,7 @@ class PerfilEntrada(BaseModel):
     estagiario_nome: str | None = Field(default=None, max_length=60)
     estagiario_icone: IconeEstagiario | None = None
     estagiario_cor: CorEstagiario | None = None
+    resumo_hora: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")  # ausente = mantém
 
     @field_validator("estagiario_nome")
     @classmethod
@@ -94,6 +95,29 @@ class PastaEntrada(BaseModel):
         if v and not re.fullmatch(r"#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?", v):
             raise ValueError("Cor inválida (use #RRGGBB).")
         return v.upper()
+
+
+class EncaminharEntrada(BaseModel):
+    para: list[str] = Field(min_length=1, max_length=10)
+    mensagem: str = Field(default="", max_length=2000)
+    incluir_nota: bool = False
+    incluir_anexos: bool = True
+
+    @field_validator("para", mode="before")
+    @classmethod
+    def _lista(cls, v):
+        if isinstance(v, str):
+            v = [x for x in re.split(r"[,;\s]+", v) if x]
+        return v
+
+    @field_validator("para")
+    @classmethod
+    def _emails(cls, v: list[str]) -> list[str]:
+        v = [x.strip() for x in v]
+        for x in v:
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", x):
+                raise ValueError(f"E-mail inválido: {x}")
+        return v
 
 
 class PastasDaPublicacao(BaseModel):

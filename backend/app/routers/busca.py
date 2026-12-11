@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 
@@ -24,6 +25,7 @@ def busca(
     fim: date | None = None,
     texto: str = "",
     pagina: int = Query(1, ge=1, le=50),
+    ordem: Literal["data_desc", "data_asc", "prazo"] = "data_desc",
     conn=Depends(get_conn),
     estado=Depends(get_estado),
 ):
@@ -32,7 +34,7 @@ def busca(
     try:
         return buscar_ao_vivo(
             conn, estado.cliente, estado.relogio, perfil_id=perfil_id, nome=nome, oab=oab, uf=uf, parte=parte,
-            processo=processo, tribunal=tribunal, inicio=inicio, fim=fim, texto=texto, pagina=pagina,
+            processo=processo, tribunal=tribunal, inicio=inicio, fim=fim, texto=texto, pagina=pagina, ordem=ordem,
         )
     except BuscaInvalida as e:
         raise invalido(str(e)) from e
