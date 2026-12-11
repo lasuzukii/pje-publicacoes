@@ -402,3 +402,23 @@ def test_original_indisponivel_sem_hash(client, perfil):
     c.close()
     r = client.get(f"/api/perfis/{perfil['id']}/publicacoes/900002/original")
     assert r.status_code == 404 and r.json()["detail"]["codigo"] == "original_indisponivel"
+
+
+def test_apagar_perfil_apaga_arquivos_dos_anexos(client, perfil):
+    from pathlib import Path
+
+    base = f"/api/perfis/{perfil['id']}"
+    r = client.post(f"{base}/publicacoes/900001/anexos", files={"arquivo": ("nota.txt", b"oi", "text/plain")})
+    assert r.status_code == 201
+    pasta = Path(client.app.state.config.anexos_dir) / str(perfil["id"])
+    assert any(pasta.iterdir())
+    assert client.delete(base).status_code == 204
+    assert not pasta.exists()
+
+
+def test_texto_comum():
+    from app.texto import email_valido, sem_acento, so_digitos
+
+    assert sem_acento("Intimação ÉDITAL") == "intimacao edital" and sem_acento(None) == ""
+    assert so_digitos("5000725-31.2022.8.21.0111") == "50007253120228210111"
+    assert email_valido("a@b.com") and not email_valido("a b@c.com") and not email_valido("a@b")

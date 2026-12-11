@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .config import VERSAO, Config, carregar_config
+from .config import CHAVE_PADRAO, VERSAO, Config, carregar_config
 from .db import iniciar_banco
 from .deps import exigir_chave
 from .pje_client import PjeClient, PjeErro, criar_cliente
@@ -20,6 +20,7 @@ from .services import resumo as resumo_srv
 from .services.email import enviar_email
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger(__name__)
 
 
 def criar_app(
@@ -29,6 +30,8 @@ def criar_app(
     enviador=None,
 ) -> FastAPI:
     cfg = config or carregar_config()
+    if cfg.api_key == CHAVE_PADRAO and cfg.pje_fonte == "api":
+        log.warning("APP_API_KEY não configurada: usando a chave de desenvolvimento. Rode deploy/instalar.sh.")
     rel = relogio or Relogio(cfg.fuso)
     cli = cliente or criar_cliente(cfg.pje_fonte, cfg.pje_base_url)
     env = enviador or enviar_email

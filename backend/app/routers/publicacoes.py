@@ -66,11 +66,7 @@ def marcar_todas_lidas(perfil_id: int, data: date | None = None, conn=Depends(ge
 
 @router.get("/{perfil_id}/publicacoes/{pub_id}")
 def publicacao(perfil_id: int, pub_id: int, conn=Depends(get_conn)):
-    perfil_ou_404(conn, perfil_id)
-    p = repo.obter_publicacao(conn, perfil_id, pub_id)
-    if p is None:
-        raise nao_encontrado("Publicação")
-    return p
+    return publicacao_ou_404(conn, perfil_id, pub_id)
 
 
 @router.patch("/{perfil_id}/publicacoes/{pub_id}")
@@ -83,9 +79,7 @@ def marcar(perfil_id: int, pub_id: int, dados: MarcasEntrada, conn=Depends(get_c
 
 @router.post("/{perfil_id}/publicacoes/{pub_id}/salvar")
 def salvar(perfil_id: int, pub_id: int, conn=Depends(get_conn), estado=Depends(get_estado)):
-    perfil_ou_404(conn, perfil_id)
-    if repo.obter_publicacao(conn, perfil_id, pub_id) is None:
-        raise nao_encontrado("Publicação")
+    publicacao_ou_404(conn, perfil_id, pub_id)
     repo.vincular(conn, perfil_id, [pub_id], estado.relogio.agora_iso())
     return repo.obter_publicacao(conn, perfil_id, pub_id)
 
@@ -93,10 +87,7 @@ def salvar(perfil_id: int, pub_id: int, conn=Depends(get_conn), estado=Depends(g
 @router.put("/{perfil_id}/publicacoes/{pub_id}/pastas")
 def definir_pastas(perfil_id: int, pub_id: int, dados: PastasDaPublicacao, conn=Depends(get_conn),
                    estado=Depends(get_estado)):
-    perfil_ou_404(conn, perfil_id)
-    pub = repo.obter_publicacao(conn, perfil_id, pub_id)
-    if pub is None:
-        raise nao_encontrado("Publicação")
+    pub = publicacao_ou_404(conn, perfil_id, pub_id)
     validas = {p["id"] for p in repo.listar_pastas(conn, perfil_id)}
     if any(p not in validas for p in dados.pastas):
         raise nao_encontrado("Pasta")

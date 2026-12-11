@@ -7,9 +7,8 @@ import sqlite3
 from collections.abc import Iterable
 from typing import Any
 
-from ..db import _sem_acento
-from ..pje_client import so_digitos
 from ..services.estagiarios import categoria, prazo_info
+from ..texto import sem_acento, so_digitos
 
 
 def salvar_publicacoes(conn: sqlite3.Connection, itens: Iterable[dict[str, Any]]) -> None:
@@ -142,6 +141,7 @@ def _com_anexos(conn: sqlite3.Connection, perfil_id: int, itens: list[dict[str, 
 def anotar_salvas(conn: sqlite3.Connection, perfil_id: int | None, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Completa itens vindos do PJe com lida/favorita/nota/salva do perfil."""
     estados: dict[int, sqlite3.Row] = {}
+    pastas_por_pub: dict[int, list[int]] = {}
     if perfil_id is not None and itens:
         ids = [i["id"] for i in itens]
         marcas = ",".join("?" * len(ids))
@@ -149,12 +149,16 @@ def anotar_salvas(conn: sqlite3.Connection, perfil_id: int | None, itens: list[d
             f"SELECT * FROM perfil_publicacao WHERE perfil_id=? AND publicacao_id IN ({marcas})", (perfil_id, *ids)
         ):
             estados[r["publicacao_id"]] = r
+        for r in conn.execute(
+            f"SELECT publicacao_id, pasta_id FROM pasta_publicacao WHERE perfil_id=? AND publicacao_id IN ({marcas})"
+            " ORDER BY pasta_id",
+            (perfil_id, *ids),
+        ):
+            pastas_por_pub.setdefault(r[0], []).append(r[1])
     saida = []
     for i in itens:
         e = estados.get(i["id"])
-        pastas = [r[0] for r in conn.execute(
-            "SELECT pasta_id FROM pasta_publicacao WHERE perfil_id=? AND publicacao_id=? ORDER BY pasta_id",
-            (perfil_id, i["id"]))] if e is not None else []
+        pastas = pastas_por_pub.get(i["id"], []) if e is not None else []
         saida.append({**i, "lida": bool(e and e["lida"]), "favorita": bool(e and e["favorita"]),
                       "nota": (e["nota"] if e else "") or "", "salva": e is not None, "pastas": pastas, "anexos": [],
                       "prazo": prazo_info(i["texto"], i["data_disponibilizacao"]),
@@ -205,7 +209,7 @@ def buscar_publicacoes(
     consulta = montar_consulta_fts(q)
     if consulta:
         # acha no texto da publicação (índice FTS) ou na anotação do perfil (todas as palavras)
-        palavras = re.findall(r"\w+", _sem_acento(q))
+        palavras = re.findall(r"\w+", sem_acento(q))
         na_nota = " AND ".join(f"sem_acento(pp.nota) LIKE :nota{i}" for i in range(len(palavras))) or "0"
         where.append(
             f"(pub.rowid IN (SELECT rowid FROM publicacoes_fts WHERE publicacoes_fts MATCH :q) OR ({na_nota}))"
@@ -312,7 +316,6 @@ def limpar_buscas_antigas(conn: sqlite3.Connection, antes_de: str) -> int:
         conn.execute("DELETE FROM publicacoes WHERE id=?", (r["id"],))
     conn.commit()
     return len(linhas)
-
 
 
 def origem_documento(conn: sqlite3.Connection, pub_id: int) -> tuple[str, str] | None:

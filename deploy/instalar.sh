@@ -76,6 +76,8 @@ Restart=always
 RestartSec=3
 NoNewPrivileges=true
 ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
 ReadWritePaths=$DADOS
 
 [Install]
@@ -116,6 +118,9 @@ server {
     listen 80 default_server;
     server_name _;
     client_max_body_size 12m;
+    server_tokens off;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy same-origin always;
 
     location /api/ {
         proxy_pass http://127.0.0.1:8000;

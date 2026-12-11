@@ -6,6 +6,9 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from .services.estagiarios import MIGRACAO, categoria, prazo_info
+from .texto import sem_acento
+
 ESQUEMA = """
 CREATE TABLE IF NOT EXISTS perfis (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -126,7 +129,7 @@ def conectar(caminho: str) -> sqlite3.Connection:
         Path(caminho).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(caminho, timeout=30, check_same_thread=False)
     conn.row_factory = sqlite3.Row
-    conn.create_function("sem_acento", 1, _sem_acento, deterministic=True)
+    conn.create_function("sem_acento", 1, sem_acento, deterministic=True)
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     return conn
@@ -155,8 +158,6 @@ def _migrar(conn: sqlite3.Connection) -> None:
         if coluna not in col_pub:
             conn.execute(f"ALTER TABLE publicacoes ADD COLUMN {coluna} {tipo}")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_pub_prazo ON publicacoes(prazo_data)")
-    from .services.estagiarios import prazo_info
-
     for r in conn.execute(
         "SELECT id, texto, data_disponibilizacao FROM publicacoes WHERE prazo_calculado = 0"
     ).fetchall():
@@ -171,8 +172,6 @@ def _migrar(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE publicacoes ADD COLUMN hash TEXT NOT NULL DEFAULT ''")
     if "categoria" not in col_pub:
         conn.execute("ALTER TABLE publicacoes ADD COLUMN categoria TEXT")
-    from .services.estagiarios import categoria
-
     tipo_com = "tipo_comunicacao" if "tipo_comunicacao" in col_pub else "''"
     for r in conn.execute(f"SELECT id, {tipo_com} AS com FROM publicacoes WHERE categoria IS NULL").fetchall():
         conn.execute("UPDATE publicacoes SET categoria=? WHERE id=?", (categoria(r["com"]), r["id"]))
@@ -189,8 +188,6 @@ def _migrar(conn: sqlite3.Connection) -> None:
             " AND perfil_id IN (SELECT id FROM perfis WHERE pastas_padrao = 1)", nomes)
         conn.execute("UPDATE perfis SET pastas_padrao = 2 WHERE pastas_padrao = 1")
     if "estagiario" in colunas:  # versão com personagens fixos: converte e remove o campo antigo
-        from .services.estagiarios import MIGRACAO
-
         for antigo, (nome, icone, cor) in MIGRACAO.items():
             conn.execute(
                 "UPDATE perfis SET estagiario_nome=?, estagiario_icone=?, estagiario_cor=? WHERE estagiario=?",
@@ -205,14 +202,6 @@ def fechar_ao_fim(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
         yield conn
     finally:
         conn.close()
-
-
-def _sem_acento(texto: str | None) -> str:
-    """Minúsculas e sem acento, para comparar a anotação com o que foi digitado."""
-    import unicodedata
-
-    t = unicodedata.normalize("NFD", (texto or "").lower())
-    return "".join(c for c in t if unicodedata.category(c) != "Mn")
 
 
 # nomes das pastas que a versão anterior criava sozinha (só para a migração removê-las)

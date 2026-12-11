@@ -42,6 +42,7 @@ igual em qualquer lugar e em qualquer aparelho.
 | Módulo | Responsabilidade |
 |---|---|
 | `app/config.py` | Lê variáveis do `.env` (chave da API, caminho do banco, hora do resumo, SMTP). |
+| `app/texto.py` | Funções de texto comuns: `sem_acento`, `so_digitos`, `email_valido`. |
 | `app/db.py` | Conexão SQLite, criação das tabelas e do índice de busca FTS5. |
 | `app/pje_client.py` | Único ponto que fala com a API do PJe: paginação, re-tentativa em erro 429/5xx, normalização dos itens. |
 | `app/repositories/` | SQL separado por assunto: `perfis`, `publicacoes` (e índice de busca), `pastas`, `anexos`, `resumos`. |
@@ -181,8 +182,8 @@ Arrastar a lista para baixo em Hoje/Buscar → `POST /sincronizar` → mostra "X
 - O contrato `docs/API.md` não muda sem combinar dos dois lados. Para testar o app sem PJe, rode o backend com `PJE_FONTE=fixtures` (usa `backend/tests/fixtures/`).
 
 ## 6.2 Onde ficam os dados e o que funciona sem internet
-- **Servidor (fonte da verdade):** SQLite em `/var/lib/pje-app/pje.db` no EC2. Backup diário às 03:30 (Brasília) em
-  `/var/lib/pje-app/backups/` (últimos 14 dias, `deploy/backup.sh`, timer `pje-backup.timer`).
+- **Servidor (fonte da verdade):** SQLite em `/var/lib/pje-app/pje.db` no EC2. Backup diário às 03:30 (Brasília) do banco e
+  dos anexos (`/var/lib/pje-app/anexos`, sem o cache de PDFs originais) em `/var/lib/pje-app/backups/` (últimos 14 dias, `deploy/backup.sh`, timer `pje-backup.timer`).
 - **Aparelho:** endereço do servidor, chave e uma cópia local (cache) do perfil, do último resumo e das publicações dos últimos 90 dias (as mais antigas saem do aparelho, mas continuam no servidor).
 - **Retenção no servidor:** publicações salvas no perfil ficam para sempre (é o histórico do advogado). Resultados da busca ao vivo que não foram salvos são apagados após 30 dias (na rotina das 07:00).
 - **Precisa de internet:** sincronizar com o PJe, busca ao vivo, receber resumo/e-mail (o servidor faz sozinho às 07:00).

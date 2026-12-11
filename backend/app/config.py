@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 VERSAO = "1.0.0"
+CHAVE_PADRAO = "dev-chave"  # só para desenvolvimento; o instalar.sh gera uma chave aleatória
 
 
 def _carregar_env(caminho: Path) -> None:
@@ -50,7 +51,7 @@ def carregar_config() -> Config:
     _carregar_env(Path(os.environ.get("ENV_FILE", Path(__file__).resolve().parent.parent / ".env")))
     e = os.environ.get
     return Config(
-        api_key=e("APP_API_KEY", "dev-chave"),
+        api_key=e("APP_API_KEY", CHAVE_PADRAO),
         db_path=e("DB_PATH", str(Path(__file__).resolve().parent.parent / "pje.db")),
         resumo_hora=e("RESUMO_HORA", "07:00"),
         fuso=e("FUSO", "America/Sao_Paulo"),

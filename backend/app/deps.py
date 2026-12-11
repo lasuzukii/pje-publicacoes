@@ -10,6 +10,7 @@ from fastapi.security import APIKeyHeader
 
 from . import repositories as repo
 from .db import conectar
+from .services.estagiarios import CATEGORIAS
 
 _chave = APIKeyHeader(name="X-API-Key", auto_error=False)
 
@@ -46,8 +47,6 @@ def get_estado(request: Request):
 
 def ler_categorias(valor: str) -> list[str]:
     """"intimacao,citacao" -> ["intimacao", "citacao"]; id desconhecido -> 422."""
-    from .services.estagiarios import CATEGORIAS
-
     ids = [c.strip() for c in valor.split(",") if c.strip()]
     ruins = [c for c in ids if c not in CATEGORIAS]
     if ruins:
