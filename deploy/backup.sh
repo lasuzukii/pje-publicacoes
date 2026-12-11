@@ -15,5 +15,10 @@ if [ -d "$DADOS/anexos" ]; then
   tar -czf "$DEST/anexos-$DIA.tar.gz" -C "$DADOS" --exclude=anexos/originais anexos
   echo "Backup: $DEST/anexos-$DIA.tar.gz"
 fi
+# cópia fora do servidor (S3), se configurada: protege contra perder a máquina inteira
+ENVIAR=("$ARQ.gz")
+[ -f "$DEST/anexos-$DIA.tar.gz" ] && ENVIAR+=("$DEST/anexos-$DIA.tar.gz")
+/opt/pje-app/venv/bin/python /opt/pje-app/src/deploy/enviar_backup_s3.py "${ENVIAR[@]}" \
+  || echo "Aviso: não consegui enviar o backup para o S3 (a cópia local foi feita)."
 ls -1t "$DEST"/pje-*.db.gz | tail -n +15 | xargs -r rm -f
 ls -1t "$DEST"/anexos-*.tar.gz 2>/dev/null | tail -n +15 | xargs -r rm -f

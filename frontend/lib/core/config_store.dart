@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'login.dart';
 
 /// Guarda no aparelho o servidor, a chave e o perfil escolhido.
 class ConfigStore {
@@ -12,6 +16,57 @@ class ConfigStore {
   static const _kDemo = 'modo_demo';
   static const _kTema = 'tema';
   static const _kLetra = 'tamanho_letra';
+  static const _kTokens = 'login_tokens';
+  static const _kLogin = 'login_config';
+  static const _kConta = 'login_conta';
+
+  /// Última conta lida do servidor (para abrir sem internet).
+  Map<String, dynamic>? get contaGuardada => _json(_kConta);
+
+  Future<void> salvarConta(Map<String, Object?>? conta) async {
+    if (conta == null) {
+      await _prefs.remove(_kConta);
+    } else {
+      await _prefs.setString(_kConta, jsonEncode(conta));
+    }
+  }
+
+  Map<String, dynamic>? _json(String k) {
+    final t = _prefs.getString(k);
+    if (t == null) return null;
+    try {
+      return jsonDecode(t) as Map<String, dynamic>;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Sessão de login guardada no aparelho (some ao sair da conta).
+  Tokens? get tokens => Tokens.fromJson(_json(_kTokens));
+
+  /// Tela de entrada do Cognito do servidor (para renovar sem internet lenta).
+  ConfigLogin? get login => ConfigLogin.fromJson(_json(_kLogin));
+
+  Future<void> salvarLogin(ConfigLogin? cfg, Tokens? tokens) async {
+    if (cfg == null) {
+      await _prefs.remove(_kLogin);
+    } else {
+      await _prefs.setString(_kLogin, jsonEncode(cfg.toJson()));
+    }
+    if (tokens == null) {
+      await _prefs.remove(_kTokens);
+    } else {
+      await _prefs.setString(_kTokens, jsonEncode(tokens.toJson()));
+    }
+  }
+
+  /// Só o servidor (a chave antiga é apagada depois de importar os perfis).
+  Future<void> salvarServidor(String servidor) async {
+    await _prefs.setString(_kServidor, servidor);
+    await _prefs.setBool(_kDemo, false);
+  }
+
+  Future<void> apagarChave() => _prefs.remove(_kChave);
 
   /// "sistema", "claro" ou "escuro".
   String get tema => _prefs.getString(_kTema) ?? 'sistema';

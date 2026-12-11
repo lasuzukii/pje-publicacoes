@@ -124,6 +124,37 @@ CREATE TABLE IF NOT EXISTS anotacoes (   -- anotações do advogado numa publica
 );
 CREATE INDEX IF NOT EXISTS idx_anotacoes_pub ON anotacoes(perfil_id, publicacao_id);
 
+CREATE TABLE IF NOT EXISTS escritorios (   -- conta individual ou escritório: agrupa perfis e pessoas
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL,
+    tipo TEXT NOT NULL DEFAULT 'individual',   -- 'individual' | 'escritorio'
+    criado_em TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS usuarios (      -- pessoa que entra no app (login pelo Cognito: Google ou e-mail/senha)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sub TEXT NOT NULL UNIQUE,              -- id da pessoa no Cognito
+    email TEXT NOT NULL DEFAULT '',
+    nome TEXT NOT NULL DEFAULT '',
+    foto_url TEXT,
+    escritorio_id INTEGER NOT NULL REFERENCES escritorios(id),
+    papel TEXT NOT NULL DEFAULT 'dono',    -- 'dono' | 'membro'
+    perfil_id INTEGER REFERENCES perfis(id) ON DELETE SET NULL,   -- a OAB desta pessoa (resumo do dia)
+    criado_em TEXT NOT NULL,
+    ultimo_acesso TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_usuarios_escritorio ON usuarios(escritorio_id);
+
+CREATE TABLE IF NOT EXISTS convites (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    escritorio_id INTEGER NOT NULL REFERENCES escritorios(id) ON DELETE CASCADE,
+    email TEXT NOT NULL,
+    codigo TEXT NOT NULL UNIQUE,
+    criado_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+    criado_em TEXT NOT NULL,
+    aceito_em TEXT
+);
+
 CREATE TABLE IF NOT EXISTS migracoes (nome TEXT PRIMARY KEY, feita_em TEXT NOT NULL);  -- passos que rodam uma vez só
 
 CREATE TABLE IF NOT EXISTS execucoes_perfil (   -- resumo automático já rodou para o perfil neste dia
@@ -206,6 +237,9 @@ def _migrar(conn: sqlite3.Connection) -> None:
             f"DELETE FROM pastas WHERE nome IN ({marcas})"
             " AND perfil_id IN (SELECT id FROM perfis WHERE pastas_padrao = 1)", nomes)
         conn.execute("UPDATE perfis SET pastas_padrao = 2 WHERE pastas_padrao = 1")
+    if "escritorio_id" not in colunas:  # perfis antigos ficam sem dono até alguém importar com a chave
+        conn.execute("ALTER TABLE perfis ADD COLUMN escritorio_id INTEGER REFERENCES escritorios(id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_perfis_escritorio ON perfis(escritorio_id)")
     col_anexos = {r["name"] for r in conn.execute("PRAGMA table_info(anexos)")}
     if "anotacao_id" not in col_anexos:
         conn.execute("ALTER TABLE anexos ADD COLUMN anotacao_id INTEGER REFERENCES anotacoes(id) ON DELETE CASCADE")

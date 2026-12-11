@@ -1,0 +1,185 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Digníssimo Estagiário: login (Amazon Cognito com Google e e-mail/senha), backup do banco no S3
+  e o papel (IAM role) que deixa o servidor EC2 enviar o backup sem guardar chaves.
+  Criar na região sa-east-1 (São Paulo), com o nome de pilha "dignissimo".
+
+Parameters:
+  PrefixoDominioLogin:
+    Type: String
+    Description: >-
+      Começo do endereço da tela de entrada (fica <prefixo>.auth.sa-east-1.amazoncognito.com).
+      Só letras minúsculas, números e hífen; precisa ser único na AWS.
+    AllowedPattern: "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+    Default: dignissimo-estagiario
+  EnderecoWeb:
+    Type: String
+    Description: >-
+      Endereço HTTPS da versão web, sem barra no fim (o que o deploy/ativar_https.sh mostrou),
+      ex. 52-67-160-198.sslip.io ou app.seudominio.com.br
+    Default: 52-67-160-198.sslip.io
+  GoogleClientId:
+    Type: String
+    Description: ID do cliente OAuth criado no Google Cloud (termina em .apps.googleusercontent.com)
+  GoogleClientSecret:
+    Type: String
+    NoEcho: true
+    Description: Chave secreta do cliente OAuth do Google
+
+Resources:
+  Usuarios:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: dignissimo-usuarios
+      UserPoolTier: ESSENTIALS          # gratuito até 10 mil pessoas por mês; tela de entrada em português
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - { Name: verified_email, Priority: 1 }
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireUppercase: false
+          RequireSymbols: false
+      Schema:
+        - { Name: email, AttributeDataType: String, Required: true, Mutable: true }
+        - { Name: name, AttributeDataType: String, Required: true, Mutable: true }
+      DeletionProtection: ACTIVE
+
+  Google:
+    Type: AWS::Cognito::UserPoolIdentityProvider
+    Properties:
+      UserPoolId: !Ref Usuarios
+      ProviderName: Google
+      ProviderType: Google
+      ProviderDetails:
+        client_id: !Ref GoogleClientId
+        client_secret: !Ref GoogleClientSecret
+        authorize_scopes: openid email profile
+      AttributeMapping:
+        email: email
+        email_verified: email_verified
+        name: name
+        picture: picture
+        username: sub
+
+  App:
+    Type: AWS::Cognito::UserPoolClient
+    DependsOn: Google
+    Properties:
+      UserPoolId: !Ref Usuarios
+      ClientName: dignissimo-app
+      GenerateSecret: false             # app público: usa PKCE, nenhum segredo no app
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email, profile]
+      SupportedIdentityProviders: [COGNITO, Google]
+      CallbackURLs:
+        - dignissimo://login                       # Android e iPhone
+        - http://localhost:43823/                  # Windows
+        - !Sub "https://${EnderecoWeb}/auth.html"  # navegador
+      LogoutURLs:
+        - dignissimo://login
+        - http://localhost:43823/
+        - !Sub "https://${EnderecoWeb}/"
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH, ALLOW_USER_SRP_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      IdTokenValidity: 60
+      AccessTokenValidity: 60
+      RefreshTokenValidity: 90
+      TokenValidityUnits: { IdToken: minutes, AccessToken: minutes, RefreshToken: days }
+
+  Dominio:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref Usuarios
+      Domain: !Ref PrefixoDominioLogin
+      ManagedLoginVersion: 2
+
+  VisualTelaEntrada:
+    Type: AWS::Cognito::ManagedLoginBranding
+    DependsOn: Dominio
+    Properties:
+      UserPoolId: !Ref Usuarios
+      ClientId: !Ref App
+      UseCognitoProvidedValues: true
+
+  Backups:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      VersioningConfiguration: { Status: Enabled }
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: guardar-60-dias
+            Status: Enabled
+            ExpirationInDays: 60
+            NoncurrentVersionExpiration: { NoncurrentDays: 7 }
+
+  PermissaoServidor:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: Servidor do Digníssimo Estagiário envia backups ao S3 e lê a configuração do login
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: [s3:PutObject, s3:GetObject]
+            Resource: !Sub "${Backups.Arn}/*"
+          - Effect: Allow
+            Action: [s3:ListBucket]
+            Resource: !GetAtt Backups.Arn
+          - Effect: Allow
+            Action: [cloudformation:DescribeStacks]
+            Resource: !Ref AWS::StackId
+
+  PapelServidor:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: dignissimo-servidor
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref PermissaoServidor
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore   # permite o "Session Manager" no console
+
+  PerfilInstancia:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: dignissimo-servidor
+      Roles: [!Ref PapelServidor]
+
+Outputs:
+  CognitoRegiao:
+    Value: !Ref AWS::Region
+  CognitoPoolId:
+    Value: !Ref Usuarios
+  CognitoClienteId:
+    Value: !Ref App
+  CognitoDominio:
+    Value: !Sub "${PrefixoDominioLogin}.auth.${AWS::Region}.amazoncognito.com"
+  EnderecoVoltaGoogle:
+    Description: Cole este endereço em "URIs de redirecionamento autorizados" no Google Cloud
+    Value: !Sub "https://${PrefixoDominioLogin}.auth.${AWS::Region}.amazoncognito.com/oauth2/idpresponse"
+  BucketBackup:
+    Value: !Ref Backups
+  PoliticaServidor:
+    Description: Se a instância já tiver um papel (IAM role), anexe esta política a ele
+    Value: !Ref PermissaoServidor

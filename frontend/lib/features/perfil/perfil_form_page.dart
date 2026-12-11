@@ -6,6 +6,7 @@ import '../../core/estagiarios.dart';
 import '../../data/models/perfil.dart';
 import '../../shared/widgets/escolha_estagiario.dart';
 import '../../shared/widgets/estados.dart';
+import '../conta/conta_page.dart';
 import '../sessao/sessao_controller.dart';
 
 /// Criar (sem [existente]) ou editar um perfil de advogado.
@@ -141,7 +142,12 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
         title: Text(_editando ? 'Editar perfil' : 'Novo perfil'),
         automaticallyImplyLeading: !widget.primeiroAcesso,
         actions: [
-          if (widget.primeiroAcesso)
+          if (widget.primeiroAcesso && context.read<SessaoController>().logado)
+            TextButton(
+              onPressed: _salvando ? null : context.read<SessaoController>().sair,
+              child: const Text('Sair'),
+            )
+          else if (widget.primeiroAcesso)
             TextButton(
               onPressed: _salvando
                   ? null
@@ -163,6 +169,11 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
                 child: ListView(
                   padding: const EdgeInsets.all(20),
                   children: [
+                    if (widget.primeiroAcesso &&
+                        context.read<SessaoController>().logado) ...[
+                      const ConvitesRecebidos(),
+                      const SizedBox(height: 8),
+                    ],
                     if (widget.primeiroAcesso) ...[
                       Text(
                         'Muito prazer, chefe! Quem eu devo acompanhar?',

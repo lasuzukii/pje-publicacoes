@@ -6,6 +6,10 @@ import 'package:flutter/foundation.dart';
 import '../../core/api_client.dart';
 import '../../core/armazenamento_local.dart';
 import '../../core/config_store.dart';
+import '../../core/constantes.dart';
+import '../../core/login.dart';
+import '../../data/models/conta.dart';
+import '../../data/repositories/conta_repository.dart';
 import '../../core/erros.dart';
 import '../../core/estagiarios.dart';
 import '../../core/voz.dart';
@@ -18,11 +22,18 @@ import '../../data/repositories/http_pje_repository.dart';
 import '../../data/repositories/pje_repository.dart';
 
 /// Em que ponto do fluxo de entrada o app está (ver F1 em docs/ARQUITETURA.md).
-enum EtapaSessao { iniciando, configuracao, erroConexao, novoPerfil, pronto }
+enum EtapaSessao { iniciando, entrar, configuracao, erroConexao, novoPerfil, pronto }
 
 typedef CriarRepositorio = PjeRepository Function(
   String servidor,
   String chave,
+);
+
+/// Monta o acesso às rotas de conta (`/api/conta`). [token] entrega o login.
+typedef CriarRepositorioConta = ContaRepository Function(
+  String servidor,
+  String chave,
+  FonteToken token,
 );
 
 PjeRepository criarRepositorioHttp(String servidor, String chave) =>
@@ -35,24 +46,194 @@ PjeRepository criarRepositorioDemo() =>
 class SessaoController extends ChangeNotifier {
   SessaoController({
     required this._config,
-    this._criarRepositorio = criarRepositorioHttp,
+    this._criarRepositorio,
     this._criarDemo = criarRepositorioDemo,
     this._armazenamento,
-  });
+    ServicoLogin? login,
+    CriarRepositorioConta? criarConta,
+  }) : _login = login ?? LoginCognito(),
+       _criarConta = criarConta ??
+           ((s, c, t) =>
+               HttpContaRepository(ApiClient(servidor: s, chave: c, token: t)));
+
+  final ServicoLogin _login;
+  final CriarRepositorioConta _criarConta;
 
   /// Onde guardar a cópia offline. Sem ele, o app não funciona offline.
   final ArmazenamentoLocal? _armazenamento;
 
   final ConfigStore _config;
-  final CriarRepositorio _criarRepositorio;
+  final CriarRepositorio? _criarRepositorio;
   final PjeRepository Function() _criarDemo;
 
   PjeRepository _montar(String servidor, String chave) {
-    final base = _criarRepositorio(servidor, chave);
+    final base = _criarRepositorio?.call(servidor, chave) ??
+        HttpPjeRepository(
+          ApiClient(servidor: servidor, chave: chave, token: _fonteToken),
+        );
     final arm = _armazenamento;
     if (arm == null || base is CachePjeRepository) return base;
-    return CachePjeRepository(base, arm, espaco: servidor);
+    // cada pessoa tem a sua cópia offline (vários logins no mesmo aparelho)
+    final conta = _conta;
+    return CachePjeRepository(
+      base,
+      arm,
+      espaco: conta == null ? servidor : '$servidor#${conta.id}',
+    );
   }
+
+  // ---------------------------------------------------------------- login
+
+  ConfigLogin? _cfgLogin;
+  Tokens? _tokens;
+  Conta? _conta;
+  ContaRepository? _contaRepo;
+
+  /// Servidor com login (Google ou e-mail): mostra a tela de entrada.
+  bool get loginDisponivel => _cfgLogin != null;
+
+  /// Pessoa logada (null no acesso só com chave ou no modo demonstração).
+  Conta? get conta => _conta;
+  bool get logado => _conta != null;
+  ContaRepository get contaRepo => _contaRepo!;
+
+  Future<String?>? _renovando;
+
+  /// Entrega o token para o [ApiClient], renovando quando vence.
+  Future<String?> _fonteToken({bool renovar = false}) async {
+    final t = _tokens;
+    final cfg = _cfgLogin;
+    if (t == null || cfg == null) return null;
+    if (!renovar && !t.vencido) return t.idToken;
+    return _renovando ??= () async {
+      try {
+        final novo = await _login.renovar(cfg, t);
+        _tokens = novo;
+        await _config.salvarLogin(cfg, novo);
+        return novo.idToken;
+      } on ApiException catch (e) {
+        if (e.sessaoExpirada) {
+          scheduleMicrotask(() => _sessaoTerminou(e));
+        }
+        rethrow;
+      } finally {
+        _renovando = null;
+      }
+    }();
+  }
+
+  Future<void> _sessaoTerminou(ApiException e) async {
+    _tokens = null;
+    _conta = null;
+    await _config.salvarLogin(_cfgLogin, null);
+    _erro = e;
+    _ir(EtapaSessao.entrar);
+  }
+
+  /// "Entrar com Google" / "Entrar com e-mail". Lança [LoginCancelado] ou
+  /// [ApiException].
+  Future<void> entrar(ProvedorLogin provedor) async {
+    final cfg = _cfgLogin;
+    if (cfg == null) {
+      throw const ApiException(
+        CodigosErro.erroServidor,
+        'Este servidor ainda não tem login. Use a chave de acesso.',
+      );
+    }
+    final t = await _login.entrar(cfg, provedor);
+    _tokens = t;
+    await _config.salvarLogin(cfg, t);
+    _erro = null;
+    _ir(EtapaSessao.iniciando);
+    try {
+      await _abrirConta();
+      await _carregarPerfis();
+    } on ApiException catch (e) {
+      _erro = e;
+      _ir(e.sessaoExpirada ? EtapaSessao.entrar : EtapaSessao.erroConexao);
+    }
+  }
+
+  /// Lê a conta, importa os perfis antigos (se o aparelho tinha a chave) e
+  /// monta o repositório desta pessoa.
+  Future<void> _abrirConta() async {
+    final s = servidor;
+    final chave = _config.chave;
+    final repoConta = _criarConta(s, chave, _fonteToken);
+    Conta conta;
+    try {
+      conta = await repoConta.obter();
+    } on ApiException catch (e) {
+      final guardada = _config.contaGuardada;
+      if (!e.faltaDeConexao || guardada == null) rethrow;
+      // sem internet: abre com a cópia guardada no aparelho
+      _conta = Conta.fromJson(guardada);
+      _contaRepo = _criarConta(s, '', _fonteToken);
+      _modoDemo = false;
+      _usar(_montar(s, ''));
+      return;
+    }
+    if (chave.isNotEmpty && conta.dono) {
+      try {
+        await repoConta.importarPerfisAntigos();
+      } on ApiException catch (e) {
+        if (e.faltaDeConexao) rethrow;
+        // chave antiga errada: segue sem importar
+      }
+      await _config.apagarChave();
+      conta = await repoConta.obter();
+    }
+    _conta = conta;
+    await _config.salvarConta(conta.toJson());
+    _contaRepo = _criarConta(s, '', _fonteToken);
+    _modoDemo = false;
+    _usar(_montar(s, ''));
+  }
+
+  /// Relê a conta (depois de convidar, entrar num escritório etc.).
+  Future<void> recarregarConta() async {
+    final r = _contaRepo;
+    if (r == null) return;
+    _conta = await r.obter();
+    await _config.salvarConta(_conta!.toJson());
+    notifyListeners();
+  }
+
+  /// Troca a conta exibida (resposta de uma rota de `/api/conta`).
+  void definirConta(Conta c) {
+    _conta = c;
+    unawaited(_config.salvarConta(c.toJson()));
+    notifyListeners();
+  }
+
+  /// Entrou num escritório: os perfis mudam.
+  Future<void> contaMudouDeEscritorio(Conta c) async {
+    _conta = c;
+    await _config.salvarPerfil(null);
+    _usar(_montar(servidor, ''));
+    await _carregarPerfis();
+  }
+
+  /// Sai da conta neste aparelho e volta para a tela de entrada.
+  Future<void> sair() async {
+    final cfg = _cfgLogin;
+    final t = _tokens;
+    _tokens = null;
+    _conta = null;
+    _contaRepo = null;
+    _perfil = null;
+    _perfis = const [];
+    _pastas = const [];
+    await _config.salvarLogin(cfg, null);
+    await _config.salvarConta(null);
+    await _config.salvarPerfil(null);
+    _erro = null;
+    _ir(EtapaSessao.entrar);
+    if (cfg != null && t != null) unawaited(_login.sair(cfg, t));
+  }
+
+  /// "Usar chave de acesso": abre a configuração antiga (servidor + chave).
+  void usarChaveDeAcesso() => _ir(EtapaSessao.configuracao);
 
   void _usar(PjeRepository novo) {
     final antigo = _repo;
@@ -271,33 +452,85 @@ class SessaoController extends ChangeNotifier {
   Future<void> iniciar() async {
     _erro = null;
     _ir(EtapaSessao.iniciando);
-    if (_config.modoDemo) {
-      _modoDemo = true;
-      _usar(_criarDemo());
-    } else if (_config.servidor == null) {
-      _ir(EtapaSessao.configuracao);
-      return;
-    } else {
-      _modoDemo = false;
-      _usar(_montar(_config.servidor!, _config.chave));
-    }
+    _cfgLogin = _config.login;
+    _tokens = _config.tokens;
     try {
+      if (_config.modoDemo) {
+        _modoDemo = true;
+        _usar(_criarDemo());
+      } else if (_config.servidor == null) {
+        // 1º uso: se o servidor padrão tem login, já mostra a entrada
+        if (await _procurarLogin(Constantes.servidorSugerido())) return;
+        _ir(EtapaSessao.configuracao);
+        return;
+      } else if (_tokens != null && _cfgLogin != null) {
+        await _abrirConta();
+      } else {
+        // acesso por chave: pergunta do login junto com os perfis (sem atrasar)
+        _modoDemo = false;
+        _usar(_montar(_config.servidor!, _config.chave));
+        final sondagem = _sondarLogin(_config.servidor!);
+        final pedido = repo.listarPerfis()
+          ..ignore(); // o erro, se houver, é lido logo abaixo
+        if (await _mostrarEntradaSeTiverLogin(await sondagem)) return;
+        await _carregarPerfis(pedido);
+        return;
+      }
       await _carregarPerfis();
     } on ApiException catch (e) {
       _erro = e;
-      _ir(e.chaveInvalida ? EtapaSessao.configuracao : EtapaSessao.erroConexao);
+      _ir(
+        e.sessaoExpirada
+            ? EtapaSessao.entrar
+            : e.chaveInvalida
+            ? EtapaSessao.configuracao
+            : EtapaSessao.erroConexao,
+      );
     }
   }
 
-  Future<void> _carregarPerfis() async {
-    final lista = await repo.listarPerfis();
+  /// Pergunta ao servidor se ele tem login (null = não tem ou sem internet).
+  Future<ConfigLogin?> _sondarLogin(String s) async {
+    try {
+      return (await (_criarRepositorio?.call(s, '') ??
+                  HttpPjeRepository(ApiClient(servidor: s, chave: '')))
+              .saude())
+          .login;
+    } on ApiException {
+      return null; // sem internet: segue com o que tem (modo offline)
+    }
+  }
+
+  Future<bool> _procurarLogin(String s) async {
+    final cfg = await _sondarLogin(s);
+    if (cfg != null) await _config.salvarServidor(s);
+    return _mostrarEntradaSeTiverLogin(cfg);
+  }
+
+  /// Servidor com login: vai para a entrada (a chave antiga, se houver, fica
+  /// guardada para importar os perfis depois do login).
+  Future<bool> _mostrarEntradaSeTiverLogin(ConfigLogin? cfg) async {
+    if (cfg == null) return false;
+    _cfgLogin = cfg;
+    final seguro = cfg.servidor;
+    if (seguro != null && seguro.startsWith('https://') && seguro != servidor) {
+      await _config.salvarServidor(ApiClient.normalizarServidor(seguro));
+    }
+    await _config.salvarLogin(cfg, null);
+    _ir(EtapaSessao.entrar);
+    return true;
+  }
+
+  Future<void> _carregarPerfis([Future<List<Perfil>>? pedido]) async {
+    final lista = await (pedido ?? repo.listarPerfis());
     _perfis = lista;
     if (lista.isEmpty) {
       _perfil = null;
       _ir(EtapaSessao.novoPerfil);
       return;
     }
-    final salvo = _config.perfilId;
+    // com login, o app abre na OAB da pessoa (o resumo do dia é o dela)
+    final salvo = _conta?.perfilId ?? _config.perfilId;
     _perfil = lista.firstWhere((p) => p.id == salvo, orElse: () => lista.first);
     _versaoDados++;
     _ir(EtapaSessao.pronto);
@@ -361,6 +594,7 @@ class SessaoController extends ChangeNotifier {
     final p = await repo.criarPerfil(entrada);
     _perfis = [..._perfis, p];
     await escolherPerfil(p);
+    if (logado) unawaited(recarregarConta().catchError((_) {}));
     return p;
   }
 

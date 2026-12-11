@@ -12,6 +12,7 @@ import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/escolha_estagiario.dart';
 import '../sessao/sessao_controller.dart';
 import 'perfil_form_page.dart';
+import '../conta/conta_page.dart';
 
 /// Aba "Perfil": dados do advogado, sincronização, troca de perfil e
 /// configurações.
@@ -257,6 +258,28 @@ class _PerfilPageState extends State<PerfilPage> {
             ),
             const Divider(),
             const _Aparencia(),
+            if (sessao.conta case final conta?) ...[
+              ListTile(
+                key: const Key('perfil-conta'),
+                leading: AvatarConta(membro: conta.eu),
+                title: Text(conta.nome),
+                subtitle: Text(
+                  conta.escritorio.individual
+                      ? conta.eu.email
+                      : '${conta.eu.email} · ${conta.escritorio.nome}',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const ContaPage()),
+                ),
+              ),
+              ListTile(
+                key: const Key('perfil-sair'),
+                leading: const Icon(Icons.logout),
+                title: const Text('Sair da conta'),
+                onTap: sessao.sair,
+              ),
+            ],
             ListTile(
               leading: const Icon(Icons.settings_outlined),
               title: const Text('Configuração do servidor'),

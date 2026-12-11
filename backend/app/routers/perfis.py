@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, Query, Response
 
 from .. import repositories as repo
+from ..auth import Ator, ator_atual
 from ..deps import erro, get_conn, get_estado, invalido, perfil_ou_404
 from ..schemas import PerfilEntrada
 from ..services import resumo as resumo_srv
@@ -20,13 +21,20 @@ log = logging.getLogger(__name__)
 
 
 @router.get("")
-def listar(conn=Depends(get_conn)):
-    return repo.listar_perfis(conn)
+def listar(conn=Depends(get_conn), ator: Ator = Depends(ator_atual)):
+    if ator.admin:
+        return repo.listar_perfis(conn)
+    return repo.listar_perfis(conn, ator.escritorio_id)
 
 
 @router.post("", status_code=201)
-def criar(dados: PerfilEntrada, sincronizar: bool = True, conn=Depends(get_conn), estado=Depends(get_estado)):
+def criar(dados: PerfilEntrada, sincronizar: bool = True, conn=Depends(get_conn), estado=Depends(get_estado),
+          ator: Ator = Depends(ator_atual)):
     perfil_id = repo.criar_perfil(conn, dados.model_dump(), estado.relogio.agora_iso())
+    if ator.usuario is not None:
+        repo.definir_escritorio_do_perfil(conn, perfil_id, ator.escritorio_id)
+        if ator.usuario["perfil_id"] is None:  # o 1º perfil que a pessoa cria vira a OAB dela
+            repo.atualizar_usuario(conn, ator.usuario["id"], nome=None, perfil_id=perfil_id, mudar_perfil=True)
     if sincronizar:
         # a 1ª sincronização não pode impedir a criação do perfil
         try:

@@ -28,4 +28,12 @@ def saude(verificar_pje: bool = False, estado=Depends(get_estado)):
         "resumo_hora": cfg.resumo_hora,
         "email_ativo": cfg.smtp_ativo,
         "pje": pje,
+        # o app usa isto para abrir a tela de entrada do Cognito (null = servidor só com chave de acesso)
+        "login": {
+            "regiao": cfg.cognito_regiao,
+            "dominio": cfg.cognito_dominio,
+            "cliente_id": cfg.cognito_cliente_id,
+            # endereço HTTPS do servidor: o app troca o http://IP por ele antes de entrar
+            "servidor": cfg.app_url if cfg.app_url.startswith("https://") else None,
+        } if cfg.login_ativo and cfg.cognito_dominio else None,
     }

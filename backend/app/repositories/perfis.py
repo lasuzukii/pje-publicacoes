@@ -38,8 +38,17 @@ def registrar_execucao_perfil(conn: sqlite3.Connection, perfil_id: int, data: st
     conn.commit()
 
 
-def listar_perfis(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    return [_perfil(r) for r in conn.execute(_PERFIL_SQL + " ORDER BY p.nome COLLATE NOCASE")]  # type: ignore[misc]
+_TODOS = object()
+
+
+def listar_perfis(conn: sqlite3.Connection, escritorio_id: Any = _TODOS) -> list[dict[str, Any]]:
+    """Todos os perfis (agendador, administração) ou só os de um escritório."""
+    if escritorio_id is _TODOS:
+        linhas = conn.execute(_PERFIL_SQL + " ORDER BY p.nome COLLATE NOCASE")
+    else:
+        linhas = conn.execute(_PERFIL_SQL + " WHERE p.escritorio_id = ? ORDER BY p.nome COLLATE NOCASE",
+                              (escritorio_id,))
+    return [_perfil(r) for r in linhas]  # type: ignore[misc]
 
 
 def obter_perfil(conn: sqlite3.Connection, perfil_id: int) -> dict[str, Any] | None:

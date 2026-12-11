@@ -33,11 +33,26 @@ def emails():
     return []
 
 
+def verificador_teste(token: str) -> dict:
+    """Token falso dos testes: "ok|<sub>|<email>|<nome>"."""
+    from app.auth import TokenInvalido
+
+    partes = token.split("|")
+    if len(partes) != 4 or partes[0] != "ok":
+        raise TokenInvalido("token de teste inválido")
+    return {"sub": partes[1], "email": partes[2], "name": partes[3], "token_use": "id"}
+
+
+def token(sub: str, email: str, nome: str) -> dict:
+    return {"Authorization": f"Bearer ok|{sub}|{email}|{nome}"}
+
+
 @pytest.fixture
 def app_factory(tmp_path, relogio, emails):
     def fabrica(**extra):
         cfg = make_config(tmp_path, **extra)
-        app = criar_app(cfg, FixturesClient(), relogio, lambda c, para, a, t, h, **kw: emails.append((para, a, t, h, kw)))
+        app = criar_app(cfg, FixturesClient(), relogio, lambda c, para, a, t, h, **kw: emails.append((para, a, t, h, kw)),
+                        verificador=verificador_teste)
         return app
 
     return fabrica
