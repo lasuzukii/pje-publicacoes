@@ -40,7 +40,7 @@ final _reAudiencia = RegExp(
     r'(?:[^.;\d]{0,25}?(\d{1,2})\s*(?:h|:)\s*(\d{2})?)?');
 final _rePrazo = RegExp(
     '(?:prazo\\s+(?:legal\\s+)?(?:de\\s+)?|no\\s+prazo\\s+de\\s+|em\\s+|dentro\\s+de\\s+)'
-    '$_numero\\s*(?:\\([^)]{1,20}\\)\\s*)?dias?(\\s+uteis)?');
+    '$_numero\\s*(?:\\([^)]{1,20}\\)\\s*)?dias?(\\s+(?:uteis|corridos))?');
 
 /// Procura no texto o primeiro destaque. Audiência tem prioridade sobre prazo.
 Destaque? encontrarDestaque(String texto) {
@@ -62,22 +62,23 @@ Destaque? encontrarDestaque(String texto) {
     return Destaque(TipoDestaque.audiencia, rotulo);
   }
 
-  final p = _rePrazo.firstMatch(t);
-  if (p != null) {
+  for (final p in _rePrazo.allMatches(t)) {
     final bruto = p.group(1)!;
     final n = int.tryParse(bruto) ?? _numerosPorExtenso[bruto];
-    if (n == null || n == 0 || n > 365) return null;
-    final uteis = p.group(2) != null ? ' úteis' : '';
+    if (n == null || n == 0 || n > 365) continue;
+    final sufixo = switch (p.group(2)?.trim()) {
+      'uteis' => ' úteis',
+      'corridos' => ' corridos',
+      _ => '',
+    };
     return Destaque(
-        TipoDestaque.prazo, 'Prazo: $n ${n == 1 ? 'dia' : 'dias'}$uteis');
+        TipoDestaque.prazo, 'Prazo: $n ${n == 1 ? 'dia' : 'dias'}$sufixo');
   }
   return null;
 }
 
 /// Prazo com data, a partir do texto: audiência usa a data escrita; prazo em
-/// dias é estimado (docs/API.md): publicação = 1º dia útil depois da
-/// disponibilização; a contagem começa no dia útil seguinte; úteis pulam
-/// sábado e domingo; feriados não entram. Sempre "confira no texto".
+/// dias é estimado com a mesma regra do servidor (docs/API.md).
 PrazoPublicacao? estimarPrazo(String texto, DateTime disponibilizacao) {
   final d = encontrarDestaque(texto);
   if (d == null) return null;
@@ -94,34 +95,87 @@ PrazoPublicacao? estimarPrazo(String texto, DateTime disponibilizacao) {
     return PrazoPublicacao(
         tipo: 'audiencia', rotulo: d.rotulo, data: data, estimada: false);
   }
-  final p = _rePrazo.firstMatch(t)!;
-  final bruto = p.group(1)!;
-  final n = int.tryParse(bruto) ?? _numerosPorExtenso[bruto]!;
-  final uteis = p.group(2) != null;
-  final base = DateTime(
-      disponibilizacao.year, disponibilizacao.month, disponibilizacao.day);
-  final publicacao = _proximoDiaUtil(base);
-  final inicio = _proximoDiaUtil(publicacao);
-  DateTime fim;
-  if (uteis) {
-    fim = inicio;
-    for (var i = 1; i < n; i++) {
-      fim = _proximoDiaUtil(fim);
-    }
-  } else {
-    fim = DateTime(inicio.year, inicio.month, inicio.day + n - 1);
-    if (!_diaUtil(fim)) fim = _proximoDiaUtil(fim);
-  }
+  final m = RegExp(r'(\d+) dias?( corridos)?').firstMatch(d.rotulo)!;
+  final fim = dataFinalEstimada(disponibilizacao, int.parse(m.group(1)!),
+      uteis: m.group(2) == null);
   return PrazoPublicacao(tipo: 'prazo', rotulo: d.rotulo, data: fim);
 }
 
-bool _diaUtil(DateTime d) =>
-    d.weekday != DateTime.saturday && d.weekday != DateTime.sunday;
+/// Estimativa no padrão do CPC, igual ao servidor: publicação = 1º dia útil
+/// após a disponibilização; a contagem começa no 1º dia útil seguinte; dias
+/// úteis por padrão (art. 219), corridos só quando o texto disser; o recesso
+/// de 20/12 a 20/01 não conta (art. 220); fim em dia que não conta vai para o
+/// próximo que conta. Feriados estaduais e municipais não entram.
+DateTime dataFinalEstimada(DateTime disponibilizacao, int dias,
+    {bool uteis = true}) {
+  final publicacao = _proximo(_dia(disponibilizacao), diaUtil);
+  if (uteis) {
+    var d = publicacao;
+    for (var i = 0; i < dias; i++) {
+      d = _proximo(d, _conta);
+    }
+    return d;
+  }
+  var d = publicacao;
+  var contados = 0;
+  while (contados < dias) {
+    d = _mais1(d);
+    if (!emRecesso(d) && (contados > 0 || diaUtil(d))) contados++;
+  }
+  return _conta(d) ? d : _proximo(d, _conta);
+}
 
-DateTime _proximoDiaUtil(DateTime d) {
-  var x = DateTime(d.year, d.month, d.day + 1);
-  while (!_diaUtil(x)) {
-    x = DateTime(x.year, x.month, x.day + 1);
+DateTime _dia(DateTime d) => DateTime(d.year, d.month, d.day);
+DateTime _mais1(DateTime d) => DateTime(d.year, d.month, d.day + 1);
+
+/// Domingo de Páscoa (algoritmo de Meeus/Butcher).
+DateTime _pascoa(int ano) {
+  final a = ano % 19, b = ano ~/ 100, c = ano % 100;
+  final d = b ~/ 4, e = b % 4;
+  final f = (b + 8) ~/ 25;
+  final g = (b - f + 1) ~/ 3;
+  final h = (19 * a + b - d - g + 15) % 30;
+  final i = c ~/ 4, k = c % 4;
+  final l = (32 + 2 * e + 2 * i - h - k) % 7;
+  final m = (a + 11 * h + 22 * l) ~/ 451;
+  final x = h + l - 7 * m + 114;
+  return DateTime(ano, x ~/ 31, x % 31 + 1);
+}
+
+final _feriadosCache = <int, Set<DateTime>>{};
+
+/// Feriados nacionais (fixos, carnaval seg/ter, sexta-feira santa e Corpus
+/// Christi). Estaduais e municipais não entram.
+Set<DateTime> feriadosNacionais(int ano) =>
+    _feriadosCache.putIfAbsent(ano, () {
+      final p = _pascoa(ano);
+      const fixos = [
+        (1, 1), (4, 21), (5, 1), (9, 7), (10, 12), (11, 2), (11, 15),
+        (11, 20), (12, 25)
+      ];
+      return {
+        for (final (m, d) in fixos) DateTime(ano, m, d),
+        for (final n in [-48, -47, -2, 60])
+          DateTime(p.year, p.month, p.day + n),
+      };
+    });
+
+/// Suspensão dos prazos de 20/12 a 20/01, inclusive (CPC art. 220).
+bool emRecesso(DateTime d) =>
+    (d.month == 12 && d.day >= 20) || (d.month == 1 && d.day <= 20);
+
+/// Segunda a sexta, fora dos feriados nacionais.
+bool diaUtil(DateTime d) =>
+    d.weekday != DateTime.saturday &&
+    d.weekday != DateTime.sunday &&
+    !feriadosNacionais(d.year).contains(_dia(d));
+
+bool _conta(DateTime d) => diaUtil(d) && !emRecesso(d);
+
+DateTime _proximo(DateTime d, bool Function(DateTime) ok) {
+  var x = _mais1(d);
+  while (!ok(x)) {
+    x = _mais1(x);
   }
   return x;
 }

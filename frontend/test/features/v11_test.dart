@@ -24,7 +24,7 @@ void main() {
   setUpAll(prepararFormatos);
 
   group('prazo estimado', () {
-    test('15 dias corridos a partir da disponibilização (quinta)', () {
+    test('15 dias são úteis por padrão e pulam o recesso', () {
       // Disponibilizada qui 10/12/2026 → publicada sex 11 → conta de seg 14.
       final p = estimarPrazo(
         'Intime-se para manifestação no prazo de 15 dias.',
@@ -32,7 +32,7 @@ void main() {
       )!;
       expect(p.tipo, 'prazo');
       expect(p.estimada, isTrue);
-      expect(p.data, DateTime(2026, 12, 28)); // 14 + 14 dias = 28 (segunda)
+      expect(p.data, DateTime(2027, 2, 3));
     });
 
     test('5 dias úteis pulam o fim de semana', () {
