@@ -249,6 +249,33 @@ Regras confirmadas na API real do PJe (10/12/2026):
 - `prazo`: só itens com `prazo.data` de hoje em diante, do mais próximo ao mais distante.
 Na busca ao vivo a ordenação vale para a página buscada (o app reordena ao carregar mais páginas). Valor inválido → 422.
 
+### Rótulos da publicação
+`Publicacao` ganha `"rotulos": ["audiencia", "citacao"]`: ids, cada um no máximo uma vez, sempre nesta ordem.
+Regra (texto e campos sem acento e em minúsculas):
+
+| id | Nome na tela | Quando |
+|---|---|---|
+| `audiencia` | Audiência | o texto cita audiência com data (mesma regex do destaque) |
+| `citacao` | Citação | `tipo_comunicacao` contém "citac" ou o texto contém "cite-se" |
+| `intimacao` | Intimação | `tipo_comunicacao` contém "intimac" |
+| `notificacao` | Notificação | `tipo_comunicacao` contém "notific" |
+| `edital` | Edital | `tipo_comunicacao` ou `tipo_documento` contém "edital" |
+| `sentenca` | Sentença | `tipo_documento` contém "sentenc" |
+| `decisao` | Decisão | `tipo_documento` contém "decis" |
+| `despacho` | Despacho | `tipo_documento` contém "despach" |
+
+`GET /api/perfis/{id}/publicacoes` e `GET /api/busca` aceitam `rotulo` (um id): só itens com esse rótulo. Id inválido → 422.
+Na busca ao vivo o filtro vale para a página buscada (o PJe não filtra por rótulo). O app calcula igual quando o
+servidor não manda `rotulos` (offline ou servidor antigo).
+
+### Busca na anotação
+Em `GET /api/perfis/{id}/publicacoes`, `q` também acha a anotação (`nota`) do perfil: o item entra se o texto da
+publicação bate (como antes) **ou** se a nota tem todas as palavras digitadas (sem diferenciar acento e maiúsculas).
+O modo offline do app faz igual.
+
+### Saudação do e-mail diário
+Começa com "Olá, doutor `<primeiro nome do perfil>`!" (sem "Bom dia"; "Dr."/"Dra." no cadastro são ignorados).
+
 ### Anexos do comentário
 | Método | Rota | Corpo | Resposta |
 |---|---|---|---|

@@ -322,3 +322,39 @@ def test_anexos(client, perfil):
     # sem chave não baixa
     from fastapi.testclient import TestClient
     assert TestClient(client.app).get(f"{base}/900001/anexos/1").status_code == 401
+
+
+def test_rotulos_e_filtro(client, perfil):
+    base = f"/api/perfis/{perfil['id']}/publicacoes"
+    itens = client.get(base, params={"itens_por_pagina": 100}).json()["itens"]
+    assert itens and all(isinstance(i["rotulos"], list) for i in itens)
+    ordem = ["audiencia", "citacao", "intimacao", "notificacao", "edital", "sentenca", "decisao", "despacho"]
+    for i in itens:
+        assert i["rotulos"] == [r for r in ordem if r in i["rotulos"]]
+    com_audiencia = [i["id"] for i in itens if "audiencia" in i["rotulos"]]
+    assert com_audiencia
+    r = client.get(base, params={"rotulo": "audiencia", "itens_por_pagina": 100}).json()
+    assert sorted(i["id"] for i in r["itens"]) == sorted(com_audiencia)
+    assert client.get(base, params={"rotulo": "xyz"}).status_code == 422
+    vivo = client.get("/api/busca", params={"nome": "Maria", "rotulo": "intimacao"}).json()["itens"]
+    assert all("intimacao" in i["rotulos"] for i in vivo)
+
+
+def test_regra_dos_rotulos():
+    from app.services.estagiarios import primeiro_nome, rotulos
+
+    assert rotulos("Citação", "Despacho", "Cite-se. Designo audiência para 10/02/2027 às 14h.") == [
+        "audiencia", "citacao", "despacho"]
+    assert rotulos("Intimação", "Sentença", "Julgo procedente.") == ["intimacao", "sentenca"]
+    assert rotulos("Edital", "", "") == ["edital"]
+    assert rotulos("Notificação", "Decisão Interlocutória", "") == ["notificacao", "decisao"]
+    assert primeiro_nome("Dra. Maria Souza") == "Maria" and primeiro_nome("") == ""
+
+
+def test_busca_encontra_anotacao(client, perfil):
+    base = f"/api/perfis/{perfil['id']}/publicacoes"
+    assert client.get(base, params={"q": "ligar cliente João"}).json()["total"] == 0
+    client.patch(f"{base}/900002", json={"nota": "Ligar para o cliente JOAO amanhã"})
+    r = client.get(base, params={"q": "ligar cliente joão"}).json()
+    assert [i["id"] for i in r["itens"]] == [900002]
+    assert client.get(base, params={"q": "ligar inexistente"}).json()["total"] == 0

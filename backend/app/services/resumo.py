@@ -75,10 +75,12 @@ def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any]) -> tuple[str, st
     destaques = [estagiarios.destaque(p["texto"]) for p in pubs]
     n, m = len(pubs), sum(1 for d in destaques if d)
     assunto = assunto_email(n, m)
+    nome = estagiarios.primeiro_nome(perfil.get("nome", ""))
+    ola = f"Olá, doutor {nome}!" if nome else "Olá, doutor!"
     if n == 0:
-        abertura = f"Bom dia, chefe! Conferi o Diário de hoje ({data_br}) e não saiu nada novo para o senhor(a)."
+        abertura = f"{ola} Conferi o Diário de hoje ({data_br}) e não saiu nada novo para o senhor(a)."
     else:
-        abertura = (f"Bom dia, chefe! Separei {n} publicaç{'ão' if n == 1 else 'ões'} de hoje ({data_br})"
+        abertura = (f"{ola} Separei {n} publicaç{'ão' if n == 1 else 'ões'} de hoje ({data_br})"
                     + (f", {m} com prazo ou audiência." if m else "."))
     linhas = [abertura, ""]
     blocos = []
