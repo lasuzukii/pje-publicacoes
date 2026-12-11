@@ -1,0 +1,124 @@
+/// Filtros da busca no histórico salvo (`GET /perfis/{id}/publicacoes`).
+class FiltroPublicacoes {
+  const FiltroPublicacoes({
+    this.q = '',
+    this.inicio,
+    this.fim,
+    this.tribunal = '',
+    this.somenteNaoLidas = false,
+    this.somenteFavoritas = false,
+  });
+
+  final String q;
+  final DateTime? inicio;
+  final DateTime? fim;
+  final String tribunal;
+  final bool somenteNaoLidas;
+  final bool somenteFavoritas;
+
+  bool get vazio =>
+      q.trim().isEmpty &&
+      inicio == null &&
+      fim == null &&
+      tribunal.isEmpty &&
+      !somenteNaoLidas &&
+      !somenteFavoritas;
+
+  Map<String, Object?> paraParametros() => {
+        'q': q,
+        'inicio': inicio,
+        'fim': fim,
+        'tribunal': tribunal,
+        if (somenteNaoLidas) 'somente_nao_lidas': true,
+        if (somenteFavoritas) 'somente_favoritas': true,
+      };
+
+  FiltroPublicacoes copyWith({
+    String? q,
+    DateTime? Function()? inicio,
+    DateTime? Function()? fim,
+    String? tribunal,
+    bool? somenteNaoLidas,
+    bool? somenteFavoritas,
+  }) =>
+      FiltroPublicacoes(
+        q: q ?? this.q,
+        inicio: inicio != null ? inicio() : this.inicio,
+        fim: fim != null ? fim() : this.fim,
+        tribunal: tribunal ?? this.tribunal,
+        somenteNaoLidas: somenteNaoLidas ?? this.somenteNaoLidas,
+        somenteFavoritas: somenteFavoritas ?? this.somenteFavoritas,
+      );
+}
+
+/// Filtros da busca ao vivo no PJe (`GET /busca`).
+class FiltroBusca {
+  const FiltroBusca({
+    this.nome = '',
+    this.oab = '',
+    this.uf = '',
+    this.parte = '',
+    this.processo = '',
+    this.tribunal = '',
+    this.inicio,
+    this.fim,
+    this.texto = '',
+  });
+
+  final String nome;
+  final String oab;
+  final String uf;
+  final String parte;
+  final String processo;
+  final String tribunal;
+  final DateTime? inicio;
+  final DateTime? fim;
+  final String texto;
+
+  static const maxDiasSemFiltro = 31;
+
+  bool get temPessoaOuProcesso =>
+      nome.trim().isNotEmpty ||
+      oab.trim().isNotEmpty ||
+      parte.trim().isNotEmpty ||
+      processo.trim().isNotEmpty;
+
+  /// Mesmas regras do servidor (docs/API.md). Devolve a mensagem ou null.
+  String? validar() {
+    if (inicio != null && fim != null && inicio!.isAfter(fim!)) {
+      return 'A data inicial deve ser antes da final.';
+    }
+    if (oab.trim().isNotEmpty && uf.isEmpty) {
+      return 'Escolha a UF da OAB.';
+    }
+    if (temPessoaOuProcesso) return null;
+    final algumFiltro = texto.trim().isNotEmpty ||
+        tribunal.isNotEmpty ||
+        inicio != null ||
+        fim != null;
+    if (!algumFiltro) {
+      return 'Preencha pelo menos um campo: nome, OAB, parte, nº do processo, '
+          'tribunal, período ou palavra.';
+    }
+    // Sem período o servidor usa os últimos 30 dias (cabe no limite).
+    if (inicio != null &&
+        fim != null &&
+        fim!.difference(inicio!).inDays + 1 > maxDiasSemFiltro) {
+      return 'Sem nome, OAB, parte ou processo, o período pode ter no '
+          'máximo $maxDiasSemFiltro dias.';
+    }
+    return null;
+  }
+
+  Map<String, Object?> paraParametros() => {
+        'nome': nome,
+        'oab': oab,
+        'uf': oab.trim().isEmpty ? '' : uf,
+        'parte': parte,
+        'processo': processo,
+        'tribunal': tribunal,
+        'inicio': inicio,
+        'fim': fim,
+        'texto': texto,
+      };
+}

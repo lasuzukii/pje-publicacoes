@@ -57,28 +57,47 @@ Organização por camadas e por funcionalidade:
 
 ```
 lib/
-  main.dart                 # inicia o app
-  app.dart                  # MaterialApp, tema, rotas, decide 1ª tela
-  core/                     # configuração, cliente HTTP, erros, formatação
-  data/models/              # Perfil, Publicacao, Resumo, Pagina
-  data/repositories/        # PjeRepository (interface) + implementação HTTP
+  main.dart                     # inicia o app (formatos pt_BR, preferências, sessão)
+  app.dart                      # MaterialApp, tema, idioma, decide a 1ª tela pela etapa da sessão
+  core/
+    api_client.dart             # ÚNICO ponto de HTTP: X-API-Key, URL, erros → ApiException
+    erros.dart                  # ApiException, códigos e mensagens do contrato
+    config_store.dart           # servidor, chave, perfil escolhido, modo demonstração (no aparelho)
+    constantes.dart             # servidor padrão, UFs, tribunais, larguras de layout
+    formatos.dart  texto.dart   # datas em português, acentos, máscara CNJ
+    tema.dart                   # Material 3, claro e escuro
+  data/
+    models/                     # Perfil, Publicacao, Pagina, Resumo, Sincronizacao, Saude, filtros
+    repositories/
+      pje_repository.dart       # interface usada pelas telas
+      http_pje_repository.dart  # implementação real (docs/API.md)
+      fake_pje_repository.dart  # simulação em memória: modo demonstração e testes
   features/
-    configuracao/           # tela de servidor + chave
-    perfil/                 # criar/escolher perfil
-    resumo/                 # resumo do dia (tela inicial)
-    publicacoes/            # histórico salvo com busca e filtros + detalhe
-    busca/                  # busca ao vivo no PJe
-    shell/                  # navegação (barra inferior no celular, lateral no PC)
-  shared/widgets/           # cartões, estados vazio/erro/carregando
-test/                       # testes de unidade e de widget (repositório falso)
+    sessao/                     # SessaoController: etapa de entrada, perfis, perfil atual
+    configuracao/               # servidor + chave, "Testar e conectar", modo demonstração
+    perfil/                     # criar/editar/trocar/excluir perfil, sincronizar
+    resumo/                     # "Resumo de hoje" (tela inicial)
+    publicacoes/                # histórico salvo com busca e filtros + detalhe
+    busca/                      # "Buscar no PJe" (busca ao vivo)
+    shell/                      # navegação (barra inferior no celular, lateral no PC)
+  shared/
+    lista_paginada.dart         # estado de lista com "Carregar mais"
+    recarregar_ao_mudar.dart    # recarrega telas quando os dados mudam (sincronizar, trocar perfil)
+    widgets/                    # cartão de publicação, estados vazio/erro/carregando, seletores
+test/
+  core/  data/                  # unidade: cliente HTTP, rotas do contrato, modelos, regras
+  features/fluxos_test.dart     # widget: fluxos F1–F5 de ponta a ponta
+  features/usabilidade_test.dart# widget: 4 tamanhos de tela, texto grande, estados, acessibilidade
+  integracao/                   # contra o backend real (só com PJE_API_URL)
 ```
 
 Regras do app:
 - Toda chamada HTTP passa por `core/api_client.dart` (põe `X-API-Key`, converte erros do contrato em `ApiException(codigo, mensagem)`).
-- As telas só conhecem `PjeRepository`; `HttpPjeRepository` implementa, `FakePjeRepository` (em `test/` e também usado no modo demonstração) simula.
-- Layout responsivo: largura < 700 px → `NavigationBar` inferior; ≥ 700 px → `NavigationRail` lateral.
+- As telas só conhecem `PjeRepository` (via `SessaoController.repo`); `HttpPjeRepository` implementa, `FakePjeRepository` (em `lib/`, usado no modo demonstração e nos testes) simula com as mesmas regras e erros do servidor.
+- Layout responsivo: largura < 700 px → `NavigationBar` inferior; ≥ 700 px → `NavigationRail` lateral. Conteúdo limitado a 960 px de largura. Na busca ao vivo, ≥ 1000 px mostra formulário e resultados lado a lado; no celular o formulário recolhe depois de buscar.
 - Textos da interface em português, sem jargão ("Publicações", "Buscar no PJe", "Resumo de hoje").
-- Padrão do servidor: `http://52.67.160.198` (editável na tela de Configuração).
+- Padrão do servidor: `http://52.67.160.198` (editável na tela de Configuração; na versão web publicada no servidor, usa o próprio endereço da página). Pode ser trocado na compilação com `--dart-define=PJE_SERVIDOR=...`; `--dart-define=PJE_CHAVE=...` pré-preenche a chave.
+- Abrir uma publicação a marca como lida. Lista, resumo e selo de não lidas se atualizam sozinhos.
 
 Estado com `provider` + `ChangeNotifier` (simples e testável). A interface
 depende só da interface `PjeRepository`, então os testes usam um repositório
@@ -157,5 +176,5 @@ Botão "Atualizar" no Resumo/Publicações → `POST /sincronizar` → mostra "X
 
 ## 9. Testes
 - Backend: `pytest` com respostas reais simuladas (fixtures JSON no formato do PJe) — cliente, sincronização, deduplicação, busca FTS, resumo, agendador, autenticação.
-- App: testes de widget simulando o uso real (primeiro acesso, criar perfil, buscar por texto, filtrar por data, marcar lida, busca ao vivo, mensagens de erro), em tamanho de celular e de PC.
+- App: testes de widget simulando o uso real (primeiro acesso, criar perfil, buscar por texto, filtrar por data, marcar lida, busca ao vivo, mensagens de erro), testes de usabilidade em 4 tamanhos de tela (320 px a 1366 px), texto ampliado, estados de carregando/vazio/erro e diretrizes de acessibilidade (alvos de toque, rótulos, contraste). `test/integracao/` roda o fluxo completo contra o backend real (`PJE_FONTE=fixtures`).
 - Validação real: `deploy/validar.sh` roda no servidor e confere a busca de verdade no PJe.

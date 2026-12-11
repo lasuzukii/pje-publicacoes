@@ -1,0 +1,190 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'erros.dart';
+import 'formatos.dart';
+
+/// Único ponto do app que faz HTTP. Põe a `X-API-Key`, monta a URL
+/// `<servidor>/api/...` e converte erros do contrato em [ApiException].
+class ApiClient {
+  ApiClient({
+    required String servidor,
+    required this.chave,
+    http.Client? cliente,
+    this.tempoLimite = const Duration(seconds: 60),
+  })  : servidor = normalizarServidor(servidor),
+        _cliente = cliente ?? http.Client();
+
+  final String servidor;
+  final String chave;
+  final Duration tempoLimite;
+  final http.Client _cliente;
+
+  /// Aceita "52.67.160.198", "http://x/", "http://x/api" → "http://x".
+  static String normalizarServidor(String s) {
+    var v = s.trim();
+    if (v.isEmpty) return v;
+    if (!v.contains('://')) v = 'http://$v';
+    while (v.endsWith('/')) {
+      v = v.substring(0, v.length - 1);
+    }
+    if (v.endsWith('/api')) v = v.substring(0, v.length - 4);
+    return v;
+  }
+
+  Uri montarUri(String caminho, [Map<String, Object?>? parametros]) {
+    final Uri base;
+    try {
+      base = Uri.parse('$servidor/api');
+      if (!base.hasScheme || base.host.isEmpty) throw const FormatException();
+    } on FormatException {
+      throw const ApiException(
+        CodigosErro.enderecoInvalido,
+        MensagensErro.enderecoInvalido,
+      );
+    }
+    final query = <String, String>{};
+    parametros?.forEach((k, v) {
+      if (v == null) return;
+      if (v is String && v.trim().isEmpty) return;
+      query[k] = switch (v) {
+        DateTime d => dataApi(d),
+        bool b => b ? 'true' : 'false',
+        _ => v.toString().trim(),
+      };
+    });
+    return base.replace(
+      path: '${base.path}$caminho',
+      queryParameters: query.isEmpty ? null : query,
+    );
+  }
+
+  Future<dynamic> get(String caminho,
+          {Map<String, Object?>? parametros, Duration? tempoLimite}) =>
+      _enviar('GET', caminho, parametros: parametros, tempo: tempoLimite);
+
+  Future<dynamic> post(String caminho,
+          {Map<String, Object?>? parametros,
+          Object? corpo,
+          Duration? tempoLimite}) =>
+      _enviar('POST', caminho,
+          parametros: parametros, corpo: corpo, tempo: tempoLimite);
+
+  Future<dynamic> put(String caminho, {Object? corpo}) =>
+      _enviar('PUT', caminho, corpo: corpo);
+
+  Future<dynamic> patch(String caminho, {Object? corpo}) =>
+      _enviar('PATCH', caminho, corpo: corpo);
+
+  Future<dynamic> delete(String caminho) => _enviar('DELETE', caminho);
+
+  Future<dynamic> _enviar(
+    String metodo,
+    String caminho, {
+    Map<String, Object?>? parametros,
+    Object? corpo,
+    Duration? tempo,
+  }) async {
+    final uri = montarUri(caminho, parametros);
+    final req = http.Request(metodo, uri)
+      ..headers['Accept'] = 'application/json'
+      ..headers['X-API-Key'] = chave;
+    if (corpo != null) {
+      req.headers['Content-Type'] = 'application/json; charset=utf-8';
+      req.bodyBytes = utf8.encode(jsonEncode(corpo));
+    }
+
+    final http.Response resp;
+    try {
+      final streamed = await _cliente.send(req).timeout(tempo ?? tempoLimite);
+      resp = await http.Response.fromStream(streamed)
+          .timeout(tempo ?? tempoLimite);
+    } on TimeoutException {
+      throw const ApiException(
+          CodigosErro.tempoEsgotado, MensagensErro.tempoEsgotado);
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      // http.ClientException, SocketException, erros de CORS no navegador...
+      throw const ApiException(CodigosErro.semConexao, MensagensErro.semConexao);
+    }
+
+    final corpoTexto = utf8.decode(resp.bodyBytes, allowMalformed: true);
+    dynamic json;
+    var jsonValido = true;
+    if (corpoTexto.trim().isEmpty) {
+      json = null;
+    } else {
+      try {
+        json = jsonDecode(corpoTexto);
+      } on FormatException {
+        jsonValido = false;
+      }
+    }
+
+    if (resp.statusCode >= 200 && resp.statusCode < 300) {
+      if (!jsonValido) {
+        throw ApiException(
+            CodigosErro.respostaInvalida, MensagensErro.respostaInvalida,
+            status: resp.statusCode);
+      }
+      return json;
+    }
+    throw erroDaResposta(resp.statusCode, jsonValido ? json : null);
+  }
+
+  /// Traduz uma resposta de erro do servidor (ver tabela em docs/API.md).
+  static ApiException erroDaResposta(int status, dynamic json) {
+    final detail = json is Map ? json['detail'] : null;
+    String? codigo;
+    String? mensagem;
+    var detalheLista = false;
+    if (detail is Map) {
+      codigo = detail['codigo'] as String?;
+      mensagem = detail['mensagem'] as String?;
+    } else if (detail is List) {
+      detalheLista = true;
+    } else if (detail is String && detail.isNotEmpty) {
+      mensagem = detail;
+    }
+
+    switch (status) {
+      case 401:
+        return ApiException(CodigosErro.chaveInvalida, MensagensErro.chaveInvalida,
+            status: status);
+      case 404:
+        return ApiException(codigo ?? CodigosErro.naoEncontrado,
+            MensagensErro.naoEncontrado,
+            status: status);
+      case 422:
+        return ApiException(
+            codigo ?? CodigosErro.parametrosInvalidos,
+            detalheLista
+                ? MensagensErro.dadosInvalidos
+                : (mensagem ?? MensagensErro.dadosInvalidos),
+            status: status);
+      case 503 when codigo == CodigosErro.pjeLimite || codigo == null:
+        return ApiException(CodigosErro.pjeLimite, MensagensErro.pjeLimite,
+            status: status);
+      case 502:
+        if (codigo == null) {
+          // nginx sem backend devolve 502 em HTML.
+          return ApiException(CodigosErro.semConexao,
+              'O servidor não respondeu. Tente em instantes.',
+              status: status);
+        }
+        return ApiException(
+            codigo, mensagem ?? MensagensErro.pjeIndisponivel,
+            status: status);
+    }
+    return ApiException(
+      codigo ?? CodigosErro.erroServidor,
+      mensagem ?? 'Erro no servidor (HTTP $status). Tente de novo.',
+      status: status,
+    );
+  }
+
+  void fechar() => _cliente.close();
+}

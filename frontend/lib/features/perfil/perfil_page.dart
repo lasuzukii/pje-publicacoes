@@ -1,0 +1,222 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/constantes.dart';
+import '../../core/erros.dart';
+import '../../core/formatos.dart';
+import '../../data/models/perfil.dart';
+import '../../shared/widgets/estados.dart';
+import '../sessao/sessao_controller.dart';
+import 'perfil_form_page.dart';
+
+/// Aba "Perfil": dados do advogado, sincronização, troca de perfil e
+/// configurações.
+class PerfilPage extends StatefulWidget {
+  const PerfilPage({super.key});
+
+  @override
+  State<PerfilPage> createState() => _PerfilPageState();
+}
+
+class _PerfilPageState extends State<PerfilPage> {
+  bool _sincronizando = false;
+
+  Future<void> _sincronizar(int dias) async {
+    final sessao = context.read<SessaoController>();
+    setState(() => _sincronizando = true);
+    try {
+      final s = await sessao.repo.sincronizar(sessao.perfil.id, dias: dias);
+      if (mounted) {
+        mostrarAviso(context,
+            '${s.descricao} (${plural(s.encontradas, 'encontrada', 'encontradas')} em $dias dias)');
+      }
+      await sessao.dadosAlterados();
+    } on ApiException catch (e) {
+      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
+    } finally {
+      if (mounted) setState(() => _sincronizando = false);
+    }
+  }
+
+  Future<void> _escolherSincronizacao() async {
+    final dias = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Buscar no PJe as publicações dos últimos...'),
+        children: [
+          for (final d in const [7, 30, 60, 90])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, d),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text('$d dias'),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (dias != null) _sincronizar(dias);
+  }
+
+  Future<void> _excluir() async {
+    final sessao = context.read<SessaoController>();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Excluir perfil?'),
+        content: Text(
+            'O perfil de ${sessao.perfil.nome} e as anotações, favoritos e '
+            'marcações de leitura dele serão apagados do servidor. '
+            'Não dá para desfazer.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar')),
+          FilledButton(
+            style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(ctx).colorScheme.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await sessao.excluirPerfilAtual();
+      if (mounted) mostrarAviso(context, 'Perfil excluído.');
+    } on ApiException catch (e) {
+      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
+    }
+  }
+
+  void _abrirForm({Perfil? existente}) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => PerfilFormPage(existente: existente),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sessao = context.watch<SessaoController>();
+    final perfil = sessao.perfil;
+    final tema = Theme.of(context);
+    final outros = sessao.perfis.where((p) => p.id != perfil.id).toList();
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Perfil')),
+      body: LarguraLimitada(
+        largura: 720,
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          Card(
+            elevation: 0,
+            color: tema.colorScheme.surfaceContainerHighest,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  CircleAvatar(
+                    radius: 26,
+                    child: Text(perfil.primeiroNome.isEmpty
+                        ? '?'
+                        : perfil.primeiroNome[0].toUpperCase()),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(perfil.nome, style: tema.textTheme.titleLarge),
+                      if (perfil.oab.isNotEmpty) Text('OAB ${perfil.oab}'),
+                      if (perfil.email.isNotEmpty)
+                        Text(perfil.email, style: tema.textTheme.bodySmall),
+                    ]),
+                  ),
+                  IconButton(
+                    tooltip: 'Editar perfil',
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => _abrirForm(existente: perfil),
+                  ),
+                ]),
+                const SizedBox(height: 12),
+                Wrap(spacing: 16, runSpacing: 4, children: [
+                  Text(plural(perfil.total, 'publicação salva', 'publicações salvas')),
+                  Text(plural(perfil.naoLidas, 'não lida', 'não lidas')),
+                ]),
+                const SizedBox(height: 4),
+                Text(
+                  perfil.ultimaSincronizacao == null
+                      ? 'Ainda não sincronizado'
+                      : 'Última atualização: ${dataHora(perfil.ultimaSincronizacao!)}',
+                  style: tema.textTheme.bodySmall,
+                ),
+                Text(
+                  perfil.email.isNotEmpty && perfil.receberEmail
+                      ? 'Resumo diário por e-mail: ligado'
+                      : 'Resumo diário por e-mail: desligado',
+                  style: tema.textTheme.bodySmall,
+                ),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 8),
+          ListTile(
+            leading: _sincronizando
+                ? const SizedBox.square(
+                    dimension: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.sync),
+            title: const Text('Buscar publicações no PJe agora'),
+            subtitle: const Text('Atualiza o perfil com o que saiu no período'),
+            enabled: !_sincronizando,
+            onTap: _escolherSincronizacao,
+          ),
+          const Divider(),
+          if (outros.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Text('Trocar de perfil', style: tema.textTheme.titleSmall),
+            ),
+            for (final p in outros)
+              ListTile(
+                leading: const Icon(Icons.person_outline),
+                title: Text(p.nome),
+                subtitle: Text([
+                  if (p.oab.isNotEmpty) 'OAB ${p.oab}',
+                  plural(p.naoLidas, 'não lida', 'não lidas'),
+                ].join(' · ')),
+                onTap: () {
+                  sessao.escolherPerfil(p);
+                  mostrarAviso(context, 'Perfil de ${p.nome} selecionado.');
+                },
+              ),
+          ],
+          ListTile(
+            leading: const Icon(Icons.person_add_alt_outlined),
+            title: const Text('Novo perfil'),
+            subtitle: const Text('Acompanhar outro advogado'),
+            onTap: () => _abrirForm(),
+          ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.settings_outlined),
+            title: const Text('Configuração do servidor'),
+            subtitle: Text(sessao.modoDemo
+                ? 'Modo demonstração (dados fictícios)'
+                : sessao.servidor),
+            onTap: sessao.abrirConfiguracao,
+          ),
+          ListTile(
+            leading: Icon(Icons.delete_outline, color: tema.colorScheme.error),
+            title: Text('Excluir este perfil',
+                style: TextStyle(color: tema.colorScheme.error)),
+            onTap: _excluir,
+          ),
+          const SizedBox(height: 16),
+          Center(
+            child: Text('${Constantes.nomeApp} · versão ${Constantes.versaoApp}',
+                style: tema.textTheme.bodySmall),
+          ),
+        ]),
+      ),
+    );
+  }
+}

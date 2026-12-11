@@ -1,0 +1,222 @@
+// Testes de usabilidade: tamanhos de tela, texto grande, estados de
+// carregando/vazio/erro e diretrizes de acessibilidade.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
+import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
+import 'package:pje_publicacoes/features/sessao/sessao_controller.dart';
+
+import '../helpers.dart';
+
+const abas = ['Hoje', 'Publicações', 'Buscar no PJe', 'Perfil'];
+
+void main() {
+  setUpAll(prepararFormatos);
+
+  group('layout responsivo', () {
+    final tamanhos = {
+      'celular pequeno (320x568)': celularPequeno,
+      'celular (390x844)': celular,
+      'tablet (820x1180)': tablet,
+      'computador (1366x768)': computador,
+    };
+    for (final MapEntry(key: nome, value: tamanho) in tamanhos.entries) {
+      testWidgets('todas as abas sem estouro de layout: $nome', (tester) async {
+        await montarApp(tester, tamanho: tamanho);
+        final lateral = tamanho.width >= 700;
+        expect(find.byType(NavigationRail), lateral ? findsOneWidget : findsNothing);
+        expect(find.byType(NavigationBar), lateral ? findsNothing : findsOneWidget);
+        for (final aba in abas) {
+          await irPara(tester, aba);
+          expect(tester.takeException(), isNull, reason: 'aba $aba');
+        }
+        // Busca com resultados também cabe na tela.
+        await irPara(tester, 'Buscar no PJe');
+        await tocarVisivel(tester, find.text('Usar meus dados'));
+        await tocarVisivel(tester, find.byKey(const Key('botao-buscar-pje')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('resultados'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('no celular a busca recolhe o formulário e mostra os resultados',
+        (tester) async {
+      await montarApp(tester);
+      await irPara(tester, 'Buscar no PJe');
+      await tester.tap(find.text('Usar meus dados'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('botao-buscar-pje')));
+      await tester.pumpAndSettle();
+      expect(find.text('Alterar busca'), findsOneWidget);
+      expect(find.byKey(const Key('busca-nome')), findsNothing);
+      await tester.tap(find.text('Alterar busca'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('busca-nome')), findsOneWidget);
+      expect(find.text('Maria Souza'), findsOneWidget); // não perdeu o que digitou
+    });
+
+    testWidgets('no computador formulário e resultados ficam lado a lado',
+        (tester) async {
+      await montarApp(tester, tamanho: computador);
+      await irPara(tester, 'Buscar no PJe');
+      await tester.tap(find.text('Usar meus dados'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('botao-buscar-pje')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('busca-nome')), findsOneWidget);
+      expect(find.textContaining('resultados'), findsOneWidget);
+    });
+
+    testWidgets('detalhe da publicação cabe no celular pequeno', (tester) async {
+      await montarApp(tester, tamanho: celularPequeno);
+      await tocarVisivel(tester, find.text('Nova').first);
+      expect(find.byType(PublicacaoDetalhePage), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Abrir no PJe'), 200,
+          scrollable: find.descendant(
+              of: find.byType(PublicacaoDetalhePage),
+              matching: find.byType(Scrollable)).first);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('texto grande (acessibilidade 1,3x) no celular', (tester) async {
+      await montarApp(tester, escalaTexto: 1.3);
+      for (final aba in abas) {
+        await irPara(tester, aba);
+        expect(tester.takeException(), isNull, reason: 'aba $aba');
+      }
+    });
+
+    testWidgets('telas de entrada cabem no celular pequeno', (tester) async {
+      await montarApp(tester, conectado: false, tamanho: celularPequeno);
+      expect(find.text('Configuração'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(const Key('config-conectar')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('estados de carregando, vazio e erro', () {
+    testWidgets('carregando: entrada, resumo e busca', (tester) async {
+      final repo = FakePjeRepository(atraso: const Duration(milliseconds: 500));
+      final sessao = await montarApp(tester, repo: repo, esperar: false);
+      expect(find.text('Conectando ao servidor...'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+      expect(sessao.etapa, EtapaSessao.pronto);
+      expect(find.text('Carregando o resumo...'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('Resumo de hoje'), findsOneWidget);
+
+      await irPara(tester, 'Buscar no PJe');
+      await tester.tap(find.text('Usar meus dados'));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('botao-buscar-pje')));
+      await tester.pump();
+      expect(find.text('Consultando o PJe...'), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('erro no resumo: mensagem e tentar de novo', (tester) async {
+      var falhar = true;
+      final repo = FakePjeRepository(
+          simularErro: (op) => falhar && op == 'resumo' ? erroRede : null);
+      await montarApp(tester, repo: repo);
+      expect(find.text('Não foi possível carregar'), findsOneWidget);
+      expect(find.text('Servidor fora do ar ou endereço errado.'), findsOneWidget);
+      falhar = false;
+      await tester.tap(find.text('Tentar de novo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Resumo de hoje'), findsOneWidget);
+      expect(find.text('Não foi possível carregar'), findsNothing);
+    });
+
+    testWidgets('chave revogada no meio do uso leva à Configuração', (tester) async {
+      var revogada = false;
+      final repo = FakePjeRepository(
+          simularErro: (op) => revogada && op == 'listarPublicacoes' ? erroChave : null);
+      final sessao = await montarApp(tester, repo: repo);
+      revogada = true;
+      await irPara(tester, 'Publicações');
+      await tester.tap(find.byTooltip('Atualizar (buscar novas no PJe)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chave de acesso incorreta'), findsOneWidget);
+      await tester.tap(find.text('Abrir Configuração'));
+      await tester.pumpAndSettle();
+      expect(sessao.etapa, EtapaSessao.configuracao);
+      expect(find.text('Chave de acesso'), findsOneWidget);
+    });
+
+    testWidgets('erro ao sincronizar aparece como aviso sem quebrar a tela',
+        (tester) async {
+      final repo = FakePjeRepository(
+          simularErro: (op) => op == 'sincronizar' ? erroLimite : null);
+      await montarApp(tester, repo: repo);
+      await tester.tap(find.byTooltip('Atualizar (buscar novas no PJe)'));
+      await tester.pumpAndSettle();
+      expect(find.text('O PJe pediu para esperar. Tente em instantes.'), findsOneWidget);
+      expect(find.text('Resumo de hoje'), findsOneWidget);
+    });
+
+    testWidgets('perfil sem publicações: histórico vazio explica o que fazer',
+        (tester) async {
+      final repo = FakePjeRepository(comPerfil: false);
+      await montarApp(tester, repo: repo);
+      await tester.enterText(find.byKey(const Key('perfil-nome')), 'Fulano Sem Publicações');
+      await tester.tap(find.byKey(const Key('perfil-salvar')));
+      await tester.pumpAndSettle();
+      await irPara(tester, 'Publicações');
+      expect(find.text('Nenhuma publicação salva ainda'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Atualizar'), findsOneWidget);
+    });
+
+    testWidgets('busca ao vivo sem resultados', (tester) async {
+      await montarApp(tester);
+      await irPara(tester, 'Buscar no PJe');
+      await tester.enterText(find.byKey(const Key('busca-nome')), 'Ninguém Existe');
+      await tester.tap(find.byKey(const Key('botao-buscar-pje')));
+      await tester.pumpAndSettle();
+      expect(find.text('Nada encontrado no PJe'), findsOneWidget);
+    });
+
+    testWidgets('selo de não lidas na navegação acompanha a leitura', (tester) async {
+      final sessao = await montarApp(tester);
+      final n = sessao.perfil.naoLidas;
+      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('$n')),
+          findsOneWidget);
+      await tester.tap(find.text('Nova').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Voltar'));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('${n - 1}')),
+          findsOneWidget);
+    });
+  });
+
+  group('acessibilidade', () {
+    for (final (nome, tamanho) in [('celular', celular), ('computador', computador)]) {
+      testWidgets('alvos de toque e rótulos ($nome)', (tester) async {
+        final semantica = tester.ensureSemantics();
+        await montarApp(tester, tamanho: tamanho);
+        for (final aba in abas) {
+          await irPara(tester, aba);
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline), reason: aba);
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline), reason: aba);
+        }
+        semantica.dispose();
+      });
+    }
+
+    testWidgets('contraste de texto (tema claro)', (tester) async {
+      final semantica = tester.ensureSemantics();
+      await montarApp(tester);
+      for (final aba in abas) {
+        await irPara(tester, aba);
+        await expectLater(tester, meetsGuideline(textContrastGuideline), reason: aba);
+      }
+      semantica.dispose();
+    });
+  });
+}
+
