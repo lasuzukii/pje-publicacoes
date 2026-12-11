@@ -133,3 +133,13 @@ def test_baixar_original_certidao_e_link():
     assert baixar_original(c, "abc", "", "x").conteudo == b"%PDF-1.7 ok"
     assert baixar_original(c, "zzz", "https://tj.jus.br/doc.pdf", "x").conteudo == b"%PDF-1.4 link"
     assert baixar_original(c, "zzz", "https://tj.jus.br/consulta", "x") is None
+
+
+def test_corrigir_caixa_dos_tribunais():
+    from app.texto import corrigir_caixa
+
+    assert corrigir_caixa("AçãO TRABALHISTA - RITO ORDINáRIO") == "AÇÃO TRABALHISTA - RITO ORDINÁRIO"
+    assert corrigir_caixa("Procedimento Comum Cível") == "Procedimento Comum Cível"
+    assert corrigir_caixa("JOSÉ DA SILVA e é") == "JOSÉ DA SILVA e é"
+    assert corrigir_caixa("") == ""
+    assert normalizar_item(bruto(nomeClasse="EXECUçãO FISCAL"))["classe"] == "EXECUÇÃO FISCAL"

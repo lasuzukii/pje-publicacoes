@@ -9,7 +9,7 @@ from typing import Any
 
 from ..db import VERSAO_PRAZO
 from ..services.estagiarios import categoria, prazo_info
-from ..texto import sem_acento, so_digitos
+from ..texto import corrigir_caixa, sem_acento, so_digitos
 
 
 def salvar_publicacoes(conn: sqlite3.Connection, itens: Iterable[dict[str, Any]]) -> None:
@@ -86,6 +86,10 @@ LEFT JOIN perfil_publicacao pp ON pp.publicacao_id = pub.id AND pp.perfil_id = :
 """
 
 
+def _nomes_corrigidos(dados_json: str | None) -> list[dict[str, Any]]:
+    return [{**x, "nome": corrigir_caixa(x.get("nome"))} for x in json.loads(dados_json or "[]")]
+
+
 def _pub(row: sqlite3.Row) -> dict[str, Any]:
     d = dict(row)
     pastas = d.get("pastas_csv")
@@ -94,16 +98,16 @@ def _pub(row: sqlite3.Row) -> dict[str, Any]:
         "data_disponibilizacao": d["data_disponibilizacao"],
         "tribunal": d["tribunal"],
         "tipo_comunicacao": d["tipo_comunicacao"],
-        "orgao": d["orgao"],
+        "orgao": corrigir_caixa(d["orgao"]),
         "numero_processo": d["numero_processo"],
         "numero_processo_mascara": d["numero_processo_mascara"],
-        "classe": d["classe"],
-        "tipo_documento": d["tipo_documento"],
+        "classe": corrigir_caixa(d["classe"]),
+        "tipo_documento": corrigir_caixa(d["tipo_documento"]),
         "link": d["link"],
         "texto": d["texto"],
         "texto_html": d["texto_html"],
-        "destinatarios": json.loads(d["destinatarios_json"] or "[]"),
-        "advogados": json.loads(d["advogados_json"] or "[]"),
+        "destinatarios": _nomes_corrigidos(d["destinatarios_json"]),
+        "advogados": _nomes_corrigidos(d["advogados_json"]),
         "lida": bool(d["lida"]),
         "favorita": bool(d["favorita"]),
         "nota": d["nota"] or "",

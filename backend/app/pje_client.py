@@ -17,7 +17,7 @@ from typing import Any
 
 import httpx
 
-from .texto import sem_acento, so_digitos
+from .texto import corrigir_caixa, sem_acento, so_digitos
 
 ITENS_POR_PAGINA = 100
 # Regra do PJe (confirmada no servidor em 10/12/2026): sem nenhum destes filtros,
@@ -302,19 +302,22 @@ def normalizar_item(b: dict[str, Any]) -> dict[str, Any]:
     for d in b.get("destinatarioadvogados") or []:
         a = d.get("advogado") or {}
         advogados.append(
-            {"nome": a.get("nome") or "", "numero_oab": str(a.get("numero_oab") or ""), "uf_oab": a.get("uf_oab") or ""}
+            {"nome": corrigir_caixa(a.get("nome")), "numero_oab": str(a.get("numero_oab") or ""),
+             "uf_oab": a.get("uf_oab") or ""}
         )
-    destinatarios = [{"nome": d.get("nome") or "", "polo": d.get("polo") or ""} for d in b.get("destinatarios") or []]
+    destinatarios = [
+        {"nome": corrigir_caixa(d.get("nome")), "polo": d.get("polo") or ""} for d in b.get("destinatarios") or []
+    ]
     return {
         "id": int(b["id"]),
         "data_disponibilizacao": _data_iso(b),
         "tribunal": b.get("siglaTribunal") or "",
         "tipo_comunicacao": b.get("tipoComunicacao") or "",
-        "orgao": b.get("nomeOrgao") or "",
+        "orgao": corrigir_caixa(b.get("nomeOrgao") or ""),
         "numero_processo": numero,
         "numero_processo_mascara": b.get("numeroprocessocommascara") or mascara_cnj(numero),
-        "classe": b.get("nomeClasse") or "",
-        "tipo_documento": b.get("tipoDocumento") or "",
+        "classe": corrigir_caixa(b.get("nomeClasse") or ""),
+        "tipo_documento": corrigir_caixa(b.get("tipoDocumento") or ""),
         "link": b.get("link") or "",
         "hash": b.get("hash") or "",
         "texto": html_para_texto(texto_html),
