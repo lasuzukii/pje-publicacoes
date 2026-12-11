@@ -18,6 +18,7 @@ class ListaPublicacoes extends StatelessWidget {
     this.acaoDoItem,
     this.aoSalvar,
     this.controller,
+    this.ordenar,
   });
 
   final ListaPaginada lista;
@@ -30,9 +31,12 @@ class ListaPublicacoes extends StatelessWidget {
   final ValueChanged<Publicacao>? aoSalvar;
   final ScrollController? controller;
 
+  /// Reordena/filtra os itens carregados (ex.: ordem por prazo na busca ao vivo).
+  final List<Publicacao> Function(List<Publicacao>)? ordenar;
+
   @override
   Widget build(BuildContext context) {
-    final itens = lista.itens;
+    final itens = ordenar?.call(lista.itens) ?? lista.itens;
     final extra = (cabecalho != null ? 1 : 0);
     return ListView.builder(
       controller: controller,

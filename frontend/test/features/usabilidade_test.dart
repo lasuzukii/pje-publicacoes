@@ -168,6 +168,8 @@ void main() {
       await tester.tap(find.byKey(const Key('publicacoes-buscar-novas')));
       await tester.pumpAndSettle();
       expect(find.text('Chave de acesso incorreta'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5)); // aviso some
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Abrir Configuração'));
       await tester.pumpAndSettle();
       expect(sessao.etapa, EtapaSessao.configuracao);

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/formatos.dart';
+import '../../core/prazos.dart';
 import '../../core/voz.dart';
 import '../../data/models/filtros.dart';
 import '../../data/models/publicacao.dart';
@@ -10,6 +11,7 @@ import '../../shared/lista_paginada.dart';
 import '../../shared/painel_detalhe.dart';
 import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
+import '../../shared/widgets/ordem.dart';
 import '../../shared/widgets/salvar.dart';
 import '../../shared/widgets/seletores.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
@@ -31,6 +33,7 @@ class _BuscaPageState extends State<BuscaPage> {
   final _texto = TextEditingController();
   String _tribunal = '';
   bool _maisFiltros = false;
+  OrdemPublicacoes _ordem = OrdemPublicacoes.dataDesc;
   int _pedidoVisto = 0;
   DateTime? _inicio;
   DateTime? _fim;
@@ -436,6 +439,18 @@ class _BuscaPageState extends State<BuscaPage> {
                         : plural(l.itens.length, 'resultado', 'resultados'),
                     style: Theme.of(context).textTheme.labelLarge,
                   ),
+                  BotaoOrdem(
+                      ordem: _ordem, aoMudar: (o) => setState(() => _ordem = o)),
+                  if (_ordem == OrdemPublicacoes.prazo)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                          ordenarLista(l.itens, _ordem).isEmpty
+                              ? 'Nenhum resultado carregado tem prazo ou audiência por vir.'
+                              : textoOrdemPrazo,
+                          key: const Key('aviso-ordem-prazo'),
+                          style: Theme.of(context).textTheme.bodySmall),
+                    ),
                 ]),
           )
         : null;
@@ -446,6 +461,9 @@ class _BuscaPageState extends State<BuscaPage> {
     }
     return ListaPublicacoes(
       lista: l,
+      ordenar: _ordem == OrdemPublicacoes.dataDesc
+          ? null
+          : (itens) => ordenarLista(itens, _ordem),
       aoTocar: (p) => abrirDetalhe(context, p, aoAlterar: l.substituir),
       acaoDoItem: _acaoDoItem,
       cabecalho: cabecalhoForm

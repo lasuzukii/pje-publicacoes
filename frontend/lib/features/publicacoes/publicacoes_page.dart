@@ -11,6 +11,7 @@ import '../../shared/lista_paginada.dart';
 import '../../shared/painel_detalhe.dart';
 import '../../shared/recarregar_ao_mudar.dart';
 import '../../shared/widgets/estados.dart';
+import '../../shared/widgets/ordem.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
 import '../../shared/widgets/seletores.dart';
 import '../sessao/sessao_controller.dart';
@@ -200,6 +201,8 @@ class _PublicacoesPageState extends State<PublicacoesPage>
           runSpacing: 4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            BotaoOrdem(
+                ordem: f.ordem, aoMudar: (o) => _aplicar(f.copyWith(ordem: o))),
             InputChip(
               avatar: const Icon(Icons.date_range, size: 18),
               label: Text(periodo(f.inicio, f.fim)),
@@ -235,6 +238,13 @@ class _PublicacoesPageState extends State<PublicacoesPage>
               TextButton(onPressed: _limpar, child: const Text('Limpar filtros')),
           ],
         ),
+        if (f.ordem == OrdemPublicacoes.prazo)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(textoOrdemPrazo,
+                key: const Key('aviso-ordem-prazo'),
+                style: Theme.of(context).textTheme.bodySmall),
+          ),
       ]),
     );
   }
@@ -248,6 +258,13 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       return EstadoErro(erro: l.erro!, aoTentarDeNovo: l.carregar);
     }
     if (l.itens.isEmpty && !l.carregando) {
+      if (_filtro.ordem == OrdemPublicacoes.prazo && _filtro.vazio) {
+        return const EstadoVazio(
+          icone: Icons.event_available_outlined,
+          titulo: 'Nenhum prazo por vir, chefe',
+          texto: 'Não achei prazo nem audiência futura nas publicações que separei.',
+        );
+      }
       return _filtro.vazio
           ? EstadoVazio(
               icone: Icons.inventory_2_outlined,

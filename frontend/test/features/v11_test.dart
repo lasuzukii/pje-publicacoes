@@ -160,5 +160,24 @@ void main() {
       expect(nomes.where((n) => n.endsWith('.pdf')).length, pag.total + 1);
       expect(nomes.where((n) => n.endsWith('foto.jpg')), hasLength(1));
     });
+
+    testWidgets('ordenar publicações por prazo e por data', (tester) async {
+      await montarApp(tester);
+      await irPara(tester, 'Publicações');
+      await tester.tap(find.byKey(const Key('ordem')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('ordem-prazo')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('aviso-ordem-prazo')), findsOneWidget);
+      expect(find.text('Prazo mais próximo'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('ordem')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('ordem-data_asc')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mais antigas primeiro'), findsOneWidget);
+      expect(find.byKey(const Key('aviso-ordem-prazo')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
