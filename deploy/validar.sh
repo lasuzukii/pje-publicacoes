@@ -44,4 +44,10 @@ fi
 echo "== 8. Processo do 1º resultado de ontem (testa filtro por número)"
 PROC=$(curl -s -H "$H" "$API/busca?inicio=$ONTEM&fim=$ONTEM" | python3 -c 'import json,sys;d=json.load(sys.stdin);print((d.get("itens") or [{}])[0].get("numero_processo_mascara",""))')
 [ -n "$PROC" ] && curl -s -G -H "$H" "$API/busca" --data-urlencode "processo=$PROC" | resumir
+echo "== 9. Documento original (certidão pelo hash e link do 1º item de ontem)"
+curl -s -m 30 "https://comunicaapi.pje.jus.br/api/v1/comunicacao?pagina=1&itensPorPagina=1&dataDisponibilizacaoInicio=$ONTEM&dataDisponibilizacaoFim=$ONTEM" \
+ | python3 -c 'import json,sys;it=(json.load(sys.stdin).get("items") or [{}])[0];print(it.get("hash",""));print(it.get("link",""))' > /tmp/orig.txt
+HASH=$(sed -n 1p /tmp/orig.txt); LINK=$(sed -n 2p /tmp/orig.txt)
+echo "  certidão: $(curl -s -L -m 30 -o /tmp/orig1 -w '%{http_code} %{content_type}' "https://comunicaapi.pje.jus.br/api/v1/comunicacao/$HASH/certidao") | início: $(head -c 8 /tmp/orig1 | tr -dc '[:print:]')"
+echo "  link ($LINK): $(curl -s -L -m 30 -o /tmp/orig2 -w '%{http_code} %{content_type}' "$LINK") | início: $(head -c 8 /tmp/orig2 | tr -dc '[:print:]')"
 echo "== fim"

@@ -166,7 +166,8 @@ def test_pastas(client, perfil):
     client.put(f"{base}/publicacoes/900003/pastas", json={"pastas": [cliente_x["id"]]})
     client.patch(f"{base}/publicacoes/900004", json={"favorita": True})  # salva sem pasta
 
-    assert [p["total"] for p in client.get(f"{base}/pastas").json()] == [2, 1]  # Cliente X, Prazos
+    totais = {p["nome"]: p["total"] for p in client.get(f"{base}/pastas").json()}
+    assert totais["Cliente X"] == 2 and totais["Prazos urgentes"] == 1
     assert client.get(f"{base}/publicacoes", params={"pasta_id": cliente_x["id"]}).json()["total"] == 2
     assert [i["id"] for i in client.get(f"{base}/publicacoes", params={"sem_pasta": True}).json()["itens"]] == [900004]
     assert client.get(f"{base}/publicacoes", params={"somente_favoritas": True}).json()["total"] == 3
@@ -324,30 +325,25 @@ def test_anexos(client, perfil):
     assert TestClient(client.app).get(f"{base}/900001/anexos/1").status_code == 401
 
 
-def test_rotulos_e_filtro(client, perfil):
-    base = f"/api/perfis/{perfil['id']}/publicacoes"
-    itens = client.get(base, params={"itens_por_pagina": 100}).json()["itens"]
-    assert itens and all(isinstance(i["rotulos"], list) for i in itens)
-    ordem = ["audiencia", "citacao", "intimacao", "notificacao", "edital", "sentenca", "decisao", "despacho"]
-    for i in itens:
-        assert i["rotulos"] == [r for r in ordem if r in i["rotulos"]]
-    com_audiencia = [i["id"] for i in itens if "audiencia" in i["rotulos"]]
-    assert com_audiencia
-    r = client.get(base, params={"rotulo": "audiencia", "itens_por_pagina": 100}).json()
-    assert sorted(i["id"] for i in r["itens"]) == sorted(com_audiencia)
-    assert client.get(base, params={"rotulo": "xyz"}).status_code == 422
-    vivo = client.get("/api/busca", params={"nome": "Maria", "rotulo": "intimacao"}).json()["itens"]
-    assert all("intimacao" in i["rotulos"] for i in vivo)
+
+def test_pastas_prontas_sem_salvar_nada(client, perfil, tmp_path):
+    base = f"/api/perfis/{perfil['id']}"
+    nomes = [p["nome"] for p in client.get(f"{base}/pastas").json()]
+    for n in ["Audiência", "Citação", "Intimação", "Notificação", "Edital", "Sentença", "Decisão", "Despacho"]:
+        assert n in nomes
+    assert all(p["total"] == 0 for p in client.get(f"{base}/pastas").json())
+    assert client.get(f"{base}/publicacoes", params={"somente_favoritas": True}).json()["total"] == 0
+    # apagar uma pasta pronta não faz ela voltar ao reiniciar
+    citacao = next(p for p in client.get(f"{base}/pastas").json() if p["nome"] == "Citação")
+    client.delete(f"{base}/pastas/{citacao['id']}")
+    from app.db import iniciar_banco
+    iniciar_banco(client.app.state.config.db_path)
+    assert "Citação" not in [p["nome"] for p in client.get(f"{base}/pastas").json()]
 
 
-def test_regra_dos_rotulos():
-    from app.services.estagiarios import primeiro_nome, rotulos
+def test_saudacao_primeiro_nome():
+    from app.services.estagiarios import primeiro_nome
 
-    assert rotulos("Citação", "Despacho", "Cite-se. Designo audiência para 10/02/2027 às 14h.") == [
-        "audiencia", "citacao", "despacho"]
-    assert rotulos("Intimação", "Sentença", "Julgo procedente.") == ["intimacao", "sentenca"]
-    assert rotulos("Edital", "", "") == ["edital"]
-    assert rotulos("Notificação", "Decisão Interlocutória", "") == ["notificacao", "decisao"]
     assert primeiro_nome("Dra. Maria Souza") == "Maria" and primeiro_nome("") == ""
 
 
@@ -358,3 +354,23 @@ def test_busca_encontra_anotacao(client, perfil):
     r = client.get(base, params={"q": "ligar cliente joão"}).json()
     assert [i["id"] for i in r["itens"]] == [900002]
     assert client.get(base, params={"q": "ligar inexistente"}).json()["total"] == 0
+
+
+def test_documento_original(client, perfil, tmp_path):
+    base = f"/api/perfis/{perfil['id']}/publicacoes"
+    r = client.get(f"{base}/900001/original")
+    assert r.status_code == 200 and r.content.startswith(b"%PDF-")
+    assert r.headers["content-type"] == "application/pdf" and "publicacao-" in r.headers["content-disposition"]
+    assert client.get(f"{base}/900001/original").content == r.content  # do cache
+    assert client.get(f"{base}/1/original").status_code == 404
+
+
+def test_original_indisponivel_sem_hash(client, perfil):
+    import sqlite3
+    db = client.app.state.config.db_path
+    c = sqlite3.connect(db)
+    c.execute("UPDATE publicacoes SET hash='' WHERE id=900002")
+    c.commit()
+    c.close()
+    r = client.get(f"/api/perfis/{perfil['id']}/publicacoes/900002/original")
+    assert r.status_code == 404 and r.json()["detail"]["codigo"] == "original_indisponivel"

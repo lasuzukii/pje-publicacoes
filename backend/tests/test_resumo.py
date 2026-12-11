@@ -250,6 +250,7 @@ def test_encaminhar_publicacao(app_factory, emails):
         assert kw["remetente"] == "Maria Souza via Digníssimo Estagiário" and kw["responder_para"] == "maria@ex.com"
         assert kw["anexos"][0][0] == "doc.pdf" and "Veja o prazo." in texto and "Prazo: 15 dias" in texto
         assert "nota interna" not in texto and "Sua estagiária de Maria Souza" in texto
+        assert pub_texto_ausente(texto, html)
         r = c.post(f"{base}/encaminhar", json={"para": ["x@y.com"], "incluir_nota": True, "incluir_anexos": False})
         assert "nota interna" in emails[-1][2] and emails[-1][4]["anexos"] == []
         assert c.post(f"{base}/encaminhar", json={"para": ["nao-email"]}).status_code == 422
@@ -262,3 +263,9 @@ def test_saudacao_sem_bom_dia():
 
     _, _, texto, html = corpo_email({"nome": "Dr. Otávio Lima"}, {"data": "2026-12-10", "publicacoes": []})
     assert texto.startswith("Olá, doutor Otávio!") and "Bom dia" not in texto and "Bom dia" not in html
+
+
+def pub_texto_ausente(texto: str, html: str) -> bool:
+    """O encaminhamento leva só o cabeçalho, sem o corpo da publicação."""
+    trecho = "Defiro a tutela"
+    return trecho not in texto and trecho not in html

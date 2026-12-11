@@ -123,6 +123,9 @@ class PjeClient:
                 break
         return todos
 
+    def original(self, hash_: str, link: str, nome_base: str) -> Original | None:
+        return baixar_original(self, hash_, link, nome_base)
+
     def _get(self, params: dict[str, str]) -> dict[str, Any]:
         ultimo = ""
         for tentativa in range(self.tentativas):
@@ -166,6 +169,38 @@ def _mensagem(r: httpx.Response) -> str:
     return m or f"HTTP {r.status_code}"
 
 
+@dataclass
+class Original:
+    conteudo: bytes
+    tipo: str
+    nome: str
+
+
+def _e_pdf(r: httpx.Response) -> bool:
+    return r.status_code == 200 and (r.content[:5] == b"%PDF-" or "pdf" in r.headers.get("content-type", ""))
+
+
+def baixar_original(cliente: PjeClient, hash_: str, link: str, nome_base: str) -> Original | None:
+    """Documento oficial da comunicação, quando o PJe entrega sem login.
+
+    1º a certidão da comunicação no Comunica PJe (pelo hash); 2º o `link`, só se ele responder um PDF direto.
+    Páginas com captcha/login (comuns nos tribunais) não servem: devolve None.
+    """
+    tentativas = []
+    if hash_:
+        tentativas.append(f"{cliente.base_url.rstrip('/')}/{hash_}/certidao")
+    if link.startswith("https://") or link.startswith("http://"):
+        tentativas.append(link)
+    for url in tentativas:
+        try:
+            r = cliente._http().get(url, follow_redirects=True, headers={"Accept": "application/pdf,*/*"})
+        except httpx.HTTPError:
+            continue
+        if _e_pdf(r):
+            return Original(r.content, "application/pdf", f"{nome_base}.pdf")
+    return None
+
+
 class FixturesClient(PjeClient):
     """Simula o PJe com os dados de backend/tests/fixtures (PJE_FONTE=fixtures)."""
 
@@ -183,6 +218,12 @@ class FixturesClient(PjeClient):
         pagina = int(params.get("pagina", 1))
         n = int(params.get("itensPorPagina", ITENS_POR_PAGINA))
         return {"status": "success", "count": len(itens), "items": itens[(pagina - 1) * n : pagina * n]}
+
+    def original(self, hash_: str, link: str, nome_base: str) -> Original | None:
+        if not hash_:
+            return None
+        return Original(b"%PDF-1.4\n% certidao de teste " + hash_.encode() + b"\n%%EOF\n", "application/pdf",
+                        f"{nome_base}.pdf")
 
 
 def _casa_fixture(item: dict[str, Any], p: dict[str, str]) -> bool:
@@ -283,6 +324,7 @@ def normalizar_item(b: dict[str, Any]) -> dict[str, Any]:
         "classe": b.get("nomeClasse") or "",
         "tipo_documento": b.get("tipoDocumento") or "",
         "link": b.get("link") or "",
+        "hash": b.get("hash") or "",
         "texto": html_para_texto(texto_html),
         "texto_html": texto_html,
         "destinatarios": destinatarios,

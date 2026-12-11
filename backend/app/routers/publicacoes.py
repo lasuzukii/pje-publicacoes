@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 
 from .. import repositories as repo
 from ..deps import erro, get_conn, get_estado, invalido, nao_encontrado, perfil_ou_404, publicacao_ou_404
-from ..schemas import EncaminharEntrada, MarcasEntrada, PastasDaPublicacao, Rotulo
+from ..schemas import EncaminharEntrada, MarcasEntrada, PastasDaPublicacao
 from ..services import encaminhar as encaminhar_srv
 from ..services.email import EmailErro
 from ..services.resumo import imagens_email
@@ -30,7 +30,6 @@ def publicacoes(
     somente_favoritas: bool = False,
     pasta_id: int | None = None,
     sem_pasta: bool = False,
-    rotulo: Rotulo = None,
     ordem: Literal["data_desc", "data_asc", "prazo"] = "data_desc",
     pagina: int = Query(1, ge=1),
     itens_por_pagina: int = Query(20, ge=1, le=100),
@@ -43,7 +42,7 @@ def publicacoes(
     return repo.buscar_publicacoes(
         conn, perfil_id, q=q, inicio=inicio.isoformat() if inicio else None, fim=fim.isoformat() if fim else None,
         tribunal=tribunal, somente_nao_lidas=somente_nao_lidas, somente_favoritas=somente_favoritas,
-        pasta_id=pasta_id, sem_pasta=sem_pasta, rotulo=rotulo or "", ordem=ordem,
+        pasta_id=pasta_id, sem_pasta=sem_pasta, ordem=ordem,
         hoje=estado.relogio.hoje().isoformat(),
         pagina=pagina, itens_por_pagina=itens_por_pagina,
     )

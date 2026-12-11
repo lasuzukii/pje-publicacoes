@@ -136,29 +136,7 @@ def destaque(texto: str) -> tuple[str, str] | None:
     return None
 
 
-# ------------------------------------------------- rótulos da publicação
-
-ROTULOS: dict[str, str] = {
-    "audiencia": "Audiência", "citacao": "Citação", "intimacao": "Intimação", "notificacao": "Notificação",
-    "edital": "Edital", "sentenca": "Sentença", "decisao": "Decisão", "despacho": "Despacho",
-}
-
-
-def rotulos(tipo_comunicacao: str, tipo_documento: str, texto: str) -> list[str]:
-    """Ids dos rótulos da publicação, cada um no máximo uma vez, na ordem de ROTULOS (regra em docs/API.md)."""
-    com, doc, t = normalizar(tipo_comunicacao or ""), normalizar(tipo_documento or ""), normalizar(texto or "")
-    tem = {
-        "audiencia": bool(_AUDIENCIA.search(t)),
-        "citacao": "citac" in com or "cite-se" in t,
-        "intimacao": "intimac" in com,
-        "notificacao": "notific" in com,
-        "edital": "edital" in com or "edital" in doc,
-        "sentenca": "sentenc" in doc,
-        "decisao": "decis" in doc,
-        "despacho": "despach" in doc,
-    }
-    return [r for r in ROTULOS if tem[r]]
-
+# ------------------------------------------------- saudação
 
 def primeiro_nome(nome: str) -> str:
     """Primeiro nome do advogado, sem "Dr."/"Dra." na frente."""

@@ -115,3 +115,21 @@ def test_422_mostra_mensagem_do_pje():
     with pytest.raises(PjeErro) as e:
         _cliente(lambda r: httpx.Response(422, json={"status": "error", "message": "Filtro ruim"})).buscar_pagina(Filtros())
     assert "Filtro ruim" in e.value.mensagem
+
+
+def test_baixar_original_certidao_e_link():
+    from app.pje_client import baixar_original
+
+    def h(r):
+        if r.url.path.endswith("/abc/certidao"):
+            return httpx.Response(200, content=b"%PDF-1.7 ok", headers={"content-type": "application/pdf"})
+        if r.url.path.endswith("/certidao"):
+            return httpx.Response(404)
+        if "doc.pdf" in str(r.url):
+            return httpx.Response(200, content=b"%PDF-1.4 link")
+        return httpx.Response(200, content=b"<html>captcha</html>", headers={"content-type": "text/html"})
+
+    c = _cliente(h)
+    assert baixar_original(c, "abc", "", "x").conteudo == b"%PDF-1.7 ok"
+    assert baixar_original(c, "zzz", "https://tj.jus.br/doc.pdf", "x").conteudo == b"%PDF-1.4 link"
+    assert baixar_original(c, "zzz", "https://tj.jus.br/consulta", "x") is None
