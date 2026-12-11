@@ -80,13 +80,15 @@ lib/
       pje_repository.dart       # interface usada pelas telas
       http_pje_repository.dart  # implementação real (docs/API.md)
       cache_pje_repository.dart # modo offline: guarda no aparelho, fila de alterações, 90 dias + salvas
+      alteracao_pendente.dart   # item da fila offline (lida, salva, nota, pastas)
       fake_pje_repository.dart  # simulação em memória: modo demonstração e testes
+      dados_demo.dart           # dados fictícios do modo demonstração
   features/
     sessao/                     # SessaoController: etapa de entrada, perfis, perfil atual
     configuracao/               # servidor + chave, "Testar e conectar", modo demonstração
     perfil/                     # criar/editar/trocar/excluir perfil, sincronizar
     resumo/                     # "Resumo de hoje" (tela inicial)
-    publicacoes/                # histórico salvo com busca e filtros + detalhe
+    publicacoes/                # histórico salvo com busca e filtros + detalhe (detalhe_widgets, anexos)
     busca/                      # aba "Geral" (busca ao vivo no Diário)
     salvas/                     # publicações salvas organizadas em pastas
     exportar/                   # PDF gerado no app (fonte Nunito embutida, a mesma do app)

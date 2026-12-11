@@ -118,16 +118,6 @@ class _BuscaPageState extends State<BuscaPage> {
     _lista.carregar();
   }
 
-  String _descreverFiltro(FiltroBusca f) => [
-    if (f.nome.isNotEmpty) f.nome,
-    if (f.oab.isNotEmpty) 'OAB ${f.oab}/${f.uf}',
-    if (f.parte.isNotEmpty) 'Parte: ${f.parte}',
-    if (f.processo.isNotEmpty) 'Processo ${f.processo}',
-    if (f.tribunal.isNotEmpty) f.tribunal,
-    f.inicio == null ? 'Últimos 30 dias' : periodo(f.inicio, f.fim),
-    if (f.texto.isNotEmpty) '"${f.texto}"',
-  ].join(' · ');
-
   Widget _resumoDaBusca(BuildContext context) {
     final tema = Theme.of(context);
     return Card(
@@ -142,7 +132,7 @@ class _BuscaPageState extends State<BuscaPage> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                _descreverFiltro(_filtroAtual!),
+                descreverBusca(_filtroAtual!),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
