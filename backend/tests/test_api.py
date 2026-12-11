@@ -229,3 +229,59 @@ def test_migracao_banco_antigo(tmp_path):
     linhas = c.execute("SELECT estagiario_nome, estagiario_icone, estagiario_cor FROM perfis ORDER BY id").fetchall()
     assert linhas == [("Helena", "chanel", "petroleo"), ("Otávio", "penteado", "marinho")]
     assert "estagiario" not in [r[1] for r in c.execute("PRAGMA table_info(perfis)")]
+
+
+def test_data_final_estimada_cpc():
+    from datetime import date
+    from app.services.estagiarios import data_final_estimada, prazo_info
+
+    # disponibilizado qui 10/12/2026 -> publicação sex 11/12 -> conta a partir de seg 14/12
+    assert data_final_estimada(date(2026, 12, 10), 5, uteis=True) == date(2026, 12, 18)  # 14..18
+    assert data_final_estimada(date(2026, 12, 10), 1, uteis=True) == date(2026, 12, 14)
+    # corridos: 11/12 + 15 = 26/12 (sáb) -> seg 28/12
+    assert data_final_estimada(date(2026, 12, 10), 15, uteis=False) == date(2026, 12, 28)
+    # disponibilizado na sexta -> publicação segunda
+    assert data_final_estimada(date(2026, 12, 11), 1, uteis=True) == date(2026, 12, 15)
+    a = prazo_info("Designo audiência para 20/01/2027 às 14h.", "2026-12-09")
+    assert a == {"tipo": "audiencia", "rotulo": "Audiência: 20/01/2027 às 14h", "data": "2027-01-20", "estimada": False}
+    p = prazo_info("Intime-se para manifestação em 15 dias.", "2026-12-10")
+    assert p["data"] == "2026-12-28" and p["estimada"] is True and p["rotulo"] == "Prazo: 15 dias"
+    assert prazo_info("audiência em 31/02/2027", "2026-12-10")["data"] is None
+    assert prazo_info("Penhora deferida", "2026-12-10") is None
+
+
+def test_ordenacao(client, perfil):
+    url = f"/api/perfis/{perfil['id']}/publicacoes"
+    desc = [i["data_disponibilizacao"] for i in client.get(url).json()["itens"]]
+    asc = [i["data_disponibilizacao"] for i in client.get(url, params={"ordem": "data_asc"}).json()["itens"]]
+    assert asc == sorted(asc) and desc == sorted(desc, reverse=True) and asc == list(reversed(desc))
+    r = client.get(url, params={"ordem": "prazo"}).json()
+    # hoje = 10/12/2026: só prazos/audiências de hoje em diante, do mais próximo
+    datas = [i["prazo"]["data"] for i in r["itens"]]
+    assert datas == sorted(datas) and all(d >= "2026-12-10" for d in datas)
+    ids = [i["id"] for i in r["itens"]]
+    assert 900003 in ids and 900001 in ids  # audiência 20/01/2027 e prazo de 15 dias
+    assert 900005 not in ids  # prazo de 5 dias de 28/11 já passou
+    assert client.get(url, params={"ordem": "aleatoria"}).status_code == 422
+    item = client.get(f"{url}/900003").json()
+    assert item["prazo"]["tipo"] == "audiencia" and item["prazo"]["estimada"] is False
+    # busca ao vivo também ordena
+    r = client.get("/api/busca", params={"oab": "123456", "uf": "SP", "ordem": "prazo"}).json()
+    assert [i["prazo"]["data"] for i in r["itens"]] == sorted(i["prazo"]["data"] for i in r["itens"])
+    r = client.get("/api/busca", params={"oab": "123456", "uf": "SP", "ordem": "data_asc"}).json()
+    assert [i["data_disponibilizacao"] for i in r["itens"]] == sorted(i["data_disponibilizacao"] for i in r["itens"])
+
+
+def test_migracao_calcula_prazo_de_publicacoes_antigas(tmp_path):
+    import sqlite3
+    from app.db import ESQUEMA, iniciar_banco
+
+    db = str(tmp_path / "v.db")
+    c = sqlite3.connect(db)
+    c.execute("CREATE TABLE publicacoes (id INTEGER PRIMARY KEY, data_disponibilizacao TEXT NOT NULL, texto TEXT NOT NULL"
+              " DEFAULT '', criado_em TEXT)")
+    c.execute("INSERT INTO publicacoes (id, data_disponibilizacao, texto) VALUES (1, '2026-12-10', 'prazo de 5 dias')")
+    c.commit(); c.close()
+    iniciar_banco(db)
+    c = sqlite3.connect(db)
+    assert c.execute("SELECT prazo_rotulo, prazo_calculado FROM publicacoes").fetchone() == ("Prazo: 5 dias", 1)

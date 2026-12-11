@@ -17,6 +17,16 @@ class BuscaInvalida(ValueError):
     pass
 
 
+def ordenar(itens: list[dict[str, Any]], ordem: str, hoje: str) -> list[dict[str, Any]]:
+    """Ordena a página buscada. "prazo" mantém só prazos/audiências de hoje em diante, do mais próximo."""
+    if ordem == "data_asc":
+        return sorted(itens, key=lambda i: (i["data_disponibilizacao"], i["id"]))
+    if ordem == "prazo":
+        futuros = [i for i in itens if i.get("prazo") and i["prazo"].get("data") and i["prazo"]["data"] >= hoje]
+        return sorted(futuros, key=lambda i: (i["prazo"]["data"], i["id"]))
+    return sorted(itens, key=lambda i: (i["data_disponibilizacao"], i["id"]), reverse=True)
+
+
 def buscar_ao_vivo(
     conn: sqlite3.Connection,
     cliente: PjeClient,
@@ -33,6 +43,7 @@ def buscar_ao_vivo(
     fim: date | None = None,
     texto: str = "",
     pagina: int = 1,
+    ordem: str = "data_desc",
 ) -> dict[str, Any]:
     if inicio and fim and inicio > fim:
         raise BuscaInvalida("A data inicial é depois da data final.")
@@ -58,6 +69,6 @@ def buscar_ao_vivo(
     pg = cliente.buscar_pagina(filtros, pagina)
     # guarda tudo o que veio para permitir "salvar no perfil" depois
     repo.salvar_publicacoes(conn, pg.itens)
-    itens = repo.anotar_salvas(conn, perfil_id, pg.itens)
+    itens = ordenar(repo.anotar_salvas(conn, perfil_id, pg.itens), ordem, relogio.hoje().isoformat())
     return {"itens": itens, "pagina": pagina, "itens_por_pagina": filtros.itens_por_pagina(), "total": pg.total,
             "tem_mais": pg.tem_mais}

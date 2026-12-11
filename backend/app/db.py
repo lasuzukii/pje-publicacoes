@@ -38,6 +38,11 @@ CREATE TABLE IF NOT EXISTS publicacoes (
     texto TEXT NOT NULL DEFAULT '',
     destinatarios_json TEXT NOT NULL DEFAULT '[]',
     advogados_json TEXT NOT NULL DEFAULT '[]',
+    prazo_tipo TEXT,
+    prazo_rotulo TEXT,
+    prazo_data TEXT,
+    prazo_estimada INTEGER,
+    prazo_calculado INTEGER NOT NULL DEFAULT 0,
     criado_em TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_pub_data ON publicacoes(data_disponibilizacao);
@@ -128,6 +133,24 @@ def _migrar(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE perfis ADD COLUMN {coluna} TEXT NOT NULL DEFAULT {padrao}")
     if "ultimo_email_em" not in colunas:
         conn.execute("ALTER TABLE perfis ADD COLUMN ultimo_email_em TEXT")
+    col_pub = {r["name"] for r in conn.execute("PRAGMA table_info(publicacoes)")}
+    for coluna, tipo in (("prazo_tipo", "TEXT"), ("prazo_rotulo", "TEXT"), ("prazo_data", "TEXT"),
+                         ("prazo_estimada", "INTEGER"), ("prazo_calculado", "INTEGER NOT NULL DEFAULT 0")):
+        if coluna not in col_pub:
+            conn.execute(f"ALTER TABLE publicacoes ADD COLUMN {coluna} {tipo}")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_pub_prazo ON publicacoes(prazo_data)")
+    from .services.estagiarios import prazo_info
+
+    for r in conn.execute(
+        "SELECT id, texto, data_disponibilizacao FROM publicacoes WHERE prazo_calculado = 0"
+    ).fetchall():
+        info = prazo_info(r["texto"], r["data_disponibilizacao"])
+        conn.execute(
+            "UPDATE publicacoes SET prazo_tipo=?, prazo_rotulo=?, prazo_data=?, prazo_estimada=?, prazo_calculado=1"
+            " WHERE id=?",
+            (info and info["tipo"], info and info["rotulo"], info and info["data"],
+             None if not info else int(info["estimada"]), r["id"]),
+        )
     if "estagiario" in colunas:  # versão com personagens fixos: converte e remove o campo antigo
         from .services.estagiarios import MIGRACAO
 

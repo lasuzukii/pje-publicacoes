@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 FOTOS = Path(__file__).resolve().parent.parent / "static" / "estagiarios"
@@ -134,3 +134,57 @@ def destaque(texto: str) -> tuple[str, str] | None:
         if 1 <= n <= 365:
             return "prazo", f"Prazo: {n} dia{'s' if n > 1 else ''}" + (" úteis" if uteis else "")
     return None
+
+
+# ------------------------------------------------- data estimada do prazo
+
+
+def _dia_util(d: date) -> bool:
+    return d.weekday() < 5  # sem feriados (estimativa)
+
+
+def _proximo_dia_util(d: date) -> date:
+    d += timedelta(days=1)
+    while not _dia_util(d):
+        d += timedelta(days=1)
+    return d
+
+
+def data_final_estimada(disponibilizacao: date, dias: int, uteis: bool) -> date:
+    """Estimativa no padrão do CPC, sem feriados: publicação = 1º dia útil após a disponibilização;
+    a contagem começa no dia útil seguinte à publicação; fim em dia não útil passa para o próximo útil."""
+    publicacao = _proximo_dia_util(disponibilizacao)
+    if uteis:
+        d = publicacao
+        for _ in range(dias):
+            d = _proximo_dia_util(d)
+        return d
+    fim = publicacao + timedelta(days=dias)
+    while not _dia_util(fim):
+        fim += timedelta(days=1)
+    return fim
+
+
+def prazo_info(texto: str, disponibilizacao: str) -> dict | None:
+    """{"tipo","rotulo","data","estimada"} para a interface e a ordenação, ou None."""
+    t = normalizar(texto or "")
+    m = _AUDIENCIA.search(t)
+    if m:
+        tipo, rotulo = destaque(texto)  # type: ignore[misc]
+        dia, mes, ano = int(m.group(1)), int(m.group(2)), m.group(3)
+        ano_i = int("20" + ano) if len(ano) == 2 else int(ano)
+        try:
+            data = date(ano_i, mes, dia).isoformat()
+        except ValueError:
+            data = None
+        return {"tipo": tipo, "rotulo": rotulo, "data": data, "estimada": False}
+    d = destaque(texto)
+    if not d:
+        return None
+    m2 = re.search(r"(\d+) dias?( úteis)?", d[1])
+    try:
+        base = date.fromisoformat(disponibilizacao)
+    except ValueError:
+        return {"tipo": d[0], "rotulo": d[1], "data": None, "estimada": True}
+    n, uteis = int(m2.group(1)), bool(m2.group(2))
+    return {"tipo": d[0], "rotulo": d[1], "data": data_final_estimada(base, n, uteis).isoformat(), "estimada": True}
