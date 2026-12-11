@@ -8,7 +8,4 @@ Future<String?> salvarPdf(Uint8List bytes, String nome) async {
   return nome;
 }
 
-/// Navegador: baixa o arquivo.
-Future<String?> baixarPdf(Uint8List bytes, String nome) => salvarPdf(bytes, nome);
-
 bool get podeCompartilharArquivo => false;

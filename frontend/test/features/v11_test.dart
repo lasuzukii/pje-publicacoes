@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +8,8 @@ import 'package:pje_publicacoes/core/voz.dart';
 import 'package:pje_publicacoes/data/models/filtros.dart';
 import 'package:pje_publicacoes/data/models/publicacao.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
+import 'package:flutter/services.dart';
+import 'package:pje_publicacoes/features/exportar/exportador_pdf.dart';
 import 'package:pje_publicacoes/features/publicacoes/encaminhar.dart';
 import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
 import 'package:pje_publicacoes/features/resumo/resumo_page.dart';
@@ -117,9 +118,19 @@ void main() {
       expect(repo.chamadas['excluirAnexo'], 1);
     });
 
-    testWidgets('carta: compartilhar link manda só título e link', (
+    testWidgets('compartilhar link: WhatsApp, e-mail e copiar com 1 toque', (
       tester,
     ) async {
+      final copiado = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copiado.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        },
+      );
       await montarApp(tester);
       await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
       await tester.tap(find.byKey(const Key('detalhe-compartilhar')));
@@ -127,8 +138,25 @@ void main() {
       expect(find.byKey(const Key('compartilhar-pdf')), findsOneWidget);
       await tester.tap(find.byKey(const Key('compartilhar-link')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('compartilhar-link')), findsNothing);
+      // Opções próprias, sem a aba de compartilhar do sistema.
+      expect(find.byKey(const Key('compartilhar-whatsapp')), findsOneWidget);
+      expect(find.byKey(const Key('compartilhar-email')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('compartilhar-copiar')));
+      await tester.pumpAndSettle();
+      expect(copiado, hasLength(1));
+      expect(copiado.single, contains('https://'));
+      expect(find.textContaining('Copiei o título e o link'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    test('links do WhatsApp e do e-mail levam o texto', () {
+      final w = linkWhatsApp('Intimação\nhttps://x.br/a?b=1');
+      expect(w.host, 'wa.me');
+      expect(w.queryParameters['text'], 'Intimação\nhttps://x.br/a?b=1');
+      final e = linkEmail('linha 1\nlinha 2', assunto: 'Assunto aqui');
+      expect(e.scheme, 'mailto');
+      expect(e.toString(), contains('subject=Assunto%20aqui'));
+      expect(e.toString(), contains('body=linha%201%0Alinha%202'));
     });
 
     test('texto do link não leva o corpo da publicação', () {
@@ -208,20 +236,33 @@ void main() {
       expect(arquivos.single.$1, endsWith('.zip'));
       final zip = ZipDecoder().decodeBytes(arquivos.single.$2);
       final nomes = [for (final f in zip.files) f.name];
-      expect(nomes.where((n) => n.endsWith('00-lista.pdf')), hasLength(1));
-      expect(
-        nomes
-            .where((n) => n.endsWith('.pdf') && !n.contains('/originais/'))
-            .length,
-        pag.total + 1,
+      // Só os documentos originais (os indisponíveis ficam de fora), cada um
+      // com o título e o número do processo.
+      final comOriginal = pag.itens.where((p) => p.id % 5 != 0).toList();
+      expect(nomes, hasLength(comOriginal.length));
+      expect(nomes.where((n) => n.contains('lista')), isEmpty);
+      expect(nomes.where((n) => n.endsWith('foto.jpg')), isEmpty);
+      for (final p in comOriginal) {
+        expect(nomes.any((n) => n.contains(p.processo)), isTrue);
+      }
+      expect(nomes.every((n) => n.endsWith('.pdf')), isTrue);
+    });
+
+    test('nome do original: título e processo, sem caractere proibido', () {
+      final p = Publicacao(
+        id: 1,
+        dataDisponibilizacao: DateTime(2026, 12, 10),
+        tipoComunicacao: 'Intimação',
+        tipoDocumento: 'Despacho/Decisão',
+        numeroProcessoMascara: '0001234-56.2026.8.26.0100',
       );
-      expect(nomes.where((n) => n.endsWith('foto.jpg')), hasLength(1));
-      // Originais do PJe numa pasta própria (os indisponíveis ficam de fora).
-      final comOriginal = pag.itens.where((p) => p.id % 5 != 0).length;
       expect(
-        nomes.where((n) => n.contains('/originais/')),
-        hasLength(comOriginal),
+        nomeArquivoOriginal(p),
+        'Intimação - Despacho-Decisão - 0001234-56.2026.8.26.0100.pdf',
       );
+      final usados = <String>{};
+      expect(nomeUnico('a.pdf', usados), 'a.pdf');
+      expect(nomeUnico('a.pdf', usados), 'a (2).pdf');
     });
 
     testWidgets('ordenar publicações por prazo e por data', (tester) async {
@@ -295,12 +336,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(arquivos.single.$1, endsWith('.zip'));
       final zip = ZipDecoder().decodeBytes(arquivos.single.$2);
-      expect(
-        zip.files.where(
-          (f) => f.name.endsWith('.pdf') && !f.name.contains('/originais/'),
-        ),
-        hasLength(4),
-      );
+      // Só os originais das 3 selecionadas (as que o PJe entregou).
+      expect(zip.files, isNotEmpty);
+      expect(zip.files.length, lessThanOrEqualTo(3));
+      expect(zip.files.every((f) => f.name.endsWith('.pdf')), isTrue);
 
       await tester.tap(find.byKey(const Key('lote-compartilhar')));
       await tester.pumpAndSettle();

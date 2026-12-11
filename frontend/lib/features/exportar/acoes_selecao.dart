@@ -180,6 +180,7 @@ class BarraSelecao extends StatelessWidget {
     selecao.publicacoes.map(textoDoLink).join('\n\n'),
     assunto: '$titulo · ${Constantes.nomeApp}',
     avisoCopia: 'Copiei os títulos e os links, chefe.',
+    titulo: 'Compartilhar links',
   );
 
   Future<void> _pasta(BuildContext context) async {

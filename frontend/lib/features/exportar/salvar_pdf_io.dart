@@ -25,15 +25,5 @@ Future<String?> salvarPdf(Uint8List bytes, String nome) async {
   return ok ? nome : null;
 }
 
-/// "Baixar PDF": no computador, janela "Salvar como"; no celular, a tela do
-/// sistema que salva o PDF no aparelho (Salvar como PDF).
-Future<String?> baixarPdf(Uint8List bytes, String nome) async {
-  if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
-    return salvarPdf(bytes, nome);
-  }
-  final ok = await Printing.layoutPdf(onLayout: (_) async => bytes, name: nome);
-  return ok ? nome : null;
-}
-
 /// Só no celular dá para mandar o arquivo direto para outro app.
 bool get podeCompartilharArquivo => Platform.isAndroid || Platform.isIOS;

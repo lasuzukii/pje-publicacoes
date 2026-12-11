@@ -203,7 +203,8 @@ void main() {
       await tester.tap(find.byKey(const Key('exportar-original')));
       await tester.pumpAndSettle();
       expect(arquivos, hasLength(1));
-      expect(arquivos.single.$1, startsWith('original-'));
+      // Nome com o título e o número do processo.
+      expect(arquivos.single.$1, contains(' - '));
       expect(arquivos.single.$1, endsWith('.pdf'));
     });
 

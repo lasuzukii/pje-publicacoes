@@ -42,8 +42,8 @@ abstract final class Ajudas {
     'Aqui ficam as publicações que você salvou, doutor.',
     'Crie pastas para organizar: "Prazos urgentes" ou o nome de um cliente, '
         'por exemplo. A pasta aparece como etiqueta na publicação.',
-    'Nos três pontinhos da pasta dá para baixar um ZIP com os PDFs, os '
-        'documentos originais e os anexos.',
+    'Nos três pontinhos da pasta dá para baixar um ZIP com os documentos '
+        'originais, cada um com o título e o número do processo.',
   ];
 
   static const perfil = [
