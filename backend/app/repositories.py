@@ -26,6 +26,23 @@ def _perfil(row: sqlite3.Row | None) -> dict[str, Any] | None:
     return d
 
 
+def marcar_email_enviado(conn: sqlite3.Connection, perfil_id: int, agora: str) -> None:
+    conn.execute("UPDATE perfis SET ultimo_email_em=? WHERE id=?", (agora, perfil_id))
+    conn.commit()
+
+
+def execucao_perfil_feita(conn: sqlite3.Connection, perfil_id: int, data: str) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM execucoes_perfil WHERE perfil_id=? AND data=?", (perfil_id, data)
+    ).fetchone() is not None
+
+
+def registrar_execucao_perfil(conn: sqlite3.Connection, perfil_id: int, data: str, agora: str) -> None:
+    conn.execute("INSERT OR REPLACE INTO execucoes_perfil (perfil_id, data, concluida_em) VALUES (?,?,?)",
+                 (perfil_id, data, agora))
+    conn.commit()
+
+
 def listar_perfis(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return [_perfil(r) for r in conn.execute(_PERFIL_SQL + " ORDER BY p.nome COLLATE NOCASE")]  # type: ignore[misc]
 
@@ -37,10 +54,10 @@ def obter_perfil(conn: sqlite3.Connection, perfil_id: int) -> dict[str, Any] | N
 def criar_perfil(conn: sqlite3.Connection, dados: dict[str, Any], agora: str) -> int:
     cur = conn.execute(
         "INSERT INTO perfis (nome, oab_numero, oab_uf, email, receber_email, estagiario_nome, estagiario_icone,"
-        " estagiario_cor, criado_em) VALUES (?,?,?,?,?,?,?,?,?)",
+        " estagiario_cor, resumo_hora, criado_em) VALUES (?,?,?,?,?,?,?,?,?,?)",
         (dados["nome"], dados["oab_numero"], dados["oab_uf"], dados["email"], int(dados["receber_email"]),
          dados.get("estagiario_nome") or "Pedro", dados.get("estagiario_icone") or "penteado",
-         dados.get("estagiario_cor") or "marinho", agora),
+         dados.get("estagiario_cor") or "marinho", dados.get("resumo_hora") or "07:00", agora),
     )
     conn.commit()
     return int(cur.lastrowid)  # type: ignore[arg-type]
@@ -50,9 +67,10 @@ def atualizar_perfil(conn: sqlite3.Connection, perfil_id: int, dados: dict[str, 
     conn.execute(
         "UPDATE perfis SET nome=?, oab_numero=?, oab_uf=?, email=?, receber_email=?,"
         " estagiario_nome=COALESCE(?, estagiario_nome), estagiario_icone=COALESCE(?, estagiario_icone),"
-        " estagiario_cor=COALESCE(?, estagiario_cor) WHERE id=?",
+        " estagiario_cor=COALESCE(?, estagiario_cor), resumo_hora=COALESCE(?, resumo_hora) WHERE id=?",
         (dados["nome"], dados["oab_numero"], dados["oab_uf"], dados["email"], int(dados["receber_email"]),
-         dados.get("estagiario_nome"), dados.get("estagiario_icone"), dados.get("estagiario_cor"), perfil_id),
+         dados.get("estagiario_nome"), dados.get("estagiario_icone"), dados.get("estagiario_cor"),
+         dados.get("resumo_hora"), perfil_id),
     )
     conn.commit()
 

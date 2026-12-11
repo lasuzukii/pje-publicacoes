@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS perfis (
     estagiario_nome TEXT NOT NULL DEFAULT 'Pedro',
     estagiario_icone TEXT NOT NULL DEFAULT 'penteado',
     estagiario_cor TEXT NOT NULL DEFAULT 'marinho',
+    resumo_hora TEXT NOT NULL DEFAULT '07:00',
+    ultimo_email_em TEXT,
     criado_em TEXT NOT NULL DEFAULT (datetime('now')),
     ultima_sincronizacao TEXT
 );
@@ -85,6 +87,13 @@ CREATE TABLE IF NOT EXISTS pasta_publicacao (
     FOREIGN KEY (perfil_id, publicacao_id) REFERENCES perfil_publicacao(perfil_id, publicacao_id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS execucoes_perfil (   -- resumo automático já rodou para o perfil neste dia
+    perfil_id INTEGER NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,
+    data TEXT NOT NULL,
+    concluida_em TEXT NOT NULL,
+    PRIMARY KEY (perfil_id, data)
+);
+
 CREATE TABLE IF NOT EXISTS execucoes_resumo (   -- um registro por dia em que o resumo automático rodou
     data TEXT PRIMARY KEY,
     concluida_em TEXT NOT NULL
@@ -112,10 +121,13 @@ def iniciar_banco(caminho: str) -> None:
 def _migrar(conn: sqlite3.Connection) -> None:
     """Ajustes em bancos criados por versões anteriores."""
     colunas = {r["name"] for r in conn.execute("PRAGMA table_info(perfis)")}
-    novas = {"estagiario_nome": "Pedro", "estagiario_icone": "penteado", "estagiario_cor": "marinho"}
+    novas = {"estagiario_nome": "'Pedro'", "estagiario_icone": "'penteado'", "estagiario_cor": "'marinho'",
+             "resumo_hora": "'07:00'"}
     for coluna, padrao in novas.items():
         if coluna not in colunas:
-            conn.execute(f"ALTER TABLE perfis ADD COLUMN {coluna} TEXT NOT NULL DEFAULT '{padrao}'")
+            conn.execute(f"ALTER TABLE perfis ADD COLUMN {coluna} TEXT NOT NULL DEFAULT {padrao}")
+    if "ultimo_email_em" not in colunas:
+        conn.execute("ALTER TABLE perfis ADD COLUMN ultimo_email_em TEXT")
     if "estagiario" in colunas:  # versão com personagens fixos: converte e remove o campo antigo
         from .services.estagiarios import MIGRACAO
 

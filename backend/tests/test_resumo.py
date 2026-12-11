@@ -60,7 +60,7 @@ def test_resumo_diario_automatico(tmp_path, relogio, emails):
     tarefa = lambda conn: resumo_srv.rodar_resumo_diario(conn, cfg, FixturesClient(), relogio, env)  # noqa: E731
 
     relogio.momento = datetime(2026, 12, 10, 6, 59, tzinfo=relogio.tz)
-    ag = Agendador(cfg.db_path, relogio, "07:00", tarefa)
+    ag = Agendador(cfg.db_path, relogio, tarefa)
     assert ag.verificar() is False  # antes da hora
     relogio.momento = datetime(2026, 12, 10, 11, 30, tzinfo=relogio.tz)  # servidor voltou atrasado
     assert ag.verificar() is True
@@ -90,9 +90,10 @@ def test_falha_de_um_perfil_nao_para_os_outros(tmp_path, relogio, emails):
     conn = conectar(cfg.db_path)
     res = resumo_srv.rodar_resumo_diario(conn, cfg, Quebrado(), relogio, lambda *a, **k: None)
     assert res[1].startswith("erro") and res[2] == "ok"
-    # com erro, o dia não é marcado como concluído (tenta de novo mais tarde)
+    # com erro, o perfil não é marcado como concluído (tenta de novo mais tarde)
     from app import repositories as repo
-    assert repo.execucao_feita(conn, "2026-12-10") is False
+    assert repo.execucao_perfil_feita(conn, 1, "2026-12-10") is False
+    assert repo.execucao_perfil_feita(conn, 2, "2026-12-10") is True
 
 
 def test_email_teste(app_factory, emails):
@@ -194,3 +195,36 @@ def test_mensagem_mime_com_foto_inline(tmp_path, monkeypatch):
     assert "image/png" in partes and "text/html" in partes and "text/plain" in partes
     imagem = next(p for p in msg.walk() if p.get_content_type() == "image/png")
     assert imagem["Content-ID"] == "<foto-estagiario>"
+
+
+def test_horario_por_perfil_e_tudo_desde_o_ultimo_email(tmp_path, relogio, emails):
+    from tests.conftest import make_config
+    from app.main import criar_app
+    from app import repositories as repo
+
+    cfg = make_config(tmp_path, smtp_host="smtp.x", smtp_remetente="app@x.com")
+    relogio.momento = datetime(2026, 12, 10, 5, 0, tzinfo=relogio.tz)  # perfis criados antes dos horários
+    env = lambda c, para, a, t, h, **kw: emails.append((para, a))  # noqa: E731
+    app = criar_app(cfg, FixturesClient(), relogio, env)
+    with TestClient(app, headers={"X-API-Key": CHAVE}) as c:
+        pid = c.post("/api/perfis", json={"nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP",
+                                          "email": "m@ex.com", "resumo_hora": "08:30"}).json()["id"]
+        c.post("/api/perfis", json={"nome": "Pedro Oliveira", "oab_numero": "654321", "oab_uf": "RJ",
+                                    "email": "p@ex.com", "resumo_hora": "06:00"})
+        assert c.get(f"/api/perfis/{pid}").json()["resumo_hora"] == "08:30"
+        assert c.put(f"/api/perfis/{pid}", json={"nome": "Maria Souza", "resumo_hora": "25:00"}).status_code == 422
+    tarefa = lambda conn: resumo_srv.rodar_resumo_diario(conn, cfg, FixturesClient(), relogio, env)  # noqa: E731
+    ag = Agendador(cfg.db_path, relogio, tarefa)
+    relogio.momento = datetime(2026, 12, 10, 7, 0, tzinfo=relogio.tz)
+    assert ag.verificar() is True and [e[0] for e in emails] == ["p@ex.com"]  # só quem é às 06:00
+    relogio.momento = datetime(2026, 12, 10, 8, 29, tzinfo=relogio.tz)
+    assert ag.verificar() is False
+    relogio.momento = datetime(2026, 12, 10, 8, 30, tzinfo=relogio.tz)
+    assert ag.verificar() is True and emails[-1][0] == "m@ex.com"
+    conn = conectar(cfg.db_path)
+    assert repo.obter_perfil(conn, pid)["ultimo_email_em"].startswith("2026-12-10T08:30")
+    # no dia seguinte entra só o que foi encontrado depois do último e-mail (+ as do dia)
+    relogio.momento = datetime(2026, 12, 11, 8, 30, tzinfo=relogio.tz)
+    assert ag.verificar() is True
+    assert ("m@ex.com", "Chefe, nada novo hoje") in emails[-2:]
+    assert ("p@ex.com", "Chefe, nada novo hoje") in emails[-2:]

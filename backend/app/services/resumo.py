@@ -23,10 +23,13 @@ DIAS_GUARDAR_BUSCAS = 30  # resultados de busca ao vivo não salvos em perfil s�
 Enviador = Callable[..., None]  # (cfg, para, assunto, texto, html, remetente=...)
 
 
-def gerar_resumo(conn: sqlite3.Connection, relogio: Relogio, perfil_id: int, data: date) -> dict[str, Any]:
+def gerar_resumo(conn: sqlite3.Connection, relogio: Relogio, perfil_id: int, data: date,
+                 desde: str | None = None) -> dict[str, Any]:
+    """Publicações do dia + as encontradas depois de `desde` (padrão: o resumo anterior)."""
     d = data.isoformat()
-    anterior = repo.ultimo_resumo_antes(conn, perfil_id, d)
-    desde = anterior["criado_em"] if anterior else None
+    if desde is None:
+        anterior = repo.ultimo_resumo_antes(conn, perfil_id, d)
+        desde = anterior["criado_em"] if anterior else None
     ids = repo.ids_para_resumo(conn, perfil_id, d, desde)
     pubs = repo.publicacoes_por_ids(conn, perfil_id, ids)
     novas = sum(1 for p in pubs if not p["lida"])
@@ -135,40 +138,76 @@ def enviar_resumo(
         return False
     remetente, assunto, texto, corpo_html = corpo_email(perfil, resumo)
     enviador(cfg, perfil["email"], assunto, texto, corpo_html, remetente=remetente, imagens=imagens_email(perfil))
-    repo.marcar_resumo_enviado(conn, perfil["id"], resumo["data"], relogio.agora_iso())
+    agora = relogio.agora_iso()
+    repo.marcar_resumo_enviado(conn, perfil["id"], resumo["data"], agora)
+    repo.marcar_email_enviado(conn, perfil["id"], agora)
     return True
 
 
-def rodar_resumo_diario(
-    conn: sqlite3.Connection, cfg: Config, cliente: PjeClient, relogio: Relogio, enviador: Enviador
-) -> dict[int, str]:
-    """Roda para todos os perfis. A falha de um perfil não impede os outros."""
-    resultado: dict[int, str] = {}
+def hora_do_perfil(perfil: dict[str, Any]) -> tuple[int, int]:
+    try:
+        h, m = (perfil.get("resumo_hora") or "07:00").split(":")
+        return int(h), int(m)
+    except ValueError:
+        return 7, 0
+
+
+def perfis_pendentes(conn: sqlite3.Connection, relogio: Relogio) -> list[dict[str, Any]]:
+    """Perfis cujo horário do resumo já passou hoje e que ainda não receberam o resumo automático do dia."""
+    agora = relogio.agora()
+    hoje = agora.date().isoformat()
+    return [
+        p for p in repo.listar_perfis(conn)
+        if (agora.hour, agora.minute) >= hora_do_perfil(p) and not repo.execucao_perfil_feita(conn, p["id"], hoje)
+    ]
+
+
+def rodar_resumo_perfil(
+    conn: sqlite3.Connection, cfg: Config, cliente: PjeClient, relogio: Relogio, enviador: Enviador,
+    perfil: dict[str, Any],
+) -> str:
+    """Sincroniza, gera o resumo (tudo desde o último e-mail) e envia. Devolve o status."""
     hoje = relogio.hoje()
-    for perfil in repo.listar_perfis(conn):
+    sincronizar_perfil(conn, cliente, relogio, perfil, DIAS_SINCRONIZACAO_DIARIA)
+    perfil = repo.obter_perfil(conn, perfil["id"]) or perfil
+    resumo = gerar_resumo(conn, relogio, perfil["id"], hoje, desde=perfil.get("ultimo_email_em"))
+    status = "ok"
+    if resumo["enviado_email_em"] is None:
         try:
-            sincronizar_perfil(conn, cliente, relogio, perfil, DIAS_SINCRONIZACAO_DIARIA)
-            resumo = gerar_resumo(conn, relogio, perfil["id"], hoje)
-            status = "ok"
-            if resumo["enviado_email_em"] is None:
-                try:
-                    if enviar_resumo(conn, cfg, relogio, perfil, resumo, enviador):
-                        status = "ok_email"
-                except Exception:  # noqa: BLE001
-                    log.exception("Falha ao enviar e-mail do perfil %s", perfil["id"])
-                    status = "ok_sem_email"
-            resultado[perfil["id"]] = status
-        except Exception as e:  # noqa: BLE001
-            log.exception("Falha no resumo do perfil %s", perfil["id"])
-            resultado[perfil["id"]] = f"erro: {e}"
+            if enviar_resumo(conn, cfg, relogio, perfil, resumo, enviador):
+                status = "ok_email"
+        except Exception:  # noqa: BLE001
+            log.exception("Falha ao enviar e-mail do perfil %s", perfil["id"])
+            status = "ok_sem_email"
+    repo.registrar_execucao_perfil(conn, perfil["id"], hoje.isoformat(), relogio.agora_iso())
+    return status
+
+
+def limpeza_diaria(conn: sqlite3.Connection, relogio: Relogio) -> None:
+    hoje = relogio.hoje().isoformat()
+    if repo.execucao_feita(conn, hoje):
+        return
     try:
         from datetime import timedelta
 
         limite = (relogio.agora() - timedelta(days=DIAS_GUARDAR_BUSCAS)).strftime("%Y-%m-%d %H:%M:%S")
         apagadas = repo.limpar_buscas_antigas(conn, limite)
         log.info("Limpeza: %s resultados antigos de busca apagados", apagadas)
+        repo.registrar_execucao(conn, hoje, relogio.agora_iso())
     except Exception:  # noqa: BLE001
         log.exception("Falha na limpeza de buscas antigas")
-    if not any(v.startswith("erro") for v in resultado.values()):
-        repo.registrar_execucao(conn, hoje.isoformat(), relogio.agora_iso())
+
+
+def rodar_resumo_diario(
+    conn: sqlite3.Connection, cfg: Config, cliente: PjeClient, relogio: Relogio, enviador: Enviador
+) -> dict[int, str]:
+    """Roda o resumo dos perfis pendentes (cada um no seu horário). Falha de um não impede os outros."""
+    resultado: dict[int, str] = {}
+    for perfil in perfis_pendentes(conn, relogio):
+        try:
+            resultado[perfil["id"]] = rodar_resumo_perfil(conn, cfg, cliente, relogio, enviador, perfil)
+        except Exception as e:  # noqa: BLE001
+            log.exception("Falha no resumo do perfil %s", perfil["id"])
+            resultado[perfil["id"]] = f"erro: {e}"
+    limpeza_diaria(conn, relogio)
     return resultado

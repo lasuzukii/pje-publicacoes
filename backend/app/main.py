@@ -38,10 +38,7 @@ def criar_app(
         iniciar_banco(cfg.db_path)
         ag = None
         if cfg.agendador_ativo:
-            ag = Agendador(
-                cfg.db_path, rel, cfg.resumo_hora,
-                lambda conn: resumo_srv.rodar_resumo_diario(conn, cfg, cli, rel, env),
-            )
+            ag = Agendador(cfg.db_path, rel, lambda conn: resumo_srv.rodar_resumo_diario(conn, cfg, cli, rel, env))
             ag.iniciar()
         yield
         if ag:

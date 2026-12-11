@@ -21,6 +21,7 @@ class PerfilEntrada(BaseModel):
     estagiario_nome: str | None = Field(default=None, max_length=60)
     estagiario_icone: IconeEstagiario | None = None
     estagiario_cor: CorEstagiario | None = None
+    resumo_hora: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")  # ausente = mantém
 
     @field_validator("estagiario_nome")
     @classmethod
