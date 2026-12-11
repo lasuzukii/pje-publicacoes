@@ -227,15 +227,21 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
                     onChanged: (v) => setState(() => _receberEmail = v),
                   ),
                   if (_receberEmail)
-                    ListTile(
-                      key: const Key('perfil-hora'),
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.schedule),
-                      title: Text('Horário do e-mail: $_hora'),
-                      subtitle: const Text('Todo dia nesse horário mando tudo o que '
-                          'saiu desde o último e-mail.'),
-                      trailing: const Icon(Icons.edit_outlined),
-                      onTap: _escolherHora,
+                    Card(
+                      key: const Key('perfil-hora-card'),
+                      elevation: 0,
+                      margin: const EdgeInsets.only(top: 4),
+                      color: tema.colorScheme.surfaceContainerHighest,
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        key: const Key('perfil-hora'),
+                        leading: const Icon(Icons.schedule),
+                        title: Text('Horário do e-mail: $_hora'),
+                        subtitle: const Text('Todo dia nesse horário mando tudo '
+                            'o que saiu desde o último e-mail.'),
+                        trailing: const Icon(Icons.edit_outlined),
+                        onTap: _escolherHora,
+                      ),
                     ),
                   const SizedBox(height: 16),
                   Text('Seu estagiário', style: tema.textTheme.titleLarge),

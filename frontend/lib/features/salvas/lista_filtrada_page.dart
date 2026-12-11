@@ -8,6 +8,8 @@ import '../../data/models/respostas.dart';
 import '../../shared/lista_paginada.dart';
 import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
+import '../../shared/selecao.dart';
+import '../exportar/acoes_selecao.dart';
 import '../exportar/exportador_pdf.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
 import '../sessao/sessao_controller.dart';
@@ -24,6 +26,7 @@ class ListaFiltradaPage extends StatefulWidget {
 
 class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
   late final ListaPaginada _lista = ListaPaginada(_buscar);
+  final _selecao = SelecaoPublicacoes();
 
   SessaoController get _sessao => context.read<SessaoController>();
 
@@ -39,6 +42,7 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
   @override
   void dispose() {
     _lista.dispose();
+    _selecao.dispose();
     super.dispose();
   }
 
@@ -59,7 +63,14 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      bottomNavigationBar: BarraSelecao(
+        selecao: _selecao,
+        titulo: widget.titulo,
+        todas: () => _lista.itens,
+        aoAlterar: (novas) => novas.forEach(_lista.substituir),
+      ),
       appBar: AppBar(title: Text(widget.titulo), actions: [
+        BotaoSelecionar(selecao: _selecao),
         IconButton(
           tooltip: 'Baixar PDF desta lista',
           icon: const Icon(Icons.picture_as_pdf_outlined),
@@ -88,6 +99,7 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
           }
           return LarguraLimitada(
             child: ListaPublicacoes(
+              selecao: _selecao,
               lista: l,
               aoTocar: (p) => abrirDetalhe(context, p, aoAlterar: l.substituir)
                   .then((_) => l.carregar()),

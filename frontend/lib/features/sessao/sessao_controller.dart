@@ -104,7 +104,7 @@ class SessaoController extends ChangeNotifier {
   Perfil get perfil => _perfil!;
   Perfil? get perfilOuNulo => _perfil;
 
-  /// "Procurar no Diário oficial": leva o termo para a aba Buscar no PJe.
+  /// "Procurar no Diário oficial": leva o termo para a aba Geral.
   String? _buscaPendente;
   int _pedidoBusca = 0;
   int get pedidoBusca => _pedidoBusca;

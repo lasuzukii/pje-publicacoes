@@ -15,9 +15,11 @@ import '../../shared/widgets/ordem.dart';
 import '../../shared/widgets/salvar.dart';
 import '../../shared/widgets/seletores.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
+import '../../shared/selecao.dart';
+import '../exportar/acoes_selecao.dart';
 import '../sessao/sessao_controller.dart';
 
-/// "Buscar no PJe": busca ao vivo no Comunica PJe, feita pelo servidor.
+/// Aba "Geral": busca ao vivo no Comunica PJe, feita pelo servidor.
 class BuscaPage extends StatefulWidget {
   const BuscaPage({super.key});
 
@@ -44,6 +46,7 @@ class _BuscaPageState extends State<BuscaPage> {
   bool _formAberto = true;
 
   late final ListaPaginada _lista = ListaPaginada(_buscarPagina);
+  final _selecao = SelecaoPublicacoes();
 
   SessaoController get _sessao => context.read<SessaoController>();
 
@@ -82,6 +85,7 @@ class _BuscaPageState extends State<BuscaPage> {
       c.dispose();
     }
     _lista.dispose();
+    _selecao.dispose();
     super.dispose();
   }
 
@@ -169,7 +173,7 @@ class _BuscaPageState extends State<BuscaPage> {
     });
   }
 
-  /// Termo vindo de "Procurar no Diário oficial" (aba Publicações).
+  /// Termo vindo de "Procurar no Diário oficial" (aba Buscar).
   void _receberPedido(SessaoController sessao) {
     if (sessao.pedidoBusca == _pedidoVisto) return;
     _pedidoVisto = sessao.pedidoBusca;
@@ -239,7 +243,16 @@ class _BuscaPageState extends State<BuscaPage> {
     final sessao = context.watch<SessaoController>();
     _receberPedido(sessao);
     return Scaffold(
-      appBar: AppBar(title: const Text('Buscar no PJe')),
+      appBar: AppBar(
+        title: const Text('Geral'),
+        actions: [BotaoSelecionar(selecao: _selecao)],
+      ),
+      bottomNavigationBar: BarraSelecao(
+        selecao: _selecao,
+        titulo: 'Busca geral',
+        todas: () => _lista.itens,
+        aoAlterar: (novas) => novas.forEach(_lista.substituir),
+      ),
       body: sessao.offline
           ? EstadoVazio(
               icone: Icons.wifi_off,
@@ -539,6 +552,7 @@ class _BuscaPageState extends State<BuscaPage> {
       return ListView(children: [_cabecalhoCelular(context), estado]);
     }
     return ListaPublicacoes(
+      selecao: _selecao,
       lista: l,
       ordenar: _ordem == OrdemPublicacoes.dataDesc
           ? null

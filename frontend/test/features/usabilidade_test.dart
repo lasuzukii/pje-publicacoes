@@ -10,7 +10,7 @@ import 'package:pje_publicacoes/shared/widgets/publicacao_card.dart';
 
 import '../helpers.dart';
 
-const abas = ['Hoje', 'Publicações', 'Salvas', 'Buscar', 'Perfil'];
+const abas = ['Hoje', 'Buscar', 'Salvas', 'Geral', 'Perfil'];
 
 void main() {
   setUpAll(prepararFormatos);
@@ -33,7 +33,7 @@ void main() {
           expect(tester.takeException(), isNull, reason: 'aba $aba');
         }
         // Busca com resultados também cabe na tela.
-        await irPara(tester, 'Buscar');
+        await irPara(tester, 'Geral');
         await tocarVisivel(tester, find.text('Usar meus dados'));
         await tocarVisivel(tester, find.byKey(const Key('botao-buscar-pje')));
         await tester.pumpAndSettle();
@@ -45,7 +45,7 @@ void main() {
     testWidgets('no celular a busca recolhe o formulário e mostra os resultados',
         (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Geral');
       await tester.tap(find.text('Usar meus dados'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
@@ -61,7 +61,7 @@ void main() {
     testWidgets('no computador formulário e resultados ficam lado a lado',
         (tester) async {
       await montarApp(tester, tamanho: computador);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Geral');
       await tester.tap(find.text('Usar meus dados'));
       await tester.pumpAndSettle();
       // Antes de buscar: formulário e área de resultados lado a lado.
@@ -137,7 +137,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('resumo-frase')), findsOneWidget);
 
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Geral');
       await tester.tap(find.text('Usar meus dados'));
       await tester.pump();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
@@ -166,9 +166,8 @@ void main() {
           simularErro: (op) => revogada && op == 'listarPublicacoes' ? erroChave : null);
       final sessao = await montarApp(tester, repo: repo);
       revogada = true;
-      await irPara(tester, 'Publicações');
-      await tester.tap(find.byKey(const Key('publicacoes-buscar-novas')));
-      await tester.pumpAndSettle();
+      await irPara(tester, 'Buscar');
+      await puxarParaAtualizar(tester);
       expect(find.text('Chave de acesso incorreta'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5)); // aviso some
       await tester.pumpAndSettle();
@@ -183,8 +182,7 @@ void main() {
       final repo = FakePjeRepository(
           simularErro: (op) => op == 'sincronizar' ? erroLimite : null);
       await montarApp(tester, repo: repo);
-      await tester.tap(find.byKey(const Key('resumo-buscar-novas')));
-      await tester.pumpAndSettle();
+      await puxarParaAtualizar(tester);
       expect(find.text('O PJe pediu para esperar. Tente em instantes.'), findsOneWidget);
       expect(find.byKey(const Key('resumo-frase')), findsOneWidget);
     });
@@ -195,15 +193,15 @@ void main() {
       await montarApp(tester, repo: repo);
       await tester.enterText(find.byKey(const Key('perfil-nome')), 'Fulano Sem Publicações');
       await tocarNoFormulario(tester, find.byKey(const Key('perfil-salvar')));
-      await irPara(tester, 'Publicações');
+      await irPara(tester, 'Buscar');
       expect(find.text('Ainda não separei nada, chefe'), findsOneWidget);
       expect(find.text(Voz.subtituloPublicacoes), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, 'Buscar novas'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Atualizar'), findsOneWidget);
     });
 
     testWidgets('busca ao vivo sem resultados', (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Geral');
       await tester.enterText(find.byKey(const Key('busca-principal')), 'Ninguém Existe');
       await tester.pump();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));

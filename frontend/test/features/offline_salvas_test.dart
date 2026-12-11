@@ -28,32 +28,21 @@ void main() {
     Future<void> cairRede(WidgetTester tester) async {
       semRede = true;
       // Qualquer chamada detecta a falta de rede; aqui, puxar para atualizar a lista.
-      await irPara(tester, 'Publicações');
+      await irPara(tester, 'Buscar');
       await tester.enterText(find.byKey(const Key('campo-busca-historico')), 'tutela');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
     }
 
-    testWidgets('sem rede: aviso, busca local e Atualizar desligado', (tester) async {
+    testWidgets('sem rede: aviso e busca local', (tester) async {
       await montar(tester);
       await cairRede(tester);
       expect(find.byKey(const Key('faixa-offline')), findsOneWidget);
       expect(find.textContaining('Sem conexão, mostrando dados salvos em'), findsOneWidget);
       // Busca local funcionou.
       expect(find.textContaining('tutela de urgência'), findsWidgets);
-      // Atualizar desligado com explicação.
-      final atualizar = tester.widget<TextButton>(
-          find.byKey(const Key('publicacoes-buscar-novas')));
-      expect(atualizar.onPressed, isNull);
-      expect(
-          tester
-              .widget<Tooltip>(find.ancestor(
-                  of: find.byKey(const Key('publicacoes-buscar-novas')),
-                  matching: find.byType(Tooltip)).first)
-              .message,
-          contains('Sem internet'));
       // Busca ao vivo explica que precisa de internet.
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Geral');
       expect(find.text('A busca no PJe precisa de internet'), findsOneWidget);
       expect(find.byKey(const Key('botao-buscar-pje')), findsNothing);
     });

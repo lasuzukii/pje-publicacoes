@@ -9,6 +9,8 @@ import 'package:pje_publicacoes/features/perfil/perfil_page.dart';
 import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
 import 'package:pje_publicacoes/features/sessao/sessao_controller.dart';
 
+import 'package:pje_publicacoes/features/publicacoes/publicacoes_page.dart';
+
 import '../helpers.dart';
 
 void main() {
@@ -105,11 +107,11 @@ void main() {
       expect(find.byKey(const Key('marca-nova')), findsNWidgets(2));
     });
 
-    testWidgets('Atualizar busca novas no PJe e avisa', (tester) async {
+    testWidgets('puxar para baixo busca novas no PJe e avisa', (tester) async {
       final repo = FakePjeRepository();
       await montarApp(tester, repo: repo);
-      await tester.tap(find.byKey(const Key('resumo-buscar-novas')));
-      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('resumo-buscar-novas')), findsNothing);
+      await puxarParaAtualizar(tester);
       expect(find.text('2 publicações novas encontradas.'), findsOneWidget);
       expect(find.textContaining('Separei 5 publicações para hoje. 4 são novas'),
           findsOneWidget);
@@ -122,7 +124,7 @@ void main() {
       expect(find.text('Nada novo no Diário hoje'), findsOneWidget);
       expect(find.text('Nada novo no Diário hoje. Fico de olho e aviso.'),
           findsOneWidget);
-      expect(find.byKey(const Key('resumo-buscar-novas')), findsOneWidget);
+      expect(find.byKey(const Key('resumo-atualizar')), findsOneWidget);
     });
 
     testWidgets('marcar todas do dia como lidas', (tester) async {
@@ -148,7 +150,7 @@ void main() {
   group('F3 histórico com busca por texto e data', () {
     testWidgets('busca por palavra, sem acento e em maiúsculas', (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Publicações');
+      await irPara(tester, 'Buscar');
       final total = find.textContaining(RegExp(r'^\d+ publicações$'));
       expect(total, findsOneWidget);
 
@@ -161,20 +163,24 @@ void main() {
 
     testWidgets('nada encontrado → limpar filtros', (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Publicações');
+      await irPara(tester, 'Buscar');
       await tester.enterText(find.byKey(const Key('campo-busca-historico')), 'xyzzy');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
       expect(find.text('Nada encontrado'), findsOneWidget);
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Limpar filtros'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining(RegExp(r'^\d+ publicações$')), findsOneWidget);
+      await tocarVisivel(
+          tester, find.widgetWithText(OutlinedButton, 'Limpar filtros'));
+      expect(
+          find.descendant(
+              of: find.byType(PublicacoesPage),
+              matching: find.textContaining(RegExp(r'^\d+ publicações$'))),
+          findsOneWidget);
     });
 
     testWidgets('filtro "Não lidas"', (tester) async {
       final repo = FakePjeRepository();
       final sessao = await montarApp(tester, repo: repo);
-      await irPara(tester, 'Publicações');
+      await irPara(tester, 'Buscar');
       await tester.tap(find.widgetWithText(FilterChip, 'Não lidas'));
       await tester.pumpAndSettle();
       final n = sessao.perfil.naoLidas;
@@ -183,7 +189,7 @@ void main() {
 
     testWidgets('filtro por período usa o seletor de datas em português', (tester) async {
       await montarApp(tester, tamanho: computador);
-      await irPara(tester, 'Publicações');
+      await irPara(tester, 'Buscar');
       await tester.tap(find.text('Qualquer data'));
       await tester.pumpAndSettle();
       expect(find.text('Escolha o período'), findsOneWidget);
@@ -242,7 +248,7 @@ void main() {
       final repo = FakePjeRepository();
       await salvarExemplos(repo);
       await montarApp(tester, repo: repo);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Geral');
       // Tudo aberto, avisa que um campo basta e o botão só liga com algo preenchido.
       expect(find.byKey(const Key('busca-dica')), findsOneWidget);
       expect(find.byKey(const Key('busca-parte')), findsOneWidget);
@@ -268,7 +274,7 @@ void main() {
       final repo = FakePjeRepository();
       await salvarExemplos(repo);
       await montarApp(tester, repo: repo);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Geral');
       await tester.tap(find.text('Usar meus dados'));
       await tester.pumpAndSettle();
       expect(find.text('123456/SP'), findsOneWidget);
@@ -283,7 +289,7 @@ void main() {
     testWidgets('busca por outro advogado e salva no perfil', (tester) async {
       final repo = FakePjeRepository();
       await montarApp(tester, repo: repo);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Geral');
       await tester.enterText(find.byKey(const Key('busca-principal')), 'Carlos Pereira');
       await tester.pump();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
@@ -305,7 +311,7 @@ void main() {
 
     testWidgets('filtro de texto junto com nome', (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Geral');
       await tester.enterText(find.byKey(const Key('busca-principal')), 'Maria Souza');
       await tester.pump();
       await tester.enterText(find.byKey(const Key('busca-texto')), 'audiência');
@@ -322,7 +328,7 @@ void main() {
       final repo = FakePjeRepository(
           simularErro: (op) => op == 'buscarNoPje' ? erroLimite : null);
       await montarApp(tester, repo: repo);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Geral');
       await tester.enterText(find.byKey(const Key('busca-principal')), 'Maria');
       await tester.pump();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
@@ -377,7 +383,7 @@ void main() {
     testWidgets('sincronizar escolhendo o período', (tester) async {
       await montarApp(tester);
       await irPara(tester, 'Perfil');
-      await tester.tap(find.text('Buscar novas publicações agora'));
+      await tester.tap(find.byKey(const Key('perfil-ultima-atualizacao')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('30 dias'));
       await tester.pumpAndSettle();

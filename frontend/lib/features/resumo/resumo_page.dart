@@ -14,7 +14,9 @@ import '../../shared/recarregar_ao_mudar.dart';
 import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/publicacao_card.dart';
 import '../../shared/widgets/salvar.dart';
+import '../exportar/acoes_selecao.dart';
 import '../exportar/exportador_pdf.dart';
+import '../../shared/selecao.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
 import '../sessao/sessao_controller.dart';
 
@@ -30,7 +32,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
   Resumo? _resumo;
   Object? _erro;
   bool _carregando = true;
-  bool _sincronizando = false;
+  final _selecao = SelecaoPublicacoes();
   DateTime? _data; // null = hoje
 
   SessaoController get _sessao => context.read<SessaoController>();
@@ -54,17 +56,25 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
     }
   }
 
+  @override
+  void dispose() {
+    _selecao.dispose();
+    super.dispose();
+  }
+
+  /// Arrastar para baixo: lê o Diário de novo (sem internet, só recarrega).
+  /// Em outro dia, só recarrega aquele dia.
+  Future<void> _atualizar() =>
+      _sessao.offline || _data != null ? recarregar() : _sincronizar();
+
   Future<void> _sincronizar() async {
     final sessao = _sessao;
-    setState(() => _sincronizando = true);
     try {
       final s = await sessao.repo.sincronizar(sessao.perfil.id, dias: 7);
       if (mounted) mostrarAviso(context, s.descricao);
       await sessao.dadosAlterados();
     } on ApiException catch (e) {
       if (mounted) mostrarAviso(context, e.mensagem, erro: true);
-    } finally {
-      if (mounted) setState(() => _sincronizando = false);
     }
   }
 
@@ -146,6 +156,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
       appBar: AppBar(
         title: Text(_data == null ? 'Hoje' : 'Resumo do dia'),
         actions: [
+          BotaoSelecionar(selecao: _selecao),
           PopupMenuButton<String>(
             tooltip: 'Mais opções',
             onSelected: (v) => switch (v) {
@@ -175,7 +186,16 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
           ),
         ],
       ),
-      body: _corpo(r),
+      bottomNavigationBar: BarraSelecao(
+        selecao: _selecao,
+        titulo: _data == null ? 'Hoje' : 'Resumo de ${dataCurta(_data!)}',
+        todas: () => _resumo?.publicacoes ?? const [],
+        aoAlterar: (_) => recarregar(),
+      ),
+      body: ListenableBuilder(
+        listenable: _selecao,
+        builder: (_, _) => _corpo(r),
+      ),
     );
   }
 
@@ -187,9 +207,9 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
       return EstadoErro(erro: _erro!, aoTentarDeNovo: recarregar);
     }
     if (r == null) return const SizedBox.shrink();
-    final offline = context.watch<SessaoController>().offline;
     final lista = RefreshIndicator(
-      onRefresh: recarregar,
+      key: const Key('resumo-atualizar'),
+      onRefresh: _atualizar,
       child: LarguraLimitada(
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -198,10 +218,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
             _Cabecalho(
               resumo: r,
               outroDia: _data != null,
-              sincronizando: _sincronizando,
-              offline: offline,
               aoEscolherDia: _escolherDia,
-              aoBuscarNovas: _sincronizar,
               aoVoltarParaHoje: () {
                 _data = null;
                 recarregar();
@@ -226,6 +243,8 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
                   key: ValueKey('resumo-${p.id}'),
                   publicacao: p,
                   selecionado: estaAberta(context, p),
+                  marcada: _selecao.ativa ? _selecao.contem(p) : null,
+                  aoMarcar: () => _selecao.alternar(p),
                   aoTocar: () =>
                       abrirDetalhe(context, p, aoAlterar: _publicacaoAlterada),
                   acao: BotaoSalvar(publicacao: p, aoMudar: _publicacaoAlterada),
@@ -242,19 +261,13 @@ class _Cabecalho extends StatelessWidget {
   const _Cabecalho({
     required this.resumo,
     required this.outroDia,
-    required this.sincronizando,
-    required this.offline,
     required this.aoEscolherDia,
-    required this.aoBuscarNovas,
     required this.aoVoltarParaHoje,
   });
 
   final Resumo resumo;
   final bool outroDia;
-  final bool sincronizando;
-  final bool offline;
   final VoidCallback aoEscolherDia;
-  final VoidCallback aoBuscarNovas;
   final VoidCallback aoVoltarParaHoje;
 
   @override
@@ -302,21 +315,6 @@ class _Cabecalho extends StatelessWidget {
             label: Text(outroDia
                 ? dataCurta(resumo.data)
                 : 'Hoje, ${DateFormat("d 'de' MMM", localeApp).format(resumo.data)}'),
-          ),
-          Tooltip(
-            message: offline
-                ? 'Sem internet, chefe. Busco quando a conexão voltar.'
-                : 'Leio o Diário de novo agora',
-            child: OutlinedButton.icon(
-              key: const Key('resumo-buscar-novas'),
-              onPressed: sincronizando || offline ? null : aoBuscarNovas,
-              icon: sincronizando
-                  ? const SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.sync, size: 18),
-              label: const Text('Buscar novas'),
-            ),
           ),
           if (outroDia)
             TextButton.icon(

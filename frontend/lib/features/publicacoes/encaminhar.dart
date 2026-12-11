@@ -48,13 +48,20 @@ Future<void> abrirCompartilhar(BuildContext context, Publicacao p,
     await gerarPdf();
     return;
   }
-  final texto = textoDoLink(p);
+  await compartilharTexto(context, textoDoLink(p),
+      assunto: p.titulo.isEmpty ? Constantes.nomeApp : p.titulo);
+}
+
+/// Abre o compartilhar do sistema com [texto]. Sem esse menu (alguns
+/// computadores), copia para a área de transferência e avisa.
+Future<void> compartilharTexto(BuildContext context, String texto,
+    {required String assunto,
+    String avisoCopia = 'Copiei o título e o link, chefe.'}) async {
   try {
-    final r = await SharePlus.instance.share(ShareParams(
-        text: texto, subject: p.titulo.isEmpty ? Constantes.nomeApp : p.titulo));
+    final r = await SharePlus.instance
+        .share(ShareParams(text: texto, subject: assunto));
     if (r.status != ShareResultStatus.unavailable) return;
   } catch (_) {}
-  // Sem menu de compartilhar (ex.: alguns computadores): copia.
   await Clipboard.setData(ClipboardData(text: texto));
-  if (context.mounted) mostrarAviso(context, 'Copiei o título e o link, chefe.');
+  if (context.mounted) mostrarAviso(context, avisoCopia);
 }

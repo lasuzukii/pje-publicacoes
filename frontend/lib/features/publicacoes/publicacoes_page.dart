@@ -17,7 +17,9 @@ import '../../shared/widgets/salvar.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
 import '../../shared/widgets/seletores.dart';
 import '../sessao/sessao_controller.dart';
+import '../exportar/acoes_selecao.dart';
 import '../exportar/exportador_pdf.dart';
+import '../../shared/selecao.dart';
 import 'publicacao_detalhe_page.dart';
 
 /// Histórico salvo do perfil, com busca por texto e filtros.
@@ -34,6 +36,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
   FiltroPublicacoes _filtro = const FiltroPublicacoes();
   late final ListaPaginada _lista = ListaPaginada(_buscarPagina);
   bool _sincronizando = false;
+  final _selecao = SelecaoPublicacoes();
 
   SessaoController get _sessao => context.read<SessaoController>();
 
@@ -49,6 +52,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
   void dispose() {
     _busca.dispose();
     _lista.dispose();
+    _selecao.dispose();
     super.dispose();
   }
 
@@ -130,6 +134,10 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     _aplicar(const FiltroPublicacoes());
   }
 
+  /// Arrastar para baixo: lê o Diário de novo (sem internet, só recarrega).
+  Future<void> _atualizar() =>
+      _sessao.offline ? _lista.carregar() : _sincronizar();
+
   Future<void> _sincronizar() async {
     final sessao = _sessao;
     setState(() => _sincronizando = true);
@@ -180,34 +188,22 @@ class _PublicacoesPageState extends State<PublicacoesPage>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Publicações'),
+        title: const Text('Buscar'),
         actions: [
           IconButton(
             tooltip: 'Baixar PDF desta lista',
             icon: const Icon(Icons.picture_as_pdf_outlined),
             onPressed: _baixarPdf,
           ),
-          Tooltip(
-            message: context.watch<SessaoController>().offline
-                ? 'Sem internet, chefe. Busco quando a conexão voltar.'
-                : 'Leio o Diário de novo e guardo o que for seu',
-            child: TextButton.icon(
-              key: const Key('publicacoes-buscar-novas'),
-              onPressed:
-                  _sincronizando || context.watch<SessaoController>().offline
-                  ? null
-                  : _sincronizar,
-              icon: _sincronizando
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.sync),
-              label: const Text('Buscar novas'),
-            ),
-          ),
+          BotaoSelecionar(selecao: _selecao),
           const SizedBox(width: 4),
         ],
+      ),
+      bottomNavigationBar: BarraSelecao(
+        selecao: _selecao,
+        titulo: 'Publicações selecionadas',
+        todas: () => _lista.itens,
+        aoAlterar: (novas) => novas.forEach(_lista.substituir),
       ),
       body: ListaComDetalhe(
         lista: LarguraLimitada(
@@ -353,14 +349,15 @@ class _PublicacoesPageState extends State<PublicacoesPage>
               icone: Icons.inventory_2_outlined,
               titulo: 'Ainda não separei nada, chefe',
               texto:
-                  'Toque em Buscar novas e eu leio o Diário atrás do seu '
-                  'nome ou OAB.',
+                  'Arraste a lista para baixo ou toque em Atualizar e eu leio '
+                  'o Diário atrás do seu nome ou OAB.',
               acao: context.watch<SessaoController>().offline
                   ? null
                   : FilledButton.icon(
                       onPressed: _sincronizando ? null : _sincronizar,
-                      icon: const Icon(Icons.sync),
-                      label: const Text('Buscar novas'),
+                      key: const Key('publicacoes-atualizar'),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Atualizar'),
                     ),
             )
           : EstadoVazio(
@@ -397,8 +394,9 @@ class _PublicacoesPageState extends State<PublicacoesPage>
         if (l.carregando) const LinearProgressIndicator(),
         Expanded(
           child: RefreshIndicator(
-            onRefresh: l.carregar,
+            onRefresh: _atualizar,
             child: ListaPublicacoes(
+              selecao: _selecao,
               lista: l,
               // Garante a ordem mesmo com servidor antigo (que ignora `ordem`).
               ordenar: _filtro.ordem == OrdemPublicacoes.dataDesc
@@ -424,7 +422,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
   }
 }
 
-/// Explica de onde vem o que a aba mostra (Publicações x Buscar no PJe).
+/// Explica de onde vem o que a aba mostra (Buscar x Geral).
 class _Subtitulo extends StatelessWidget {
   const _Subtitulo({required this.icone, required this.texto});
   final IconData icone;

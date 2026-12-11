@@ -47,8 +47,7 @@ class _ShellPageState extends State<ShellPage> {
     // Ponto (sem número): o total de não lidas difere do "novas hoje" da
     // tela Hoje e confundia.
     Widget iconePublicacoes(bool selecionado) {
-      final icone =
-          Icon(selecionado ? Icons.inventory_2 : Icons.inventory_2_outlined);
+      final icone = Icon(selecionado ? Icons.manage_search : Icons.search);
       if (naoLidas == 0) return icone;
       return Badge(
         smallSize: 9,
@@ -60,9 +59,9 @@ class _ShellPageState extends State<ShellPage> {
 
     final destinos = <(Widget, Widget, String)>[
       (const Icon(Icons.today_outlined), const Icon(Icons.today), 'Hoje'),
-      (iconePublicacoes(false), iconePublicacoes(true), 'Publicações'),
+      (iconePublicacoes(false), iconePublicacoes(true), 'Buscar'),
       (const Icon(Icons.bookmarks_outlined), const Icon(Icons.bookmarks), 'Salvas'),
-      (const Icon(Icons.travel_explore_outlined), const Icon(Icons.travel_explore), 'Buscar'),
+      (const Icon(Icons.travel_explore_outlined), const Icon(Icons.travel_explore), 'Geral'),
       (const Icon(Icons.person_outline), const Icon(Icons.person), 'Perfil'),
     ];
 
@@ -101,7 +100,7 @@ class _ShellPageState extends State<ShellPage> {
                 NavigationRailDestination(
                     icon: icone,
                     selectedIcon: sel,
-                    label: Text(rotulo == 'Buscar' ? 'Buscar no PJe' : rotulo)),
+                    label: Text(rotulo)),
             ],
           ),
           const VerticalDivider(width: 1),

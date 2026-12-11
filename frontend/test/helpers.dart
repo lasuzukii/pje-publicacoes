@@ -105,8 +105,19 @@ Finder naNavegacao(String rotulo) => find.descendant(
           (w) => w is NavigationBar || w is NavigationRail),
       matching: find.byWidgetPredicate((w) =>
           w is Text &&
-          (w.data == rotulo || (rotulo == 'Buscar' && w.data == 'Buscar no PJe'))),
+          w.data == rotulo),
     );
+
+/// Arrasta a lista da tela visível para baixo (puxar para atualizar).
+Future<void> puxarParaAtualizar(WidgetTester tester) async {
+  await tester.fling(
+      find.descendant(
+              of: find.byType(RefreshIndicator), matching: find.byType(Scrollable))
+          .first,
+      const Offset(0, 400),
+      1000);
+  await tester.pumpAndSettle();
+}
 
 Future<void> irPara(WidgetTester tester, String aba) async {
   await tester.tap(naNavegacao(aba));

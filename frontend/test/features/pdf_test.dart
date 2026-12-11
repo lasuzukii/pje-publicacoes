@@ -60,7 +60,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Lista filtrada.
-    await irPara(tester, 'Publicações');
+    await irPara(tester, 'Buscar');
     await tester.tap(find.byTooltip('Baixar PDF desta lista'));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 800)));
     await tester.pumpAndSettle();

@@ -44,11 +44,12 @@ abstract final class Voz {
   static const confiraNoTexto = 'Encontrei isto no texto, chefe. '
       'Confira antes de contar o prazo.';
 
-  // Publicações (o que já está guardado) x Buscar no PJe (ao vivo).
-  static const subtituloPublicacoes =
-      'O que eu já separei para você, chefe. Funciona sem internet.';
-  static const subtituloBusca = 'Pesquiso agora no Diário oficial, chefe. '
-      'Precisa de internet; só fica guardado o que você salvar.';
+  // Buscar (no que já está guardado) x Geral (ao vivo no Diário oficial).
+  static const subtituloPublicacoes = 'Procuro no que eu já separei para você, '
+      'chefe. Funciona sem internet. Para procurar em todo o Diário, use Geral.';
+  static const subtituloBusca = 'Procuro em todo o Diário oficial, de qualquer '
+      'advogado ou parte, chefe. Precisa de internet; só fica guardado o que '
+      'você salvar.';
   static const nadaNoGuardado =
       'Não achei nada no que já separei. Quer que eu procure no Diário oficial?';
   static const nadaNaBusca =

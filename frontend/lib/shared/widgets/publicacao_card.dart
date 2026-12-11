@@ -24,6 +24,8 @@ class PublicacaoCard extends StatelessWidget {
     this.mostrarEstado = true,
     this.acao,
     this.selecionado = false,
+    this.marcada,
+    this.aoMarcar,
   });
 
   final Publicacao publicacao;
@@ -37,6 +39,13 @@ class PublicacaoCard extends StatelessWidget {
 
   /// Aberta no painel ao lado (computador).
   final bool selecionado;
+
+  /// Seleção de várias: `null` fora do modo de seleção; `true`/`false`
+  /// mostra a caixinha e o toque passa a marcar/desmarcar.
+  final bool? marcada;
+
+  /// Marca/desmarca (também ao segurar o dedo no cartão).
+  final VoidCallback? aoMarcar;
 
   @override
   Widget build(BuildContext context) {
@@ -57,22 +66,25 @@ class PublicacaoCard extends StatelessWidget {
           ];
     final textoSelo = destaque == null ? null : textoDoSelo(p, destaque);
     final data = dataAmigavel(p.dataDisponibilizacao);
+    final emSelecao = marcada != null;
+    final realce = selecionado || marcada == true;
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      color: selecionado ? cores.primaryContainer : fixas.cartao,
+      color: realce ? cores.primaryContainer : fixas.cartao,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(
-          color: selecionado ? cores.primary : fixas.borda,
-          width: selecionado ? 2 : 1,
+          color: realce ? cores.primary : fixas.borda,
+          width: realce ? 2 : 1,
         ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Semantics(
         button: true,
-        selected: selecionado,
+        selected: selecionado || marcada == true,
         label: [
+          if (marcada == true) 'Selecionada',
           if (nova) 'Nova',
           p.titulo,
           if (etiquetas.isNotEmpty) etiquetas.map((x) => x.nome).join(', '),
@@ -83,12 +95,21 @@ class PublicacaoCard extends StatelessWidget {
         ].join('. '),
         excludeSemantics: false,
         child: InkWell(
-          onTap: () => PainelDetalhe.tocarCartao(context, aoTocar),
+          onTap: emSelecao
+              ? aoMarcar
+              : () => PainelDetalhe.tocarCartao(context, aoTocar),
+          onLongPress: aoMarcar,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+            padding: EdgeInsets.fromLTRB(emSelecao ? 4 : 16, 12, 8, 12),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (emSelecao)
+                  Checkbox(
+                    key: Key('marcar-${p.id}'),
+                    value: marcada,
+                    onChanged: (_) => aoMarcar?.call(),
+                  ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -180,7 +201,7 @@ class PublicacaoCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                ?acao,
+                if (!emSelecao) ?acao,
               ],
             ),
           ),

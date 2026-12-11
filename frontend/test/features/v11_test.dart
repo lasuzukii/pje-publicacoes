@@ -12,6 +12,7 @@ import 'package:pje_publicacoes/features/publicacoes/encaminhar.dart';
 import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
 import 'package:pje_publicacoes/features/resumo/resumo_page.dart';
 import 'package:pje_publicacoes/shared/widgets/escolha_estagiario.dart';
+import 'package:pje_publicacoes/shared/widgets/publicacao_card.dart';
 
 import '../helpers.dart';
 
@@ -214,7 +215,7 @@ void main() {
 
     testWidgets('ordenar publicações por prazo e por data', (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Publicações');
+      await irPara(tester, 'Buscar');
       await tester.tap(find.byKey(const Key('ordem')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('ordem-prazo')));
@@ -231,6 +232,64 @@ void main() {
       expect(find.text('Mais antigas primeiro'), findsOneWidget);
       expect(find.byKey(const Key('aviso-ordem-prazo')), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('selecionar várias no Hoje: pasta, ZIP e compartilhar',
+        (tester) async {
+      final repo = FakePjeRepository();
+      final arquivos = <(String, List<int>)>[];
+      final sessao =
+          await montarApp(tester, repo: repo, arquivosGerados: arquivos);
+      // Segurar o dedo num cartão entra no modo de seleção.
+      await tester.longPress(find.byType(PublicacaoCard).first);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('barra-selecao')), findsOneWidget);
+      expect(find.text('1 selecionada'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('selecao-todas')));
+      await tester.pumpAndSettle();
+      expect(find.text('3 selecionadas'), findsOneWidget);
+
+      // Pôr todas numa pasta pronta.
+      final pastas = await repo.listarPastas(sessao.perfil.id);
+      final citacao = pastas.firstWhere((x) => x.nome == 'Citação');
+      await tester.tap(find.byKey(const Key('lote-pasta')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('lote-pasta-${citacao.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('lote-pasta-confirmar')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('3 publicações guardadas em Citação'),
+          findsOneWidget);
+      final naPasta = await repo.listarPublicacoes(
+          sessao.perfil.id, FiltroPublicacoes(pastaId: citacao.id));
+      expect(naPasta.total, 3);
+      await tester.pump(const Duration(seconds: 5)); // aviso some
+      await tester.pumpAndSettle();
+
+      // ZIP só das selecionadas.
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('lote-zip')));
+        for (var i = 0; i < 100 && arquivos.isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pump();
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(arquivos.single.$1, endsWith('.zip'));
+      final zip = ZipDecoder().decodeBytes(arquivos.single.$2);
+      expect(
+          zip.files.where((f) =>
+              f.name.endsWith('.pdf') && !f.name.contains('/originais/')),
+          hasLength(4));
+
+      await tester.tap(find.byKey(const Key('lote-compartilhar')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // Fechar a seleção.
+      await tester.tap(find.byTooltip('Cancelar seleção').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('barra-selecao')), findsNothing);
     });
 
     testWidgets('pastas prontas viram etiqueta e filtro', (tester) async {
@@ -263,7 +322,7 @@ void main() {
         const FiltroPublicacoes(),
       )).itens.first;
       await repo.definirPastas(sessao.perfil.id, pub.id, [pastas.first.id]);
-      await irPara(tester, 'Publicações');
+      await irPara(tester, 'Buscar');
       await tester.tap(find.byKey(const Key('filtro-pasta')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('escolher-pasta-${pastas.first.id}')));

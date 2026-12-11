@@ -57,7 +57,7 @@ class _PerfilPageState extends State<PerfilPage> {
     final dias = await showDialog<int>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: const Text('Buscar no PJe as publicações dos últimos...'),
+        title: const Text('Reler o Diário dos últimos...'),
         children: [
           for (final d in const [7, 30, 60, 90])
             SimpleDialogOption(
@@ -151,12 +151,6 @@ class _PerfilPageState extends State<PerfilPage> {
                 ]),
                 const SizedBox(height: 4),
                 Text(
-                  perfil.ultimaSincronizacao == null
-                      ? 'Ainda não li o Diário para este perfil'
-                      : 'Última atualização: ${dataHora(perfil.ultimaSincronizacao!)}',
-                  style: tema.textTheme.bodySmall,
-                ),
-                Text(
                   perfil.email.isNotEmpty && perfil.receberEmail
                       ? 'Resumo diário por e-mail: todo dia às ${perfil.resumoHora}'
                       : 'Resumo diário por e-mail: desligado',
@@ -181,11 +175,17 @@ class _PerfilPageState extends State<PerfilPage> {
                 ? const SizedBox.square(
                     dimension: 24,
                     child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.sync),
-            title: const Text('Buscar novas publicações agora'),
+                : const Icon(Icons.update),
+            title: Text(
+              perfil.ultimaSincronizacao == null
+                  ? 'Ainda não li o Diário para este perfil'
+                  : 'Última atualização: ${dataHora(perfil.ultimaSincronizacao!)}',
+              key: const Key('perfil-ultima-atualizacao'),
+            ),
             subtitle: Text(sessao.offline
-                ? 'Sem internet, chefe. Faço isso quando a conexão voltar.'
-                : 'Leio o Diário de novo e guardo o que for seu'),
+                ? 'Sem internet, chefe. Atualizo quando a conexão voltar.'
+                : 'Para atualizar, arraste a lista para baixo em Hoje ou '
+                    'Buscar. Toque aqui para eu reler um período maior.'),
             enabled: !_sincronizando && !sessao.offline,
             onTap: _escolherSincronizacao,
           ),
