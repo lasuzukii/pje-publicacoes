@@ -6,6 +6,7 @@ import '../../data/models/filtros.dart';
 import '../../data/models/publicacao.dart';
 import '../../data/models/respostas.dart';
 import '../../shared/lista_paginada.dart';
+import '../../shared/painel_detalhe.dart';
 import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
 import '../../shared/selecao.dart';
@@ -118,16 +119,15 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
                   'escolher a pasta.',
             );
           }
-          return LarguraLimitada(
-            child: ListaPublicacoes(
-              selecao: _selecao,
-              lista: l,
-              aoTocar: (p) => abrirDetalhe(
-                context,
-                p,
-                aoAlterar: l.substituir,
-              ).then((_) => l.carregar()),
-              aoSalvar: _mudou,
+          return ListaComDetalhe(
+            lista: LarguraLimitada(
+              child: ListaPublicacoes(
+                selecao: _selecao,
+                lista: l,
+                aoTocar: (p) =>
+                    abrirDetalhe(context, p, aoAlterar: l.substituir),
+                aoSalvar: _mudou,
+              ),
             ),
           );
         },

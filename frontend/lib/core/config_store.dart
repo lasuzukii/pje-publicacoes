@@ -10,6 +10,17 @@ class ConfigStore {
   static const _kChave = 'chave';
   static const _kPerfil = 'perfil_id';
   static const _kDemo = 'modo_demo';
+  static const _kTema = 'tema';
+  static const _kLetra = 'tamanho_letra';
+
+  /// "sistema", "claro" ou "escuro".
+  String get tema => _prefs.getString(_kTema) ?? 'sistema';
+
+  /// Multiplica o tamanho das letras do aparelho (1 = normal).
+  double get tamanhoLetra => _prefs.getDouble(_kLetra) ?? 1;
+
+  Future<void> salvarTema(String tema) => _prefs.setString(_kTema, tema);
+  Future<void> salvarTamanhoLetra(double v) => _prefs.setDouble(_kLetra, v);
 
   String? get servidor => _prefs.getString(_kServidor);
   String get chave => _prefs.getString(_kChave) ?? '';

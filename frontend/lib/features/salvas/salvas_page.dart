@@ -50,9 +50,15 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
     try {
       final pastas = await s.repo.listarPastas(id);
       final todas = await s.repo.listarPublicacoes(
-          id, const FiltroPublicacoes(somenteFavoritas: true), itensPorPagina: 1);
+        id,
+        const FiltroPublicacoes(somenteFavoritas: true),
+        itensPorPagina: 1,
+      );
       final sem = await s.repo.listarPublicacoes(
-          id, const FiltroPublicacoes(semPasta: true), itensPorPagina: 1);
+        id,
+        const FiltroPublicacoes(semPasta: true),
+        itensPorPagina: 1,
+      );
       if (!mounted) return;
       setState(() {
         _pastas = pastas;
@@ -79,10 +85,14 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
           onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, c.text.trim()),
-              child: const Text('Salvar')),
+            onPressed: () => Navigator.pop(ctx, c.text.trim()),
+            child: const Text('Salvar'),
+          ),
         ],
       ),
     );
@@ -93,8 +103,11 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
     if (nome == null || nome.isEmpty) return;
     final s = _sessao;
     try {
-      await s.repo.criarPasta(s.perfil.id, nome,
-          cor: Pasta.cores[(_pastas?.length ?? 0) % Pasta.cores.length]);
+      await s.repo.criarPasta(
+        s.perfil.id,
+        nome,
+        cor: Pasta.cores[(_pastas?.length ?? 0) % Pasta.cores.length],
+      );
       if (mounted) mostrarAviso(context, 'Pasta "$nome" criada.');
       recarregar();
     } on ApiException catch (e) {
@@ -111,7 +124,12 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
   Future<void> _atualizar(Pasta x, {String? nome, String? cor}) async {
     final s = _sessao;
     try {
-      await s.repo.atualizarPasta(s.perfil.id, x.id, nome: nome ?? x.nome, cor: cor ?? x.cor);
+      await s.repo.atualizarPasta(
+        s.perfil.id,
+        x.id,
+        nome: nome ?? x.nome,
+        cor: cor ?? x.cor,
+      );
       recarregar();
     } on ApiException catch (e) {
       if (mounted) mostrarAviso(context, e.mensagem, erro: true);
@@ -126,17 +144,24 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Wrap(spacing: 12, runSpacing: 12, children: [
-              for (final c in Pasta.cores)
-                InkWell(
-                  onTap: () => Navigator.pop(ctx, c),
-                  customBorder: const CircleBorder(),
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: CorPasta(Pasta(id: 0, nome: '', cor: c), tamanho: 32),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                for (final c in Pasta.cores)
+                  InkWell(
+                    onTap: () => Navigator.pop(ctx, c),
+                    customBorder: const CircleBorder(),
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: CorPasta(
+                        Pasta(id: 0, nome: '', cor: c),
+                        tamanho: 32,
+                      ),
+                    ),
                   ),
-                ),
-            ]),
+              ],
+            ),
           ),
         ],
       ),
@@ -149,10 +174,18 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Apagar a pasta "${x.nome}"?'),
-        content: const Text('As publicações continuam salvas; só a pasta some.'),
+        content: const Text(
+          'As publicações continuam salvas; só a pasta some.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Apagar')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Apagar'),
+          ),
         ],
       ),
     );
@@ -168,7 +201,10 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
   }
 
   void _abrir(String titulo, FiltroPublicacoes f) => Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ListaFiltradaPage(titulo: titulo, filtro: f)));
+    MaterialPageRoute(
+      builder: (_) => ListaFiltradaPage(titulo: titulo, filtro: f),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -183,57 +219,73 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
       corpo = RefreshIndicator(
         onRefresh: recarregar,
         child: LarguraLimitada(
-          largura: 720,
-          child: ListView(padding: const EdgeInsets.only(bottom: 88), children: [
-            ListTile(
-              leading: const Icon(Icons.bookmarks_outlined),
-              title: const Text('Todas as salvas'),
-              trailing: Text('${_todas ?? 0}'),
-              onTap: () => _abrir('Todas as salvas',
-                  const FiltroPublicacoes(somenteFavoritas: true)),
-            ),
-            ListTile(
-              leading: const Icon(Icons.bookmark_outline),
-              title: const Text('Sem pasta'),
-              trailing: Text('${_semPasta ?? 0}'),
-              onTap: () => _abrir('Sem pasta', const FiltroPublicacoes(semPasta: true)),
-            ),
-            const Divider(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: Text('Pastas', style: Theme.of(context).textTheme.titleSmall),
-            ),
-            if (pastas.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Nenhuma pasta ainda.'),
-              ),
-            for (final x in pastas)
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 88),
+            children: [
               ListTile(
-                key: ValueKey('pasta-${x.id}'),
-                leading: CorPasta(x, tamanho: 18),
-                title: Text(x.nome),
-                subtitle: Text(plural(x.total, 'publicação', 'publicações')),
-                onTap: () => _abrir(x.nome, FiltroPublicacoes(pastaId: x.id)),
-                trailing: PopupMenuButton<String>(
-                  tooltip: 'Opções da pasta',
-                  enabled: !offline,
-                  onSelected: (v) => switch (v) {
-                    'renomear' => _renomear(x),
-                    'cor' => _mudarCor(x),
-                    'zip' => baixarZip(
-                        context, x.nome, FiltroPublicacoes(pastaId: x.id)),
-                    _ => _apagar(x),
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'zip', child: Text('Baixar ZIP')),
-                    PopupMenuItem(value: 'renomear', child: Text('Renomear')),
-                    PopupMenuItem(value: 'cor', child: Text('Mudar cor')),
-                    PopupMenuItem(value: 'apagar', child: Text('Apagar pasta')),
-                  ],
+                leading: const Icon(Icons.bookmarks_outlined),
+                title: const Text('Todas as salvas'),
+                trailing: Text('${_todas ?? 0}'),
+                onTap: () => _abrir(
+                  'Todas as salvas',
+                  const FiltroPublicacoes(somenteFavoritas: true),
                 ),
               ),
-          ]),
+              ListTile(
+                leading: const Icon(Icons.bookmark_outline),
+                title: const Text('Sem pasta'),
+                trailing: Text('${_semPasta ?? 0}'),
+                onTap: () => _abrir(
+                  'Sem pasta',
+                  const FiltroPublicacoes(semPasta: true),
+                ),
+              ),
+              const Divider(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: Text(
+                  'Pastas',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              if (pastas.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('Nenhuma pasta ainda.'),
+                ),
+              for (final x in pastas)
+                ListTile(
+                  key: ValueKey('pasta-${x.id}'),
+                  leading: CorPasta(x, tamanho: 18),
+                  title: Text(x.nome),
+                  subtitle: Text(plural(x.total, 'publicação', 'publicações')),
+                  onTap: () => _abrir(x.nome, FiltroPublicacoes(pastaId: x.id)),
+                  trailing: PopupMenuButton<String>(
+                    tooltip: 'Opções da pasta',
+                    enabled: !offline,
+                    onSelected: (v) => switch (v) {
+                      'renomear' => _renomear(x),
+                      'cor' => _mudarCor(x),
+                      'zip' => baixarZip(
+                        context,
+                        x.nome,
+                        FiltroPublicacoes(pastaId: x.id),
+                      ),
+                      _ => _apagar(x),
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'zip', child: Text('Baixar ZIP')),
+                      PopupMenuItem(value: 'renomear', child: Text('Renomear')),
+                      PopupMenuItem(value: 'cor', child: Text('Mudar cor')),
+                      PopupMenuItem(
+                        value: 'apagar',
+                        child: Text('Apagar pasta'),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ),
       );
     }
