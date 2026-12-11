@@ -222,17 +222,19 @@ class PdfPublicacoes {
       ),
     if (completo) pw.SizedBox(height: 4),
     ..._texto(p),
-    if (p.nota.isNotEmpty) ...[
-      pw.SizedBox(height: 4),
-      pw.Container(
-        padding: const pw.EdgeInsets.all(6),
-        decoration: const pw.BoxDecoration(color: PdfColors.amber50),
-        child: pw.Text(
-          'Minha anotação: ${p.nota}',
-          style: const pw.TextStyle(fontSize: 10),
+    // Uma caixa por anotação (mais antiga primeiro), com autor e data.
+    for (final a in p.anotacoes.reversed)
+      if (a.texto.isNotEmpty) ...[
+        pw.SizedBox(height: 4),
+        pw.Container(
+          padding: const pw.EdgeInsets.all(6),
+          decoration: const pw.BoxDecoration(color: PdfColors.amber50),
+          child: pw.Text(
+            '${_rotuloAnotacao(a)}: ${a.texto}',
+            style: const pw.TextStyle(fontSize: 10),
+          ),
         ),
-      ),
-    ],
+      ],
     if (p.link.isNotEmpty) ...[
       pw.SizedBox(height: 4),
       pw.UrlLink(
@@ -366,5 +368,13 @@ class PdfPublicacoes {
       ),
     );
     return doc.save();
+  }
+
+  static String _rotuloAnotacao(Anotacao a) {
+    final partes = [
+      if (a.autor case final autor? when autor.nome.isNotEmpty) autor.nome,
+      if (a.criadoEm case final d?) dataHora(d.toLocal()),
+    ];
+    return partes.isEmpty ? 'Anotação' : 'Anotação (${partes.join(', ')})';
   }
 }

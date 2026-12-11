@@ -60,9 +60,22 @@ abstract interface class PjeRepository {
   Future<void> encaminharPorEmail(int perfilId, int publicacaoId,
       {required String para, String mensagem = '', bool incluirAnexos = true});
 
-  /// Anexa foto ou documento à anotação (até 10 MB). Guarda a publicação no perfil.
+  /// Anexa foto ou documento (até 10 MB) à anotação [anotacaoId] (ou à
+  /// publicação, em servidor antigo). Guarda a publicação no perfil.
   Future<Anexo> anexar(int perfilId, int publicacaoId,
-      {required String nome, required List<int> bytes, required String tipo});
+      {required String nome,
+      required List<int> bytes,
+      required String tipo,
+      int? anotacaoId});
+
+  /// Nova anotação (com data e autor, a conta logada). Guarda a publicação
+  /// no perfil. Servidor antigo: 404/405 (use `nota` em [atualizarPublicacao]).
+  Future<Anotacao> criarAnotacao(int perfilId, int publicacaoId, String texto);
+  Future<Anotacao> editarAnotacao(
+      int perfilId, int publicacaoId, int anotacaoId, String texto);
+
+  /// Apaga a anotação e os anexos dela.
+  Future<void> excluirAnotacao(int perfilId, int publicacaoId, int anotacaoId);
   Future<Uint8List> baixarAnexo(int perfilId, int publicacaoId, int anexoId);
   Future<void> excluirAnexo(int perfilId, int publicacaoId, int anexoId);
 

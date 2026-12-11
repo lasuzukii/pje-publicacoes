@@ -111,4 +111,29 @@ void main() {
     await repo.saude(verificarPje: true);
     expect(rota(), 'GET /api/saude?verificar_pje=1');
   });
+
+  test('anotações e anexo numa anotação', () async {
+    final anotacao = {
+      'id': 3, 'texto': 'Ligar', 'autor': {'id': 'u_12', 'nome': 'Dra. Maria'},
+      'criado_em': '2026-12-11T15:02:03-03:00', 'editado_em': null, 'anexos': [],
+    };
+    responder = (_) => anotacao;
+    final a = await repo.criarAnotacao(1, 9, 'Ligar');
+    expect(rota(), 'POST /api/perfis/1/publicacoes/9/anotacoes');
+    expect(jsonDecode(pedidos.last.body), {'texto': 'Ligar'});
+    expect(a.autor?.nome, 'Dra. Maria');
+    expect(a.autor?.id, 'u_12');
+
+    await repo.editarAnotacao(1, 9, 3, 'Ligar amanhã');
+    expect(rota(), 'PATCH /api/perfis/1/publicacoes/9/anotacoes/3');
+
+    responder = (_) => null;
+    await repo.excluirAnotacao(1, 9, 3);
+    expect(rota(), 'DELETE /api/perfis/1/publicacoes/9/anotacoes/3');
+
+    responder = (_) => {'id': 7, 'nome': 'a.pdf', 'tipo': 'application/pdf', 'tamanho': 3, 'anotacao_id': 3};
+    await repo.anexar(1, 9, nome: 'a.pdf', bytes: [1, 2, 3], tipo: 'application/pdf', anotacaoId: 3);
+    expect(rota(), 'POST /api/perfis/1/publicacoes/9/anexos');
+    expect(pedidos.last.body, contains('name="anotacao_id"'));
+  });
 }

@@ -297,25 +297,20 @@ void main() {
         findsOneWidget,
       );
 
-      // A anotação salva sozinha, sem botão.
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('detalhe-nota')),
-        200,
-        scrollable: find
-            .descendant(
-              of: find.byType(PublicacaoDetalhePage),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
+      // A anotação fica na aba lateral, com data e hora.
+      await tester.tap(find.byKey(const Key('detalhe-anotacoes')));
+      await tester.pumpAndSettle();
       await tester.enterText(
-        find.byKey(const Key('detalhe-nota')),
+        find.byKey(const Key('anotacao-nova')),
         'Prazo até sexta',
       );
-      await tester.pump(const Duration(milliseconds: 1200));
+      await tester.tap(find.byKey(const Key('anotacao-salvar')));
       await tester.pumpAndSettle();
-      expect(find.text('Anotação salva.'), findsOneWidget);
-      expect(repo.chamadas['atualizarPublicacao'], greaterThanOrEqualTo(2));
+      expect(find.text('Anotação salva, chefe.'), findsOneWidget);
+      expect(repo.chamadas['criarAnotacao'], 1);
+      expect(find.text('Prazo até sexta'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('anotacoes-fechar')));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byTooltip('Voltar'));
       await tester.pumpAndSettle();

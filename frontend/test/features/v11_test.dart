@@ -95,11 +95,13 @@ void main() {
       );
       await montarApp(tester, repo: repo, arquivosGerados: arquivos);
       await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
-      await tocarVisivel(
-        tester,
-        find.byKey(const Key('detalhe-anexar')),
-        pagina: PublicacaoDetalhePage,
-      );
+      // Anexo vai numa anotação nova, pela aba de anotações.
+      await tester.tap(find.byKey(const Key('detalhe-anotacoes')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('anotacao-anexar-nova')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('anotacao-salvar')));
+      await tester.pumpAndSettle();
       expect(find.text('procuracao.pdf'), findsOneWidget);
       expect(find.text('2 KB'), findsOneWidget);
       expect(repo.chamadas['anexar'], 1);

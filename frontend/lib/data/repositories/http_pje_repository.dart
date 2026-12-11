@@ -170,13 +170,34 @@ class HttpPjeRepository implements PjeRepository {
   Future<Anexo> anexar(int perfilId, int publicacaoId,
           {required String nome,
           required List<int> bytes,
-          required String tipo}) async =>
+          required String tipo,
+          int? anotacaoId}) async =>
       Anexo.fromJson(_mapa(await _api.enviarArquivo(
           '${_pub(perfilId, publicacaoId)}/anexos',
           campo: 'arquivo',
           nome: nome,
           bytes: bytes,
-          tipo: tipo)));
+          tipo: tipo,
+          campos: {if (anotacaoId != null) 'anotacao_id': '$anotacaoId'})));
+
+  @override
+  Future<Anotacao> criarAnotacao(
+          int perfilId, int publicacaoId, String texto) async =>
+      Anotacao.fromJson(_mapa(await _api.post(
+          '${_pub(perfilId, publicacaoId)}/anotacoes',
+          corpo: {'texto': texto})));
+
+  @override
+  Future<Anotacao> editarAnotacao(int perfilId, int publicacaoId,
+          int anotacaoId, String texto) async =>
+      Anotacao.fromJson(_mapa(await _api.patch(
+          '${_pub(perfilId, publicacaoId)}/anotacoes/$anotacaoId',
+          corpo: {'texto': texto})));
+
+  @override
+  Future<void> excluirAnotacao(
+          int perfilId, int publicacaoId, int anotacaoId) =>
+      _api.delete('${_pub(perfilId, publicacaoId)}/anotacoes/$anotacaoId');
 
   @override
   Future<Uint8List> baixarAnexo(int perfilId, int publicacaoId, int anexoId) =>
