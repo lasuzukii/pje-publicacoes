@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS perfis (
     oab_uf TEXT NOT NULL DEFAULT '',
     email TEXT NOT NULL DEFAULT '',
     receber_email INTEGER NOT NULL DEFAULT 1,
+    estagiario TEXT NOT NULL DEFAULT 'otavio',
     criado_em TEXT NOT NULL DEFAULT (datetime('now')),
     ultima_sincronizacao TEXT
 );
@@ -102,7 +103,15 @@ def conectar(caminho: str) -> sqlite3.Connection:
 def iniciar_banco(caminho: str) -> None:
     with fechar_ao_fim(conectar(caminho)) as conn:
         conn.executescript(ESQUEMA)
+        _migrar(conn)
         conn.commit()
+
+
+def _migrar(conn: sqlite3.Connection) -> None:
+    """Ajustes em bancos criados por versões anteriores."""
+    colunas = {r["name"] for r in conn.execute("PRAGMA table_info(perfis)")}
+    if "estagiario" not in colunas:
+        conn.execute("ALTER TABLE perfis ADD COLUMN estagiario TEXT NOT NULL DEFAULT 'otavio'")
 
 
 @contextmanager

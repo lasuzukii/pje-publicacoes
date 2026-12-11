@@ -12,9 +12,10 @@ class EmailErro(Exception):
     pass
 
 
-def enviar_email(cfg: Config, para: str, assunto: str, texto: str, html: str) -> None:
+def enviar_email(cfg: Config, para: str, assunto: str, texto: str, html: str,
+                 remetente: str = "Digníssimo Estagiário") -> None:
     msg = EmailMessage()
-    msg["From"] = formataddr(("Digníssimo Estagiário", cfg.smtp_remetente))
+    msg["From"] = formataddr((remetente, cfg.smtp_remetente))
     msg["To"] = para
     msg["Subject"] = assunto
     msg.set_content(texto)

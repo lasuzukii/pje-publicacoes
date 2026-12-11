@@ -3,7 +3,11 @@ from __future__ import annotations
 
 import re
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator, model_validator
+
+EstagiarioId = Literal["otavio", "beatriz", "caio", "helena", "joaquim"]
 
 
 class PerfilEntrada(BaseModel):
@@ -12,6 +16,7 @@ class PerfilEntrada(BaseModel):
     oab_uf: str = Field(default="", max_length=2)
     email: str = Field(default="", max_length=200)
     receber_email: bool = True
+    estagiario: EstagiarioId | None = None  # ausente: mantém o atual (no POST, "otavio")
 
     @field_validator("nome")
     @classmethod

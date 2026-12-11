@@ -12,13 +12,14 @@ from .. import repositories as repo
 from ..config import Config
 from ..pje_client import PjeClient
 from ..relogio import Relogio
+from . import estagiarios
 from .sync import sincronizar_perfil
 
 log = logging.getLogger(__name__)
 DIAS_SINCRONIZACAO_DIARIA = 3
 DIAS_GUARDAR_BUSCAS = 30  # resultados de busca ao vivo não salvos em perfil são apagados depois disso
 
-Enviador = Callable[[Config, str, str, str, str], None]
+Enviador = Callable[..., None]  # (cfg, para, assunto, texto, html, remetente=...)
 
 
 def gerar_resumo(conn: sqlite3.Connection, relogio: Relogio, perfil_id: int, data: date) -> dict[str, Any]:
@@ -54,32 +55,60 @@ def obter_ou_gerar(conn: sqlite3.Connection, relogio: Relogio, perfil_id: int, d
     return montar_resposta(conn, perfil_id, data.isoformat())
 
 
-def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any]) -> tuple[str, str, str]:
+def assunto_email(n: int, m: int) -> str:
+    if n == 0:
+        return "Chefe, nada novo hoje"
+    base = f"Chefe, {n} publicaç{'ão' if n == 1 else 'ões'} hoje"
+    return base + (f" ({m} com prazo ou audiência)" if m else "")
+
+
+def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any]) -> tuple[str, str, str, str]:
+    """Devolve (remetente, assunto, texto, html) na voz do estagiário escolhido."""
+    e = estagiarios.obter(perfil.get("estagiario"))
+    esc = html.escape
     data_br = "/".join(reversed(resumo["data"].split("-")))
-    n = resumo["total"]
-    assunto = f"Digníssimo Estagiário: resumo de {data_br}, {n} publicaç{'ão' if n == 1 else 'ões'}"
-    linhas = [f"Bom dia, {perfil['nome']}!", "", f"Publicações para você em {data_br}: {n}", ""]
+    pubs = resumo["publicacoes"]
+    destaques = [estagiarios.destaque(p["texto"]) for p in pubs]
+    n, m = len(pubs), sum(1 for d in destaques if d)
+    assunto = assunto_email(n, m)
+    if n == 0:
+        abertura = f"Bom dia, chefe! Conferi o Diário de hoje ({data_br}) e não saiu nada novo para o senhor(a)."
+    else:
+        abertura = (f"Bom dia, chefe! Separei {n} publicaç{'ão' if n == 1 else 'ões'} de hoje ({data_br})"
+                    + (f", {m} com prazo ou audiência." if m else "."))
+    linhas = [abertura, ""]
     blocos = []
-    for p in resumo["publicacoes"]:
+    for p, d in zip(pubs, destaques):
         cab = f"{p['tribunal']} · {p['tipo_comunicacao']} · Processo {p['numero_processo_mascara']}"
         trecho = (p["texto"][:400] + "…") if len(p["texto"]) > 400 else p["texto"]
-        linhas += [cab, p["orgao"], trecho, p["link"], ""]
+        selo_txt = f"{d[1]} · confira no texto" if d else ""
+        linhas += [cab, p["orgao"]] + ([f"[{selo_txt}]"] if d else []) + [trecho, p["link"], ""]
+        selo = (f"<div style='display:inline-block;margin:6px 0;padding:3px 8px;border-radius:6px;"
+                f"background:{estagiarios.AMBAR_FUNDO};color:{estagiarios.AMBAR_TEXTO};font-size:13px'>"
+                f"<b>{esc(d[1])}</b> · confira no texto</div><br>") if d else ""
         blocos.append(
-            f"<div style='margin:0 0 16px;padding:12px;border:1px solid #ddd;border-radius:8px'>"
-            f"<b>{html.escape(cab)}</b><br><small>{html.escape(p['orgao'])}</small>"
-            f"<p style='white-space:pre-wrap'>{html.escape(trecho)}</p>"
-            + (f"<a href='{html.escape(p['link'])}'>Abrir no PJe</a>" if p["link"] else "")
+            "<div style='margin:0 0 14px;padding:12px 14px;border:1px solid #E2E2E2;border-radius:10px;background:#fff'>"
+            f"<b style='color:{e.cor}'>{esc(cab)}</b><br><small style='color:#666'>{esc(p['orgao'])}</small><br>"
+            f"{selo}<p style='white-space:pre-wrap;margin:8px 0'>{esc(trecho)}</p>"
+            + (f"<a href='{esc(p['link'])}' style='color:{e.cor}'>Abrir no PJe</a>" if p["link"] else "")
             + "</div>"
         )
-    if not resumo["publicacoes"]:
-        linhas.append("Nenhuma publicação nova hoje.")
-        blocos.append("<p>Nenhuma publicação nova hoje.</p>")
+    linhas += [f"Respeitosamente, {e.nome}", "",
+               "Os prazos e audiências são encontrados automaticamente no texto; confira a publicação original.",
+               "Fonte: Comunica PJe / DJEN."]
     corpo_html = (
-        f"<div style='font-family:Arial,sans-serif;max-width:640px'><h2>Bom dia, {html.escape(perfil['nome'])}!</h2>"
-        f"<p>Publicações para você em <b>{data_br}</b>: <b>{n}</b></p>{''.join(blocos)}"
-        "<p style='color:#888;font-size:12px'>Enviado pelo Digníssimo Estagiário. Fonte: Comunica PJe / DJEN.</p></div>"
+        f"<div style='font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;background:{e.fundo};"
+        "border-radius:12px;overflow:hidden'>"
+        f"<div style='background:{e.cor};color:#fff;padding:18px 20px'>"
+        f"<div style='font-size:13px;opacity:.85'>Digníssimo Estagiário · {esc(data_br)}</div>"
+        f"<div style='font-size:20px;font-weight:bold;margin-top:4px'>{esc(assunto)}</div></div>"
+        f"<div style='padding:18px 20px'><p style='margin:0 0 14px'>{esc(abertura)}</p>{''.join(blocos)}"
+        f"<p style='margin:18px 0 0'>Respeitosamente,<br><b>{esc(e.nome)}</b><br>"
+        f"<small style='color:#666'>{esc(e.nome)}, {esc(e.jeito)}, seu estagiário</small></p>"
+        "<p style='color:#777;font-size:12px;margin-top:18px'>Os prazos e audiências são encontrados automaticamente "
+        "no texto; confira a publicação original. Fonte: Comunica PJe / DJEN.</p></div></div>"
     )
-    return assunto, "\n".join(linhas), corpo_html
+    return f"{e.nome}, seu estagiário", assunto, "\n".join(linhas), corpo_html
 
 
 def enviar_resumo(
@@ -88,8 +117,8 @@ def enviar_resumo(
 ) -> bool:
     if not (cfg.smtp_ativo and perfil["email"] and perfil["receber_email"]):
         return False
-    assunto, texto, corpo_html = corpo_email(perfil, resumo)
-    enviador(cfg, perfil["email"], assunto, texto, corpo_html)
+    remetente, assunto, texto, corpo_html = corpo_email(perfil, resumo)
+    enviador(cfg, perfil["email"], assunto, texto, corpo_html, remetente=remetente)
     repo.marcar_resumo_enviado(conn, perfil["id"], resumo["data"], relogio.agora_iso())
     return True
 
