@@ -258,5 +258,7 @@ def test_encaminhar_publicacao(app_factory, emails):
 
 
 def test_saudacao_sem_bom_dia():
+    from app.services.resumo import corpo_email
+
     _, _, texto, html = corpo_email({"nome": "Dr. Otávio Lima"}, {"data": "2026-12-10", "publicacoes": []})
     assert texto.startswith("Olá, doutor Otávio!") and "Bom dia" not in texto and "Bom dia" not in html
