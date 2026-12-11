@@ -274,7 +274,7 @@ class _Cabecalho extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(Voz.saudacao(), style: tema.textTheme.headlineSmall),
+              Text(Voz.saudacao(context.watch<SessaoController>().perfil.primeiroNome), style: tema.textTheme.headlineSmall),
               Text(
                   '${estagiario.nome}, ${estagiario.seuEstagiario} · '
                   '${dataLonga(resumo.data)}',

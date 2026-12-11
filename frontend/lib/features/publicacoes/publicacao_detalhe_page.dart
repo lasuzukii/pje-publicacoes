@@ -10,6 +10,7 @@ import '../../core/erros.dart';
 import '../../core/estagiarios.dart';
 import '../../core/formatos.dart';
 import '../../core/prazos.dart';
+import '../../core/rotulos.dart';
 import '../../core/tema.dart';
 import '../../core/texto.dart';
 import '../../core/voz.dart';
@@ -17,6 +18,7 @@ import '../../data/models/pasta.dart';
 import '../../data/models/publicacao.dart';
 import '../../shared/painel_detalhe.dart';
 import '../../shared/widgets/estados.dart';
+import '../../shared/widgets/publicacao_card.dart';
 import '../../shared/widgets/salvar.dart';
 import '../exportar/exportador_pdf.dart';
 import '../sessao/sessao_controller.dart';
@@ -356,6 +358,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           children: [
             Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final r in rotulosDe(p)) EtiquetaRotulo(r),
               _Etiqueta(p.tribunal, fundo: cores.primaryContainer,
                   frente: cores.onPrimaryContainer),
               _Etiqueta(dataCurta(p.dataDisponibilizacao)),

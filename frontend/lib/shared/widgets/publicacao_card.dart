@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatos.dart';
 import '../../core/prazos.dart';
+import '../../core/rotulos.dart';
 import '../../core/tema.dart';
 import '../../core/texto.dart';
 import '../../data/models/publicacao.dart';
@@ -43,6 +44,8 @@ class PublicacaoCard extends StatelessWidget {
     final partes =
         p.destinatarios.map((d) => nomeProprio(d.nome)).join(' × ');
     final destaque = encontrarDestaque(p.texto);
+    final rotulos = rotulosDe(p);
+    final textoSelo = destaque == null ? null : textoDoSelo(p, destaque);
     final data = dataAmigavel(p.dataDisponibilizacao);
 
     return Card(
@@ -60,8 +63,8 @@ class PublicacaoCard extends StatelessWidget {
         selected: selecionado,
         label: [
           if (nova) 'Nova',
-          p.titulo,
-          if (destaque != null) destaque.rotulo,
+          if (rotulos.isNotEmpty) rotulos.map((r) => r.nome).join(', ') else p.titulo,
+          ?textoSelo,
           if (partes.isNotEmpty) partes,
           '${p.tribunal}, processo ${p.processo}',
           data,
@@ -88,12 +91,18 @@ class PublicacaoCard extends StatelessWidget {
                           const SizedBox(width: 8),
                         ],
                         Expanded(
-                          child: Text(p.titulo,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: tema.textTheme.titleSmall?.copyWith(
-                                  fontWeight:
-                                      nova ? FontWeight.w700 : FontWeight.w600)),
+                          child: rotulos.isEmpty
+                              ? Text(p.titulo,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tema.textTheme.titleSmall?.copyWith(
+                                      fontWeight: nova
+                                          ? FontWeight.w700
+                                          : FontWeight.w600))
+                              : Wrap(spacing: 4, runSpacing: 4, children: [
+                                  for (final r in rotulos)
+                                    EtiquetaRotulo(r, forte: nova),
+                                ]),
                         ),
                         const SizedBox(width: 8),
                         if (p.nota.isNotEmpty) ...[
@@ -109,7 +118,7 @@ class PublicacaoCard extends StatelessWidget {
                       ]),
                       if (destaque != null) ...[
                         const SizedBox(height: 8),
-                        SeloDestaque(destaque),
+                        SeloDestaque(destaque, texto: textoSelo),
                       ],
                       if (partes.isNotEmpty) ...[
                         const SizedBox(height: 8),
@@ -144,9 +153,12 @@ class PublicacaoCard extends StatelessWidget {
 
 /// Selo âmbar "Prazo: 15 dias" / "Audiência: 20/01/2027 às 14h".
 class SeloDestaque extends StatelessWidget {
-  const SeloDestaque(this.destaque, {super.key, this.grande = false});
+  const SeloDestaque(this.destaque, {super.key, this.grande = false, this.texto});
   final Destaque destaque;
   final bool grande;
+
+  /// Troca o texto (ex.: "Prazo até 28/12 (aprox.)" nas listas).
+  final String? texto;
 
   @override
   Widget build(BuildContext context) {
@@ -167,8 +179,45 @@ class SeloDestaque extends StatelessWidget {
             size: grande ? 18 : 15,
             color: fixas.prazoTexto),
         const SizedBox(width: 6),
-        Flexible(child: Text(destaque.rotulo, style: estilo)),
+        Flexible(child: Text(texto ?? destaque.rotulo, style: estilo)),
       ]),
     );
   }
+}
+
+/// Etiqueta de tipo ("Audiência", "Citação"...), na cor do estagiário.
+class EtiquetaRotulo extends StatelessWidget {
+  const EtiquetaRotulo(this.rotulo, {super.key, this.forte = false});
+  final RotuloPublicacao rotulo;
+  final bool forte;
+
+  @override
+  Widget build(BuildContext context) {
+    final cores = Theme.of(context).colorScheme;
+    return Container(
+      key: Key('rotulo-${rotulo.id}'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: cores.primaryContainer,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(rotulo.nome,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: cores.onPrimaryContainer,
+              fontWeight: forte ? FontWeight.w800 : FontWeight.w600)),
+    );
+  }
+}
+
+/// Texto do selo nas listas: a data do prazo (sem os dias, que ficam no
+/// detalhe) ou a audiência com data e hora.
+String textoDoSelo(Publicacao p, Destaque d) {
+  if (d.tipo == TipoDestaque.audiencia) return d.rotulo;
+  final pr = prazoDe(p);
+  if (pr == null) return d.rotulo;
+  final hoje = DateTime.now();
+  final data = pr.data.year == hoje.year
+      ? '${pr.data.day.toString().padLeft(2, '0')}/${pr.data.month.toString().padLeft(2, '0')}'
+      : dataCurta(pr.data);
+  return 'Prazo até $data${pr.estimada ? ' (aprox.)' : ''}';
 }

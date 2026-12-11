@@ -1,5 +1,6 @@
 import '../core/formatos.dart';
 import '../core/prazos.dart';
+import '../core/rotulos.dart';
 import '../core/texto.dart';
 import 'models/filtros.dart';
 import 'models/publicacao.dart';
@@ -47,6 +48,9 @@ bool bateFiltro(Publicacao p, FiltroPublicacoes f) {
   if (f.somenteFavoritas && !p.favorita) return false;
   if (f.pastaId != null && !p.pastas.contains(f.pastaId)) return false;
   if (f.semPasta && (!p.favorita || p.pastas.isNotEmpty)) return false;
+  if (f.rotulo.isNotEmpty && !rotulosDe(p).any((r) => r.id == f.rotulo)) {
+    return false;
+  }
   return bateTexto(p, f.q);
 }
 

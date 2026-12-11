@@ -138,6 +138,7 @@ class Publicacao {
     this.pastas = const [],
     this.prazo,
     this.anexos = const [],
+    this.rotulos = const [],
   });
 
   final int id;
@@ -169,6 +170,10 @@ class Publicacao {
 
   /// Fotos e documentos anexados à anotação.
   final List<Anexo> anexos;
+
+  /// Ids dos rótulos ("audiencia", "citacao"...). Vazio = o app calcula
+  /// (core/rotulos.dart).
+  final List<String> rotulos;
 
   String get processo => numeroProcessoMascara.isNotEmpty
       ? numeroProcessoMascara
@@ -212,6 +217,7 @@ class Publicacao {
           for (final a in (j['anexos'] as List? ?? const []))
             Anexo.fromJson(a as Map<String, dynamic>)
         ],
+        rotulos: [for (final r in (j['rotulos'] as List? ?? const [])) r as String],
       );
 
   Map<String, dynamic> toJson() => {
@@ -236,6 +242,7 @@ class Publicacao {
         'pastas': pastas,
         'prazo': prazo?.toJson(),
         'anexos': [for (final a in anexos) a.toJson()],
+        'rotulos': rotulos,
       };
 
   Publicacao copyWith(
@@ -268,5 +275,6 @@ class Publicacao {
         pastas: pastas ?? this.pastas,
         prazo: prazo != null ? prazo() : this.prazo,
         anexos: anexos ?? this.anexos,
+        rotulos: rotulos,
       );
 }

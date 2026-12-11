@@ -4,6 +4,8 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pje_publicacoes/core/prazos.dart';
+import 'package:pje_publicacoes/core/rotulos.dart';
+import 'package:pje_publicacoes/core/voz.dart';
 import 'package:pje_publicacoes/data/models/filtros.dart';
 import 'package:pje_publicacoes/data/models/publicacao.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
@@ -170,6 +172,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('aviso-ordem-prazo')), findsOneWidget);
       expect(find.text('Prazo mais próximo'), findsOneWidget);
+      // Na lista aparece a data, não os dias.
+      expect(find.textContaining(RegExp(r'Prazo: \d+ dia')), findsNothing);
 
       await tester.tap(find.byKey(const Key('ordem')));
       await tester.pumpAndSettle();
@@ -178,6 +182,55 @@ void main() {
       expect(find.text('Mais antigas primeiro'), findsOneWidget);
       expect(find.byKey(const Key('aviso-ordem-prazo')), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('filtrar por tipo (rótulo) na aba Publicações', (tester) async {
+      await montarApp(tester);
+      await irPara(tester, 'Publicações');
+      expect(find.byKey(const Key('rotulo-intimacao')), findsWidgets);
+      await tester.tap(find.byKey(const Key('filtro-rotulo')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('escolher-rotulo-audiencia')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('rotulo-audiencia')), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('rótulos e saudação', () {
+    test('um rótulo de cada tipo que existe', () {
+      final p = Publicacao(
+        id: 1,
+        dataDisponibilizacao: DateTime(2026, 12, 10),
+        tipoComunicacao: 'Intimação',
+        tipoDocumento: 'Despacho',
+        texto: 'Cite-se o réu. Designo audiência para 20/01/2027 às 14h. Intime-se.',
+      );
+      expect(calcularRotulos(p), [
+        RotuloPublicacao.audiencia,
+        RotuloPublicacao.citacao,
+        RotuloPublicacao.intimacao,
+        RotuloPublicacao.despacho,
+      ]);
+      expect(rotulosDe(Publicacao(
+              id: 2, dataDisponibilizacao: DateTime(2026), rotulos: const ['edital', 'xyz'])),
+          [RotuloPublicacao.edital]);
+    });
+
+    test('saudação sem horário', () {
+      expect(Voz.saudacao('MARIA'), 'Olá, doutor Maria.');
+    });
+
+    test('ordem por prazo segue a data final, não o número de dias', () {
+      final hoje = DateTime(2026, 12, 11);
+      final lista = [
+        // 30 dias saindo antes pode vencer antes de 5 dias saindo depois.
+        _pub(1, DateTime(2026, 12, 10), 'prazo de 5 dias'), // vence ~21/12
+        _pub(2, DateTime(2026, 11, 20), 'prazo de 30 dias'), // vence ~23/12
+        _pub(3, DateTime(2026, 12, 9), 'prazo de 2 dias'), // vence ~14/12
+      ];
+      final r = ordenarLista(lista, OrdemPublicacoes.prazo, hoje: hoje);
+      expect([for (final p in r) p.id], [3, 1, 2]);
     });
   });
 }

@@ -92,6 +92,9 @@ void main() {
 
     testWidgets('detalhe da publicação cabe no celular pequeno', (tester) async {
       await montarApp(tester, tamanho: celularPequeno);
+      // No celular pequeno o cabeçalho ocupa a tela: rola até os cartões.
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
+      await tester.pumpAndSettle();
       await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
       expect(find.byType(PublicacaoDetalhePage), findsOneWidget);
       // Ações sempre à mão, no rodapé.

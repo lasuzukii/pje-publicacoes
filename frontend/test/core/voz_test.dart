@@ -12,9 +12,9 @@ void main() {
   });
 
   test('saudação pelo horário', () {
-    expect(Voz.saudacao(DateTime(2026, 1, 1, 8)), 'Bom dia, chefe.');
-    expect(Voz.saudacao(DateTime(2026, 1, 1, 14)), 'Boa tarde, chefe.');
-    expect(Voz.saudacao(DateTime(2026, 1, 1, 20)), 'Boa noite, chefe.');
+    expect(Voz.saudacao('MARIA'), 'Olá, doutor Maria.');
+    expect(Voz.saudacao('João'), 'Olá, doutor João.');
+    expect(Voz.saudacao(''), 'Olá, doutor.');
   });
 
   test('frase-resumo', () {

@@ -1,3 +1,5 @@
+import '../../core/rotulos.dart';
+
 /// Ordem das listas (`ordem` em `/publicacoes` e `/busca`).
 enum OrdemPublicacoes {
   dataDesc('data_desc', 'Mais recentes primeiro'),
@@ -21,7 +23,11 @@ class FiltroPublicacoes {
     this.pastaId,
     this.semPasta = false,
     this.ordem = OrdemPublicacoes.dataDesc,
+    this.rotulo = '',
   });
+
+  /// Só publicações com este rótulo ("audiencia", "citacao"...); vazio = todas.
+  final String rotulo;
 
   /// Com [OrdemPublicacoes.prazo] só vêm as que têm prazo ou audiência por vir.
   final OrdemPublicacoes ordem;
@@ -44,6 +50,7 @@ class FiltroPublicacoes {
       inicio == null &&
       fim == null &&
       tribunal.isEmpty &&
+      rotulo.isEmpty &&
       !somenteNaoLidas &&
       !somenteFavoritas;
 
@@ -57,6 +64,7 @@ class FiltroPublicacoes {
         'pasta_id': pastaId,
         if (semPasta) 'sem_pasta': true,
         if (ordem != OrdemPublicacoes.dataDesc) 'ordem': ordem.api,
+        'rotulo': rotulo,
       };
 
   FiltroPublicacoes copyWith({
@@ -67,6 +75,7 @@ class FiltroPublicacoes {
     bool? somenteNaoLidas,
     bool? somenteFavoritas,
     OrdemPublicacoes? ordem,
+    String? rotulo,
   }) =>
       FiltroPublicacoes(
         q: q ?? this.q,
@@ -78,6 +87,7 @@ class FiltroPublicacoes {
         pastaId: pastaId,
         semPasta: semPasta,
         ordem: ordem ?? this.ordem,
+        rotulo: rotulo ?? this.rotulo,
       );
 }
 
@@ -160,6 +170,7 @@ String descreverFiltro(FiltroPublicacoes f) {
     if (f.q.trim().isNotEmpty) 'Busca: "${f.q.trim()}"',
     if (f.inicio != null && f.fim != null) 'Período: ${data(f.inicio!)} a ${data(f.fim!)}',
     if (f.tribunal.isNotEmpty) 'Tribunal: ${f.tribunal}',
+    if (RotuloPublicacao.porId(f.rotulo) case final r?) 'Tipo: ${r.nome}',
     if (f.somenteNaoLidas) 'Só não lidas',
     if (f.somenteFavoritas) 'Só salvas',
     if (f.semPasta) 'Salvas sem pasta',

@@ -1,13 +1,13 @@
 import 'formatos.dart';
+import 'texto.dart';
 
 /// Textos na voz do estagiário. Ele trata o usuário como "chefe", com
 /// educação e sem gírias. Erros e prazos: clareza antes de graça.
 abstract final class Voz {
-  static String saudacao([DateTime? agora]) {
-    final h = (agora ?? DateTime.now()).hour;
-    if (h < 12) return 'Bom dia, chefe.';
-    if (h < 18) return 'Boa tarde, chefe.';
-    return 'Boa noite, chefe.';
+  /// "Olá, doutor Maria." (o mesmo a qualquer hora).
+  static String saudacao(String primeiroNome) {
+    final n = nomeProprio(primeiroNome.trim());
+    return n.isEmpty ? 'Olá, doutor.' : 'Olá, doutor $n.';
   }
 
   /// Frase-resumo da tela Hoje.

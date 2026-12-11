@@ -12,6 +12,8 @@ import '../../shared/painel_detalhe.dart';
 import '../../shared/recarregar_ao_mudar.dart';
 import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/ordem.dart';
+import '../../core/prazos.dart';
+import '../../core/rotulos.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
 import '../../shared/widgets/seletores.dart';
 import '../sessao/sessao_controller.dart';
@@ -55,11 +57,46 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     _lista.carregar();
   }
 
+  Future<void> _escolherRotulo() async {
+    final r = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text('Mostrar só publicações do tipo'),
+            ),
+            ListTile(
+              title: const Text('Todos os tipos'),
+              selected: _filtro.rotulo.isEmpty,
+              onTap: () => Navigator.pop(ctx, ''),
+            ),
+            for (final x in RotuloPublicacao.values)
+              ListTile(
+                key: Key('escolher-rotulo-${x.id}'),
+                title: Text(x.nome),
+                selected: _filtro.rotulo == x.id,
+                onTap: () => Navigator.pop(ctx, x.id),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (r == null) return;
+    _aplicar(_filtro.copyWith(rotulo: r));
+  }
+
   void _pesquisar() => _aplicar(_filtro.copyWith(q: _busca.text.trim()));
 
   Future<void> _periodo() async {
-    final r = await escolherPeriodo(context,
-        inicio: _filtro.inicio, fim: _filtro.fim);
+    final r = await escolherPeriodo(
+      context,
+      inicio: _filtro.inicio,
+      fim: _filtro.fim,
+    );
     if (r == null) return;
     _aplicar(_filtro.copyWith(inicio: () => r.start, fim: () => r.end));
   }
@@ -96,8 +133,12 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     final todas = <Publicacao>[];
     try {
       for (var pagina = 1; pagina <= 5; pagina++) {
-        final pag = await s.repo.listarPublicacoes(s.perfil.id, _filtro,
-            pagina: pagina, itensPorPagina: 100);
+        final pag = await s.repo.listarPublicacoes(
+          s.perfil.id,
+          _filtro,
+          pagina: pagina,
+          itensPorPagina: 100,
+        );
         todas.addAll(pag.itens);
         if (!pag.temMais) break;
       }
@@ -106,13 +147,16 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       return;
     }
     if (!mounted) return;
-    await exportador.lista(context,
-        titulo: 'Publicações de ${s.perfil.nome}',
-        subtitulo: descreverFiltro(_filtro),
-        publicacoes: todas);
+    await exportador.lista(
+      context,
+      titulo: 'Publicações de ${s.perfil.nome}',
+      subtitulo: descreverFiltro(_filtro),
+      publicacoes: todas,
+    );
   }
 
-  void _abrir(Publicacao p) => abrirDetalhe(context, p, aoAlterar: _lista.substituir);
+  void _abrir(Publicacao p) =>
+      abrirDetalhe(context, p, aoAlterar: _lista.substituir);
 
   @override
   Widget build(BuildContext context) {
@@ -133,12 +177,13 @@ class _PublicacoesPageState extends State<PublicacoesPage>
               key: const Key('publicacoes-buscar-novas'),
               onPressed:
                   _sincronizando || context.watch<SessaoController>().offline
-                      ? null
-                      : _sincronizar,
+                  ? null
+                  : _sincronizar,
               icon: _sincronizando
                   ? const SizedBox.square(
                       dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2))
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
                   : const Icon(Icons.sync),
               label: const Text('Buscar novas'),
             ),
@@ -148,18 +193,21 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       ),
       body: ListaComDetalhe(
         lista: LarguraLimitada(
-        child: Column(children: [
-          const _Subtitulo(
-              icone: Icons.inventory_2_outlined,
-              texto: Voz.subtituloPublicacoes),
-          _filtros(context),
-          Expanded(
-            child: ListenableBuilder(
-              listenable: _lista,
-              builder: (context, _) => _resultado(),
-            ),
+          child: Column(
+            children: [
+              const _Subtitulo(
+                icone: Icons.inventory_2_outlined,
+                texto: Voz.subtituloPublicacoes,
+              ),
+              _filtros(context),
+              Expanded(
+                child: ListenableBuilder(
+                  listenable: _lista,
+                  builder: (context, _) => _resultado(),
+                ),
+              ),
+            ],
           ),
-        ]),
         ),
       ),
     );
@@ -169,83 +217,106 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     final f = _filtro;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        TextField(
-          key: const Key('campo-busca-historico'),
-          controller: _busca,
-          textInputAction: TextInputAction.search,
-          onSubmitted: (_) => _pesquisar(),
-          decoration: InputDecoration(
-            hintText: 'Procurar no que já separei',
-            prefixIcon: const Icon(Icons.search),
-            border: const OutlineInputBorder(),
-            isDense: true,
-            suffixIcon: ListenableBuilder(
-              listenable: _busca,
-              builder: (_, _) => _busca.text.isEmpty
-                  ? const SizedBox.shrink()
-                  : IconButton(
-                      tooltip: 'Limpar busca',
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        _busca.clear();
-                        _pesquisar();
-                      },
-                    ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            key: const Key('campo-busca-historico'),
+            controller: _busca,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _pesquisar(),
+            decoration: InputDecoration(
+              hintText: 'Texto, processo ou anotação',
+              prefixIcon: const Icon(Icons.search),
+              border: const OutlineInputBorder(),
+              isDense: true,
+              suffixIcon: ListenableBuilder(
+                listenable: _busca,
+                builder: (_, _) => _busca.text.isEmpty
+                    ? const SizedBox.shrink()
+                    : IconButton(
+                        tooltip: 'Limpar busca',
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _busca.clear();
+                          _pesquisar();
+                        },
+                      ),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            BotaoOrdem(
-                ordem: f.ordem, aoMudar: (o) => _aplicar(f.copyWith(ordem: o))),
-            InputChip(
-              avatar: const Icon(Icons.date_range, size: 18),
-              label: Text(periodo(f.inicio, f.fim)),
-              selected: f.inicio != null,
-              onPressed: _periodo,
-              onDeleted: f.inicio == null
-                  ? null
-                  : () => _aplicar(f.copyWith(inicio: () => null, fim: () => null)),
-              deleteButtonTooltipMessage: 'Remover período',
-            ),
-            InputChip(
-              avatar: const Icon(Icons.account_balance_outlined, size: 18),
-              label: Text(f.tribunal.isEmpty ? 'Tribunal' : f.tribunal),
-              selected: f.tribunal.isNotEmpty,
-              onPressed: _tribunal,
-              onDeleted: f.tribunal.isEmpty
-                  ? null
-                  : () => _aplicar(f.copyWith(tribunal: '')),
-              deleteButtonTooltipMessage: 'Remover tribunal',
-            ),
-            FilterChip(
-              label: const Text('Não lidas'),
-              selected: f.somenteNaoLidas,
-              onSelected: (v) => _aplicar(f.copyWith(somenteNaoLidas: v)),
-            ),
-            FilterChip(
-              avatar: const Icon(Icons.bookmark_border, size: 18),
-              label: const Text('Salvas'),
-              selected: f.somenteFavoritas,
-              onSelected: (v) => _aplicar(f.copyWith(somenteFavoritas: v)),
-            ),
-            if (!f.vazio)
-              TextButton(onPressed: _limpar, child: const Text('Limpar filtros')),
-          ],
-        ),
-        if (f.ordem == OrdemPublicacoes.prazo)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(textoOrdemPrazo,
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              BotaoOrdem(
+                ordem: f.ordem,
+                aoMudar: (o) => _aplicar(f.copyWith(ordem: o)),
+              ),
+              InputChip(
+                avatar: const Icon(Icons.date_range, size: 18),
+                label: Text(periodo(f.inicio, f.fim)),
+                selected: f.inicio != null,
+                onPressed: _periodo,
+                onDeleted: f.inicio == null
+                    ? null
+                    : () => _aplicar(
+                        f.copyWith(inicio: () => null, fim: () => null),
+                      ),
+                deleteButtonTooltipMessage: 'Remover período',
+              ),
+              InputChip(
+                avatar: const Icon(Icons.account_balance_outlined, size: 18),
+                label: Text(f.tribunal.isEmpty ? 'Tribunal' : f.tribunal),
+                selected: f.tribunal.isNotEmpty,
+                onPressed: _tribunal,
+                onDeleted: f.tribunal.isEmpty
+                    ? null
+                    : () => _aplicar(f.copyWith(tribunal: '')),
+                deleteButtonTooltipMessage: 'Remover tribunal',
+              ),
+              InputChip(
+                key: const Key('filtro-rotulo'),
+                avatar: const Icon(Icons.label_outline, size: 18),
+                label: Text(RotuloPublicacao.porId(f.rotulo)?.nome ?? 'Tipo'),
+                selected: f.rotulo.isNotEmpty,
+                onPressed: _escolherRotulo,
+                onDeleted: f.rotulo.isEmpty
+                    ? null
+                    : () => _aplicar(f.copyWith(rotulo: '')),
+                deleteButtonTooltipMessage: 'Remover tipo',
+              ),
+              FilterChip(
+                label: const Text('Não lidas'),
+                selected: f.somenteNaoLidas,
+                onSelected: (v) => _aplicar(f.copyWith(somenteNaoLidas: v)),
+              ),
+              FilterChip(
+                avatar: const Icon(Icons.bookmark_border, size: 18),
+                label: const Text('Salvas'),
+                selected: f.somenteFavoritas,
+                onSelected: (v) => _aplicar(f.copyWith(somenteFavoritas: v)),
+              ),
+              if (!f.vazio)
+                TextButton(
+                  onPressed: _limpar,
+                  child: const Text('Limpar filtros'),
+                ),
+            ],
+          ),
+          if (f.ordem == OrdemPublicacoes.prazo)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                textoOrdemPrazo,
                 key: const Key('aviso-ordem-prazo'),
-                style: Theme.of(context).textTheme.bodySmall),
-          ),
-      ]),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -269,20 +340,23 @@ class _PublicacoesPageState extends State<PublicacoesPage>
           ? EstadoVazio(
               icone: Icons.inventory_2_outlined,
               titulo: 'Ainda não separei nada, chefe',
-              texto: 'Toque em Buscar novas e eu leio o Diário atrás do seu '
+              texto:
+                  'Toque em Buscar novas e eu leio o Diário atrás do seu '
                   'nome ou OAB.',
-              acao: context.watch<SessaoController>().offline ? null : FilledButton.icon(
-                onPressed: _sincronizando ? null : _sincronizar,
-                icon: const Icon(Icons.sync),
-                label: const Text('Buscar novas'),
-              ),
+              acao: context.watch<SessaoController>().offline
+                  ? null
+                  : FilledButton.icon(
+                      onPressed: _sincronizando ? null : _sincronizar,
+                      icon: const Icon(Icons.sync),
+                      label: const Text('Buscar novas'),
+                    ),
             )
           : EstadoVazio(
               icone: Icons.search_off,
               titulo: 'Nada encontrado',
               texto: _filtro.q.trim().isEmpty
                   ? 'Nenhuma publicação com esses filtros. Tente um período '
-                      'maior.'
+                        'maior.'
                   : Voz.nadaNoGuardado,
               acao: Wrap(
                 spacing: 12,
@@ -299,34 +373,42 @@ class _PublicacoesPageState extends State<PublicacoesPage>
                       label: const Text('Procurar no Diário oficial'),
                     ),
                   OutlinedButton(
-                      onPressed: _limpar, child: const Text('Limpar filtros')),
+                    onPressed: _limpar,
+                    child: const Text('Limpar filtros'),
+                  ),
                 ],
               ),
             );
     }
-    return Column(children: [
-      if (l.carregando) const LinearProgressIndicator(),
-      Expanded(
-        child: RefreshIndicator(
-          onRefresh: l.carregar,
-          child: ListaPublicacoes(
-            lista: l,
-            aoTocar: _abrir,
-            aoSalvar: (p) {
-              l.substituir(p);
-              if (_filtro.somenteFavoritas && !p.favorita) l.carregar();
-            },
-            cabecalho: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-              child: Text(
-                plural(l.total, 'publicação', 'publicações'),
-                style: Theme.of(context).textTheme.labelLarge,
+    return Column(
+      children: [
+        if (l.carregando) const LinearProgressIndicator(),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: l.carregar,
+            child: ListaPublicacoes(
+              lista: l,
+              // Garante a ordem mesmo com servidor antigo (que ignora `ordem`).
+              ordenar: _filtro.ordem == OrdemPublicacoes.dataDesc
+                  ? null
+                  : (itens) => ordenarLista(itens, _filtro.ordem),
+              aoTocar: _abrir,
+              aoSalvar: (p) {
+                l.substituir(p);
+                if (_filtro.somenteFavoritas && !p.favorita) l.carregar();
+              },
+              cabecalho: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                child: Text(
+                  plural(l.total, 'publicação', 'publicações'),
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
               ),
             ),
           ),
         ),
-      ),
-    ]);
+      ],
+    );
   }
 }
 
@@ -341,16 +423,21 @@ class _Subtitulo extends StatelessWidget {
     final tema = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-      child: Row(children: [
-        Icon(icone, size: 18, color: tema.colorScheme.onSurfaceVariant),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(texto,
+      child: Row(
+        children: [
+          Icon(icone, size: 18, color: tema.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              texto,
               key: const Key('subtitulo-aba'),
-              style: tema.textTheme.bodySmall
-                  ?.copyWith(color: tema.colorScheme.onSurfaceVariant)),
-        ),
-      ]),
+              style: tema.textTheme.bodySmall?.copyWith(
+                color: tema.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
