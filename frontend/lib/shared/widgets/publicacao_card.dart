@@ -2,7 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatos.dart';
 import '../../core/prazos.dart';
-import '../../core/rotulos.dart';
+import '../../data/models/pasta.dart';
+import '../../features/sessao/sessao_controller.dart';
+
+import 'package:provider/provider.dart';
+
 import '../../core/tema.dart';
 import '../../core/texto.dart';
 import '../../data/models/publicacao.dart';
@@ -41,10 +45,16 @@ class PublicacaoCard extends StatelessWidget {
     final cores = tema.colorScheme;
     final fixas = CoresFixas.de(context);
     final nova = mostrarEstado && p.salva && !p.lida;
-    final partes =
-        p.destinatarios.map((d) => nomeProprio(d.nome)).join(' × ');
+    final partes = p.destinatarios.map((d) => nomeProprio(d.nome)).join(' × ');
     final destaque = encontrarDestaque(p.texto);
-    final rotulos = rotulosDe(p);
+    final etiquetas = p.pastas.isEmpty
+        ? const <Pasta>[]
+        : [
+            for (final x in context.select<SessaoController, List<Pasta>>(
+              (s) => s.pastas,
+            ))
+              if (p.pastas.contains(x.id)) x,
+          ];
     final textoSelo = destaque == null ? null : textoDoSelo(p, destaque);
     final data = dataAmigavel(p.dataDisponibilizacao);
 
@@ -54,8 +64,9 @@ class PublicacaoCard extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(
-            color: selecionado ? cores.primary : fixas.borda,
-            width: selecionado ? 2 : 1),
+          color: selecionado ? cores.primary : fixas.borda,
+          width: selecionado ? 2 : 1,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Semantics(
@@ -63,7 +74,8 @@ class PublicacaoCard extends StatelessWidget {
         selected: selecionado,
         label: [
           if (nova) 'Nova',
-          if (rotulos.isNotEmpty) rotulos.map((r) => r.nome).join(', ') else p.titulo,
+          p.titulo,
+          if (etiquetas.isNotEmpty) etiquetas.map((x) => x.nome).join(', '),
           ?textoSelo,
           if (partes.isNotEmpty) partes,
           '${p.tribunal}, processo ${p.processo}',
@@ -74,76 +86,103 @@ class PublicacaoCard extends StatelessWidget {
           onTap: () => PainelDetalhe.tocarCartao(context, aoTocar),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(
-                child: Column(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(children: [
-                        if (nova) ...[
-                          Container(
-                            key: const Key('marca-nova'),
-                            width: 9,
-                            height: 9,
-                            decoration: BoxDecoration(
-                                color: cores.primary, shape: BoxShape.circle),
+                      Row(
+                        children: [
+                          if (nova) ...[
+                            Container(
+                              key: const Key('marca-nova'),
+                              width: 9,
+                              height: 9,
+                              decoration: BoxDecoration(
+                                color: cores.primary,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: Text(
+                              p.titulo,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: tema.textTheme.titleSmall?.copyWith(
+                                fontWeight: nova
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                              ),
+                            ),
                           ),
                           const SizedBox(width: 8),
-                        ],
-                        Expanded(
-                          child: rotulos.isEmpty
-                              ? Text(p.titulo,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: tema.textTheme.titleSmall?.copyWith(
-                                      fontWeight: nova
-                                          ? FontWeight.w700
-                                          : FontWeight.w600))
-                              : Wrap(spacing: 4, runSpacing: 4, children: [
-                                  for (final r in rotulos)
-                                    EtiquetaRotulo(r, forte: nova),
-                                ]),
-                        ),
-                        const SizedBox(width: 8),
-                        if (p.nota.isNotEmpty) ...[
-                          Icon(Icons.sticky_note_2_outlined,
+                          if (p.nota.isNotEmpty) ...[
+                            Icon(
+                              Icons.sticky_note_2_outlined,
                               size: 16,
                               color: cores.onSurfaceVariant,
-                              semanticLabel: 'Tem anotação'),
-                          const SizedBox(width: 6),
+                              semanticLabel: 'Tem anotação',
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Text(
+                            data,
+                            style: tema.textTheme.labelMedium?.copyWith(
+                              color: cores.onSurfaceVariant,
+                            ),
+                          ),
                         ],
-                        Text(data,
-                            style: tema.textTheme.labelMedium
-                                ?.copyWith(color: cores.onSurfaceVariant)),
-                      ]),
+                      ),
+                      if (etiquetas.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: [
+                            for (final x in etiquetas) EtiquetaPasta(x),
+                          ],
+                        ),
+                      ],
                       if (destaque != null) ...[
                         const SizedBox(height: 8),
                         SeloDestaque(destaque, texto: textoSelo),
                       ],
                       if (partes.isNotEmpty) ...[
                         const SizedBox(height: 8),
-                        Text(partes,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: tema.textTheme.bodyLarge
-                                ?.copyWith(fontWeight: FontWeight.w500)),
+                        Text(
+                          partes,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tema.textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
                       ] else
                         const SizedBox(height: 6),
-                      Text('${p.tribunal} · ${p.processo}',
-                          style: tema.textTheme.bodySmall?.copyWith(
-                              color: cores.onSurfaceVariant,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures()
-                              ])),
+                      Text(
+                        '${p.tribunal} · ${p.processo}',
+                        style: tema.textTheme.bodySmall?.copyWith(
+                          color: cores.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
                       const SizedBox(height: 6),
-                      Text(p.texto,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: tema.textTheme.bodyMedium),
-                    ]),
-              ),
-              ?acao,
-            ]),
+                      Text(
+                        p.texto,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: tema.textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                ),
+                ?acao,
+              ],
+            ),
           ),
         ),
       ),
@@ -153,7 +192,12 @@ class PublicacaoCard extends StatelessWidget {
 
 /// Selo âmbar "Prazo: 15 dias" / "Audiência: 20/01/2027 às 14h".
 class SeloDestaque extends StatelessWidget {
-  const SeloDestaque(this.destaque, {super.key, this.grande = false, this.texto});
+  const SeloDestaque(
+    this.destaque, {
+    super.key,
+    this.grande = false,
+    this.texto,
+  });
   final Destaque destaque;
   final bool grande;
 
@@ -163,48 +207,65 @@ class SeloDestaque extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fixas = CoresFixas.de(context);
-    final estilo = (grande
-            ? Theme.of(context).textTheme.titleSmall
-            : Theme.of(context).textTheme.labelLarge)
-        ?.copyWith(color: fixas.prazoTexto, fontWeight: FontWeight.w700);
+    final estilo =
+        (grande
+                ? Theme.of(context).textTheme.titleSmall
+                : Theme.of(context).textTheme.labelLarge)
+            ?.copyWith(color: fixas.prazoTexto, fontWeight: FontWeight.w700);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-          color: fixas.prazoFundo, borderRadius: BorderRadius.circular(8)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(
+        color: fixas.prazoFundo,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
             destaque.tipo == TipoDestaque.audiencia
                 ? Icons.event_outlined
                 : Icons.schedule,
             size: grande ? 18 : 15,
-            color: fixas.prazoTexto),
-        const SizedBox(width: 6),
-        Flexible(child: Text(texto ?? destaque.rotulo, style: estilo)),
-      ]),
+            color: fixas.prazoTexto,
+          ),
+          const SizedBox(width: 6),
+          Flexible(child: Text(texto ?? destaque.rotulo, style: estilo)),
+        ],
+      ),
     );
   }
 }
 
-/// Etiqueta de tipo ("Audiência", "Citação"...), na cor do estagiário.
-class EtiquetaRotulo extends StatelessWidget {
-  const EtiquetaRotulo(this.rotulo, {super.key, this.forte = false});
-  final RotuloPublicacao rotulo;
-  final bool forte;
+/// Etiqueta com o nome da pasta onde a publicação foi salva
+/// (ex.: "Audiência", "Citação"), com a cor da pasta.
+class EtiquetaPasta extends StatelessWidget {
+  const EtiquetaPasta(this.pasta, {super.key});
+  final Pasta pasta;
 
   @override
   Widget build(BuildContext context) {
     final cores = Theme.of(context).colorScheme;
+    final cor = pasta.corComoColor ?? cores.primary;
     return Container(
-      key: Key('rotulo-${rotulo.id}'),
+      key: Key('etiqueta-pasta-${pasta.id}'),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: cores.primaryContainer,
+        color: Color.alphaBlend(cor.withValues(alpha: 0.14), cores.surface),
         borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: cor.withValues(alpha: 0.5)),
       ),
-      child: Text(rotulo.nome,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: cores.onPrimaryContainer,
-              fontWeight: forte ? FontWeight.w800 : FontWeight.w600)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.label, size: 12, color: cor),
+          const SizedBox(width: 4),
+          Text(
+            pasta.nome,
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(color: cores.onSurface, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
     );
   }
 }

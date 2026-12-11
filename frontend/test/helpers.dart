@@ -5,6 +5,7 @@ import 'package:pje_publicacoes/core/armazenamento_local.dart';
 import 'package:pje_publicacoes/core/config_store.dart';
 import 'package:pje_publicacoes/core/erros.dart';
 import 'package:pje_publicacoes/core/formatos.dart';
+import 'package:pje_publicacoes/data/models/filtros.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
 import 'package:pje_publicacoes/features/exportar/exportador_pdf.dart';
 import 'package:pje_publicacoes/features/sessao/sessao_controller.dart';
@@ -25,6 +26,30 @@ void definirTamanho(WidgetTester tester, Size tamanho) {
   tester.view.physicalSize = tamanho;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+}
+
+/// A demonstração não salva nada sozinha. Nos testes que precisam de salvas,
+/// isto guarda as de audiência na pasta "Audiência", algumas em "Citação" e
+/// outras sem pasta.
+Future<void> salvarExemplos(FakePjeRepository repo, {int perfilId = 1}) async {
+  final pastas = await repo.listarPastas(perfilId);
+  final audiencia = pastas.firstWhere((x) => x.nome == 'Audiência');
+  final citacao = pastas.firstWhere((x) => x.nome == 'Citação');
+  final todas = (await repo.listarPublicacoes(perfilId, const FiltroPublicacoes(),
+          itensPorPagina: 100))
+      .itens;
+  var n = 0;
+  for (final p in todas) {
+    if (p.texto.contains('audiência')) {
+      await repo.definirPastas(perfilId, p.id, [audiencia.id]);
+    } else if (n++ % 5 == 0) {
+      if (n % 2 == 0) {
+        await repo.definirPastas(perfilId, p.id, [citacao.id]);
+      } else {
+        await repo.atualizarPublicacao(perfilId, p.id, favorita: true);
+      }
+    }
+  }
 }
 
 /// Monta o app com um [FakePjeRepository] e já passa pela entrada.

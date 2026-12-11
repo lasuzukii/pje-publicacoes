@@ -1,6 +1,5 @@
 import '../core/formatos.dart';
 import '../core/prazos.dart';
-import '../core/rotulos.dart';
 import '../core/texto.dart';
 import 'models/filtros.dart';
 import 'models/publicacao.dart';
@@ -22,14 +21,24 @@ bool bateTexto(Publicacao p, String q) {
   for (final m in aspas.allMatches(consulta)) {
     termos.add(normalizar(m.group(1)!));
   }
-  termos.addAll(normalizar(consulta.replaceAll(aspas, ' '))
-      .split(RegExp(r'\s+'))
-      .where((t) => t.isNotEmpty));
-  final alvo = normalizar([
-    p.texto, p.orgao, p.classe, p.tribunal, p.numeroProcessoMascara,
-    p.tipoComunicacao, p.tipoDocumento, p.nota,
-    ...p.destinatarios.map((d) => d.nome),
-  ].join(' '));
+  termos.addAll(
+    normalizar(consulta.replaceAll(aspas, ' '))
+        .split(RegExp(r'\s+'))
+        .where((t) => t.isNotEmpty),
+  );
+  final alvo = normalizar(
+    [
+      p.texto,
+      p.orgao,
+      p.classe,
+      p.tribunal,
+      p.numeroProcessoMascara,
+      p.tipoComunicacao,
+      p.tipoDocumento,
+      p.nota,
+      ...p.destinatarios.map((d) => d.nome),
+    ].join(' '),
+  );
   return termos.every(alvo.contains);
 }
 
@@ -48,9 +57,6 @@ bool bateFiltro(Publicacao p, FiltroPublicacoes f) {
   if (f.somenteFavoritas && !p.favorita) return false;
   if (f.pastaId != null && !p.pastas.contains(f.pastaId)) return false;
   if (f.semPasta && (!p.favorita || p.pastas.isNotEmpty)) return false;
-  if (f.rotulo.isNotEmpty && !rotulosDe(p).any((r) => r.id == f.rotulo)) {
-    return false;
-  }
   return bateTexto(p, f.q);
 }
 
@@ -72,8 +78,15 @@ Pagina paginar(List<Publicacao> lista, int pagina, int porPagina) {
   );
 }
 
-Pagina filtrarEPaginar(Iterable<Publicacao> todas, FiltroPublicacoes f,
-    {int pagina = 1, int itensPorPagina = 20}) {
-  final lista = ordenarLista(todas.where((p) => bateFiltro(p, f)).toList(), f.ordem);
+Pagina filtrarEPaginar(
+  Iterable<Publicacao> todas,
+  FiltroPublicacoes f, {
+  int pagina = 1,
+  int itensPorPagina = 20,
+}) {
+  final lista = ordenarLista(
+    todas.where((p) => bateFiltro(p, f)).toList(),
+    f.ordem,
+  );
   return paginar(lista, pagina, itensPorPagina);
 }

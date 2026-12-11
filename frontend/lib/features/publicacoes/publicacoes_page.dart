@@ -13,7 +13,7 @@ import '../../shared/recarregar_ao_mudar.dart';
 import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/ordem.dart';
 import '../../core/prazos.dart';
-import '../../core/rotulos.dart';
+import '../../shared/widgets/salvar.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
 import '../../shared/widgets/seletores.dart';
 import '../sessao/sessao_controller.dart';
@@ -57,8 +57,20 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     _lista.carregar();
   }
 
-  Future<void> _escolherRotulo() async {
-    final r = await showModalBottomSheet<String>(
+  String? _nomePasta(int? id) {
+    if (id == null) return null;
+    for (final x in context.read<SessaoController>().pastas) {
+      if (x.id == id) return x.nome;
+    }
+    return 'Pasta';
+  }
+
+  Future<void> _escolherPasta() async {
+    final sessao = context.read<SessaoController>();
+    await sessao.carregarPastas();
+    if (!mounted) return;
+    final pastas = sessao.pastas;
+    final r = await showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
@@ -67,18 +79,24 @@ class _PublicacoesPageState extends State<PublicacoesPage>
           children: [
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text('Mostrar só publicações do tipo'),
+              child: Text('Mostrar só as salvas na pasta'),
             ),
             ListTile(
-              title: const Text('Todos os tipos'),
-              selected: _filtro.rotulo.isEmpty,
-              onTap: () => Navigator.pop(ctx, ''),
+              title: const Text('Todas as publicações'),
+              selected: _filtro.pastaId == null,
+              onTap: () => Navigator.pop(ctx, -1),
             ),
-            for (final x in RotuloPublicacao.values)
+            if (pastas.isEmpty)
+              const ListTile(
+                title: Text('Nenhuma pasta ainda. Crie em Salvas.'),
+              ),
+            for (final x in pastas)
               ListTile(
-                key: Key('escolher-rotulo-${x.id}'),
+                key: Key('escolher-pasta-${x.id}'),
+                leading: CorPasta(x, tamanho: 16),
                 title: Text(x.nome),
-                selected: _filtro.rotulo == x.id,
+                trailing: Text('${x.total}'),
+                selected: _filtro.pastaId == x.id,
                 onTap: () => Navigator.pop(ctx, x.id),
               ),
           ],
@@ -86,7 +104,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       ),
     );
     if (r == null) return;
-    _aplicar(_filtro.copyWith(rotulo: r));
+    _aplicar(_filtro.copyWith(pastaId: () => r < 0 ? null : r));
   }
 
   void _pesquisar() => _aplicar(_filtro.copyWith(q: _busca.text.trim()));
@@ -278,15 +296,15 @@ class _PublicacoesPageState extends State<PublicacoesPage>
                 deleteButtonTooltipMessage: 'Remover tribunal',
               ),
               InputChip(
-                key: const Key('filtro-rotulo'),
+                key: const Key('filtro-pasta'),
                 avatar: const Icon(Icons.label_outline, size: 18),
-                label: Text(RotuloPublicacao.porId(f.rotulo)?.nome ?? 'Tipo'),
-                selected: f.rotulo.isNotEmpty,
-                onPressed: _escolherRotulo,
-                onDeleted: f.rotulo.isEmpty
+                label: Text(_nomePasta(f.pastaId) ?? 'Pasta'),
+                selected: f.pastaId != null,
+                onPressed: _escolherPasta,
+                onDeleted: f.pastaId == null
                     ? null
-                    : () => _aplicar(f.copyWith(rotulo: '')),
-                deleteButtonTooltipMessage: 'Remover tipo',
+                    : () => _aplicar(f.copyWith(pastaId: () => null)),
+                deleteButtonTooltipMessage: 'Remover pasta',
               ),
               FilterChip(
                 label: const Text('Não lidas'),

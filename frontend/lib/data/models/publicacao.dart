@@ -9,20 +9,25 @@ class Destinatario {
   final String polo;
 
   String get poloDescricao => switch (polo) {
-        'A' => 'Polo ativo',
-        'P' => 'Polo passivo',
-        _ => '',
-      };
+    'A' => 'Polo ativo',
+    'P' => 'Polo passivo',
+    _ => '',
+  };
 
   factory Destinatario.fromJson(Map<String, dynamic> j) => Destinatario(
-      nome: j['nome'] as String? ?? '', polo: j['polo'] as String? ?? '');
+    nome: j['nome'] as String? ?? '',
+    polo: j['polo'] as String? ?? '',
+  );
 
   Map<String, dynamic> toJson() => {'nome': nome, 'polo': polo};
 }
 
 class AdvogadoPublicacao {
-  const AdvogadoPublicacao(
-      {required this.nome, this.numeroOab = '', this.ufOab = ''});
+  const AdvogadoPublicacao({
+    required this.nome,
+    this.numeroOab = '',
+    this.ufOab = '',
+  });
   final String nome;
   final String numeroOab;
   final String ufOab;
@@ -36,8 +41,11 @@ class AdvogadoPublicacao {
         ufOab: j['uf_oab'] as String? ?? '',
       );
 
-  Map<String, dynamic> toJson() =>
-      {'nome': nome, 'numero_oab': numeroOab, 'uf_oab': ufOab};
+  Map<String, dynamic> toJson() => {
+    'nome': nome,
+    'numero_oab': numeroOab,
+    'uf_oab': ufOab,
+  };
 }
 
 /// Arquivo (foto ou documento) anexado à anotação da publicação.
@@ -70,27 +78,31 @@ class Anexo {
   }
 
   factory Anexo.fromJson(Map<String, dynamic> j) => Anexo(
-        id: j['id'] as int,
-        nome: j['nome'] as String? ?? 'arquivo',
-        tipo: j['tipo'] as String? ?? '',
-        tamanho: j['tamanho'] as int? ?? 0,
-        criadoEm: lerDataHora(j['criado_em']),
-      );
+    id: j['id'] as int,
+    nome: j['nome'] as String? ?? 'arquivo',
+    tipo: j['tipo'] as String? ?? '',
+    tamanho: j['tamanho'] as int? ?? 0,
+    criadoEm: lerDataHora(j['criado_em']),
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'nome': nome,
-        'tipo': tipo,
-        'tamanho': tamanho,
-        'criado_em': criadoEm?.toIso8601String(),
-      };
+    'id': id,
+    'nome': nome,
+    'tipo': tipo,
+    'tamanho': tamanho,
+    'criado_em': criadoEm?.toIso8601String(),
+  };
 }
 
 /// Prazo ou audiência encontrado no texto, com data (docs/API.md,
 /// "Destaques de prazo e audiência"). Para prazo em dias a data é estimada.
 class PrazoPublicacao {
-  const PrazoPublicacao(
-      {required this.tipo, required this.rotulo, required this.data, this.estimada = true});
+  const PrazoPublicacao({
+    required this.tipo,
+    required this.rotulo,
+    required this.data,
+    this.estimada = true,
+  });
 
   /// "audiencia" ou "prazo".
   final String tipo;
@@ -101,18 +113,18 @@ class PrazoPublicacao {
   bool get audiencia => tipo == 'audiencia';
 
   factory PrazoPublicacao.fromJson(Map<String, dynamic> j) => PrazoPublicacao(
-        tipo: j['tipo'] as String? ?? 'prazo',
-        rotulo: j['rotulo'] as String? ?? '',
-        data: lerDataApi(j['data'] as String),
-        estimada: j['estimada'] as bool? ?? true,
-      );
+    tipo: j['tipo'] as String? ?? 'prazo',
+    rotulo: j['rotulo'] as String? ?? '',
+    data: lerDataApi(j['data'] as String),
+    estimada: j['estimada'] as bool? ?? true,
+  );
 
   Map<String, dynamic> toJson() => {
-        'tipo': tipo,
-        'rotulo': rotulo,
-        'data': dataApi(data),
-        'estimada': estimada,
-      };
+    'tipo': tipo,
+    'rotulo': rotulo,
+    'data': dataApi(data),
+    'estimada': estimada,
+  };
 }
 
 class Publicacao {
@@ -138,7 +150,6 @@ class Publicacao {
     this.pastas = const [],
     this.prazo,
     this.anexos = const [],
-    this.rotulos = const [],
   });
 
   final int id;
@@ -171,110 +182,102 @@ class Publicacao {
   /// Fotos e documentos anexados à anotação.
   final List<Anexo> anexos;
 
-  /// Ids dos rótulos ("audiencia", "citacao"...). Vazio = o app calcula
-  /// (core/rotulos.dart).
-  final List<String> rotulos;
-
   String get processo => numeroProcessoMascara.isNotEmpty
       ? numeroProcessoMascara
       : mascaraProcesso(numeroProcesso);
 
   /// Título curto para listas: "Intimação · Despacho".
-  String get titulo => [tipoComunicacao, tipoDocumento]
-      .where((s) => s.isNotEmpty)
-      .join(' · ');
+  String get titulo =>
+      [tipoComunicacao, tipoDocumento].where((s) => s.isNotEmpty).join(' · ');
 
   factory Publicacao.fromJson(Map<String, dynamic> j) => Publicacao(
-        id: j['id'] as int,
-        dataDisponibilizacao: lerDataApi(j['data_disponibilizacao'] as String),
-        tribunal: j['tribunal'] as String? ?? '',
-        tipoComunicacao: j['tipo_comunicacao'] as String? ?? '',
-        orgao: j['orgao'] as String? ?? '',
-        numeroProcesso: j['numero_processo'] as String? ?? '',
-        numeroProcessoMascara: j['numero_processo_mascara'] as String? ?? '',
-        classe: j['classe'] as String? ?? '',
-        tipoDocumento: j['tipo_documento'] as String? ?? '',
-        link: j['link'] as String? ?? '',
-        texto: j['texto'] as String? ?? '',
-        textoHtml: j['texto_html'] as String? ?? '',
-        destinatarios: [
-          for (final d in (j['destinatarios'] as List? ?? const []))
-            Destinatario.fromJson(d as Map<String, dynamic>)
-        ],
-        advogados: [
-          for (final a in (j['advogados'] as List? ?? const []))
-            AdvogadoPublicacao.fromJson(a as Map<String, dynamic>)
-        ],
-        lida: j['lida'] as bool? ?? false,
-        favorita: j['favorita'] as bool? ?? false,
-        nota: j['nota'] as String? ?? '',
-        salva: j['salva'] as bool? ?? false,
-        pastas: [for (final x in (j['pastas'] as List? ?? const [])) x as int],
-        prazo: j['prazo'] is Map<String, dynamic>
-            ? PrazoPublicacao.fromJson(j['prazo'] as Map<String, dynamic>)
-            : null,
-        anexos: [
-          for (final a in (j['anexos'] as List? ?? const []))
-            Anexo.fromJson(a as Map<String, dynamic>)
-        ],
-        rotulos: [for (final r in (j['rotulos'] as List? ?? const [])) r as String],
-      );
+    id: j['id'] as int,
+    dataDisponibilizacao: lerDataApi(j['data_disponibilizacao'] as String),
+    tribunal: j['tribunal'] as String? ?? '',
+    tipoComunicacao: j['tipo_comunicacao'] as String? ?? '',
+    orgao: j['orgao'] as String? ?? '',
+    numeroProcesso: j['numero_processo'] as String? ?? '',
+    numeroProcessoMascara: j['numero_processo_mascara'] as String? ?? '',
+    classe: j['classe'] as String? ?? '',
+    tipoDocumento: j['tipo_documento'] as String? ?? '',
+    link: j['link'] as String? ?? '',
+    texto: j['texto'] as String? ?? '',
+    textoHtml: j['texto_html'] as String? ?? '',
+    destinatarios: [
+      for (final d in (j['destinatarios'] as List? ?? const []))
+        Destinatario.fromJson(d as Map<String, dynamic>),
+    ],
+    advogados: [
+      for (final a in (j['advogados'] as List? ?? const []))
+        AdvogadoPublicacao.fromJson(a as Map<String, dynamic>),
+    ],
+    lida: j['lida'] as bool? ?? false,
+    favorita: j['favorita'] as bool? ?? false,
+    nota: j['nota'] as String? ?? '',
+    salva: j['salva'] as bool? ?? false,
+    pastas: [for (final x in (j['pastas'] as List? ?? const [])) x as int],
+    prazo: j['prazo'] is Map<String, dynamic>
+        ? PrazoPublicacao.fromJson(j['prazo'] as Map<String, dynamic>)
+        : null,
+    anexos: [
+      for (final a in (j['anexos'] as List? ?? const []))
+        Anexo.fromJson(a as Map<String, dynamic>),
+    ],
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'data_disponibilizacao': dataApi(dataDisponibilizacao),
-        'tribunal': tribunal,
-        'tipo_comunicacao': tipoComunicacao,
-        'orgao': orgao,
-        'numero_processo': numeroProcesso,
-        'numero_processo_mascara': numeroProcessoMascara,
-        'classe': classe,
-        'tipo_documento': tipoDocumento,
-        'link': link,
-        'texto': texto,
-        'texto_html': textoHtml,
-        'destinatarios': [for (final d in destinatarios) d.toJson()],
-        'advogados': [for (final a in advogados) a.toJson()],
-        'lida': lida,
-        'favorita': favorita,
-        'nota': nota,
-        'salva': salva,
-        'pastas': pastas,
-        'prazo': prazo?.toJson(),
-        'anexos': [for (final a in anexos) a.toJson()],
-        'rotulos': rotulos,
-      };
+    'id': id,
+    'data_disponibilizacao': dataApi(dataDisponibilizacao),
+    'tribunal': tribunal,
+    'tipo_comunicacao': tipoComunicacao,
+    'orgao': orgao,
+    'numero_processo': numeroProcesso,
+    'numero_processo_mascara': numeroProcessoMascara,
+    'classe': classe,
+    'tipo_documento': tipoDocumento,
+    'link': link,
+    'texto': texto,
+    'texto_html': textoHtml,
+    'destinatarios': [for (final d in destinatarios) d.toJson()],
+    'advogados': [for (final a in advogados) a.toJson()],
+    'lida': lida,
+    'favorita': favorita,
+    'nota': nota,
+    'salva': salva,
+    'pastas': pastas,
+    'prazo': prazo?.toJson(),
+    'anexos': [for (final a in anexos) a.toJson()],
+  };
 
-  Publicacao copyWith(
-          {bool? lida,
-          bool? favorita,
-          String? nota,
-          bool? salva,
-          List<int>? pastas,
-          PrazoPublicacao? Function()? prazo,
-          List<Anexo>? anexos}) =>
-      Publicacao(
-        id: id,
-        dataDisponibilizacao: dataDisponibilizacao,
-        tribunal: tribunal,
-        tipoComunicacao: tipoComunicacao,
-        orgao: orgao,
-        numeroProcesso: numeroProcesso,
-        numeroProcessoMascara: numeroProcessoMascara,
-        classe: classe,
-        tipoDocumento: tipoDocumento,
-        link: link,
-        texto: texto,
-        textoHtml: textoHtml,
-        destinatarios: destinatarios,
-        advogados: advogados,
-        lida: lida ?? this.lida,
-        favorita: favorita ?? this.favorita,
-        nota: nota ?? this.nota,
-        salva: salva ?? this.salva,
-        pastas: pastas ?? this.pastas,
-        prazo: prazo != null ? prazo() : this.prazo,
-        anexos: anexos ?? this.anexos,
-        rotulos: rotulos,
-      );
+  Publicacao copyWith({
+    bool? lida,
+    bool? favorita,
+    String? nota,
+    bool? salva,
+    List<int>? pastas,
+    PrazoPublicacao? Function()? prazo,
+    List<Anexo>? anexos,
+  }) => Publicacao(
+    id: id,
+    dataDisponibilizacao: dataDisponibilizacao,
+    tribunal: tribunal,
+    tipoComunicacao: tipoComunicacao,
+    orgao: orgao,
+    numeroProcesso: numeroProcesso,
+    numeroProcessoMascara: numeroProcessoMascara,
+    classe: classe,
+    tipoDocumento: tipoDocumento,
+    link: link,
+    texto: texto,
+    textoHtml: textoHtml,
+    destinatarios: destinatarios,
+    advogados: advogados,
+    lida: lida ?? this.lida,
+    favorita: favorita ?? this.favorita,
+    nota: nota ?? this.nota,
+    salva: salva ?? this.salva,
+    pastas: pastas ?? this.pastas,
+    prazo: prazo != null ? prazo() : this.prazo,
+    anexos: anexos ?? this.anexos,
+  );
 }

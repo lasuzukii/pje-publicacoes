@@ -4,7 +4,6 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pje_publicacoes/core/prazos.dart';
-import 'package:pje_publicacoes/core/rotulos.dart';
 import 'package:pje_publicacoes/core/voz.dart';
 import 'package:pje_publicacoes/data/models/filtros.dart';
 import 'package:pje_publicacoes/data/models/publicacao.dart';
@@ -25,22 +24,28 @@ void main() {
   group('prazo estimado', () {
     test('15 dias corridos a partir da disponibilização (quinta)', () {
       // Disponibilizada qui 10/12/2026 → publicada sex 11 → conta de seg 14.
-      final p = estimarPrazo('Intime-se para manifestação no prazo de 15 dias.',
-          DateTime(2026, 12, 10))!;
+      final p = estimarPrazo(
+        'Intime-se para manifestação no prazo de 15 dias.',
+        DateTime(2026, 12, 10),
+      )!;
       expect(p.tipo, 'prazo');
       expect(p.estimada, isTrue);
       expect(p.data, DateTime(2026, 12, 28)); // 14 + 14 dias = 28 (segunda)
     });
 
     test('5 dias úteis pulam o fim de semana', () {
-      final p = estimarPrazo('no prazo de 5 (cinco) dias úteis',
-          DateTime(2026, 12, 10))!;
+      final p = estimarPrazo(
+        'no prazo de 5 (cinco) dias úteis',
+        DateTime(2026, 12, 10),
+      )!;
       expect(p.data, DateTime(2026, 12, 18)); // seg 14 .. sex 18
     });
 
     test('audiência usa a data do texto e não é estimada', () {
-      final p = estimarPrazo('Designo audiência para 20/01/2027 às 14h.',
-          DateTime(2026, 12, 10))!;
+      final p = estimarPrazo(
+        'Designo audiência para 20/01/2027 às 14h.',
+        DateTime(2026, 12, 10),
+      )!;
       expect(p.audiencia, isTrue);
       expect(p.estimada, isFalse);
       expect(p.data, DateTime(2027, 1, 20));
@@ -56,10 +61,14 @@ void main() {
       ];
       final r = ordenarLista(lista, OrdemPublicacoes.prazo, hoje: hoje);
       expect([for (final p in r) p.id], [3, 2]);
-      expect([for (final p in ordenarLista(lista, OrdemPublicacoes.dataAsc)) p.id],
-          [1, 2, 3, 4]);
-      expect([for (final p in ordenarLista(lista, OrdemPublicacoes.dataDesc)) p.id],
-          [4, 3, 2, 1]);
+      expect(
+        [for (final p in ordenarLista(lista, OrdemPublicacoes.dataAsc)) p.id],
+        [1, 2, 3, 4],
+      );
+      expect(
+        [for (final p in ordenarLista(lista, OrdemPublicacoes.dataDesc)) p.id],
+        [4, 3, 2, 1],
+      );
     });
   });
 
@@ -72,18 +81,23 @@ void main() {
       expect(find.byType(EscolherEstagiarioPage), findsOneWidget);
     });
 
-    testWidgets('anexar, abrir e tirar um documento da anotação', (tester) async {
+    testWidgets('anexar, abrir e tirar um documento da anotação', (
+      tester,
+    ) async {
       final repo = FakePjeRepository();
       final arquivos = <(String, List<int>)>[];
       escolherArquivoParaAnexar = () async => (
-            nome: 'procuracao.pdf',
-            bytes: Uint8List.fromList(List.filled(2048, 7)),
-            tipo: 'application/pdf'
-          );
+        nome: 'procuracao.pdf',
+        bytes: Uint8List.fromList(List.filled(2048, 7)),
+        tipo: 'application/pdf',
+      );
       await montarApp(tester, repo: repo, arquivosGerados: arquivos);
       await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
-      await tocarVisivel(tester, find.byKey(const Key('detalhe-anexar')),
-          pagina: PublicacaoDetalhePage);
+      await tocarVisivel(
+        tester,
+        find.byKey(const Key('detalhe-anexar')),
+        pagina: PublicacaoDetalhePage,
+      );
       expect(find.text('procuracao.pdf'), findsOneWidget);
       expect(find.text('2 KB'), findsOneWidget);
       expect(repo.chamadas['anexar'], 1);
@@ -99,7 +113,9 @@ void main() {
       expect(repo.chamadas['excluirAnexo'], 1);
     });
 
-    testWidgets('carta: compartilhar link manda só título e link', (tester) async {
+    testWidgets('carta: compartilhar link manda só título e link', (
+      tester,
+    ) async {
       await montarApp(tester);
       await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
       await tester.tap(find.byKey(const Key('detalhe-compartilhar')));
@@ -113,13 +129,14 @@ void main() {
 
     test('texto do link não leva o corpo da publicação', () {
       final p = Publicacao(
-          id: 1,
-          dataDisponibilizacao: DateTime(2026, 12, 10),
-          tipoComunicacao: 'Intimação',
-          tribunal: 'TJSP',
-          numeroProcessoMascara: '0001234-56.2026.8.26.0100',
-          link: 'https://comunica.pje.jus.br/x',
-          texto: 'Corpo enorme da publicação');
+        id: 1,
+        dataDisponibilizacao: DateTime(2026, 12, 10),
+        tipoComunicacao: 'Intimação',
+        tribunal: 'TJSP',
+        numeroProcessoMascara: '0001234-56.2026.8.26.0100',
+        link: 'https://comunica.pje.jus.br/x',
+        texto: 'Corpo enorme da publicação',
+      );
       final t = textoDoLink(p);
       expect(t, contains('Intimação'));
       expect(t, contains('https://comunica.pje.jus.br/x'));
@@ -140,18 +157,39 @@ void main() {
     testWidgets('baixar ZIP de uma pasta com PDFs e anexos', (tester) async {
       final repo = FakePjeRepository();
       final arquivos = <(String, List<int>)>[];
-      final sessao = await montarApp(tester, repo: repo, arquivosGerados: arquivos);
+      final sessao = await montarApp(
+        tester,
+        repo: repo,
+        arquivosGerados: arquivos,
+      );
       final pastas = await repo.listarPastas(sessao.perfil.id);
-      final pasta = pastas.firstWhere((x) => x.total > 0);
+      final pasta = pastas.first;
+      final todas = await repo.listarPublicacoes(
+        sessao.perfil.id,
+        const FiltroPublicacoes(),
+      );
+      for (final p in todas.itens.take(2)) {
+        await repo.definirPastas(sessao.perfil.id, p.id, [pasta.id]);
+      }
       final pag = await repo.listarPublicacoes(
-          sessao.perfil.id, FiltroPublicacoes(pastaId: pasta.id));
-      await repo.anexar(sessao.perfil.id, pag.itens.first.id,
-          nome: 'foto.jpg', bytes: [1, 2, 3], tipo: 'image/jpeg');
+        sessao.perfil.id,
+        FiltroPublicacoes(pastaId: pasta.id),
+      );
+      await repo.anexar(
+        sessao.perfil.id,
+        pag.itens.first.id,
+        nome: 'foto.jpg',
+        bytes: [1, 2, 3],
+        tipo: 'image/jpeg',
+      );
 
       await irPara(tester, 'Salvas');
-      await tester.tap(find.descendant(
+      await tester.tap(
+        find.descendant(
           of: find.byKey(ValueKey('pasta-${pasta.id}')),
-          matching: find.byTooltip('Opções da pasta')));
+          matching: find.byTooltip('Opções da pasta'),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.runAsync(() async {
         await tester.tap(find.text('Baixar ZIP'));
@@ -191,39 +229,51 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('filtrar por tipo (rótulo) na aba Publicações', (tester) async {
-      await montarApp(tester);
+    testWidgets('pastas prontas viram etiqueta e filtro', (tester) async {
+      final repo = FakePjeRepository();
+      final sessao = await montarApp(tester, repo: repo);
+      final pastas = await repo.listarPastas(sessao.perfil.id);
+      expect(
+        [for (final x in pastas) x.nome],
+        unorderedEquals([
+          'Audiência',
+          'Citação',
+          'Intimação',
+          'Notificação',
+          'Edital',
+          'Sentença',
+          'Decisão',
+          'Despacho',
+        ]),
+      );
+      // Nada vem salvo sozinho.
+      expect(pastas.every((x) => x.total == 0), isTrue);
+      final todas = await repo.listarPublicacoes(
+        sessao.perfil.id,
+        const FiltroPublicacoes(somenteFavoritas: true),
+      );
+      expect(todas.total, 0);
+
+      final pub = (await repo.listarPublicacoes(
+        sessao.perfil.id,
+        const FiltroPublicacoes(),
+      )).itens.first;
+      await repo.definirPastas(sessao.perfil.id, pub.id, [pastas.first.id]);
       await irPara(tester, 'Publicações');
-      expect(find.byKey(const Key('rotulo-intimacao')), findsWidgets);
-      await tester.tap(find.byKey(const Key('filtro-rotulo')));
+      await tester.tap(find.byKey(const Key('filtro-pasta')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('escolher-rotulo-audiencia')));
+      await tester.tap(find.byKey(Key('escolher-pasta-${pastas.first.id}')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('rotulo-audiencia')), findsWidgets);
+      expect(
+        find.byKey(Key('etiqueta-pasta-${pastas.first.id}')),
+        findsWidgets,
+      );
+      expect(find.text('Audiência'), findsWidgets);
       expect(tester.takeException(), isNull);
     });
   });
 
-  group('rótulos e saudação', () {
-    test('um rótulo de cada tipo que existe', () {
-      final p = Publicacao(
-        id: 1,
-        dataDisponibilizacao: DateTime(2026, 12, 10),
-        tipoComunicacao: 'Intimação',
-        tipoDocumento: 'Despacho',
-        texto: 'Cite-se o réu. Designo audiência para 20/01/2027 às 14h. Intime-se.',
-      );
-      expect(calcularRotulos(p), [
-        RotuloPublicacao.audiencia,
-        RotuloPublicacao.citacao,
-        RotuloPublicacao.intimacao,
-        RotuloPublicacao.despacho,
-      ]);
-      expect(rotulosDe(Publicacao(
-              id: 2, dataDisponibilizacao: DateTime(2026), rotulos: const ['edital', 'xyz'])),
-          [RotuloPublicacao.edital]);
-    });
-
+  group('saudação', () {
     test('saudação sem horário', () {
       expect(Voz.saudacao('MARIA'), 'Olá, doutor Maria.');
     });

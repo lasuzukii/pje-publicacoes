@@ -213,7 +213,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Publicação salva.').evaluate().isNotEmpty ||
           find.text('Pastas atualizadas.').evaluate().isNotEmpty, isTrue);
-      expect(find.widgetWithText(Chip, 'Cliente João'), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byType(PublicacaoDetalhePage),
+              matching: find.text('Cliente João')),
+          findsOneWidget);
 
       // A anotação salva sozinha, sem botão.
       await tester.scrollUntilVisible(find.byKey(const Key('detalhe-nota')), 200,
@@ -236,6 +240,7 @@ void main() {
   group('F4 busca ao vivo no PJe', () {
     testWidgets('sem filtros explica o que preencher', (tester) async {
       final repo = FakePjeRepository();
+      await salvarExemplos(repo);
       await montarApp(tester, repo: repo);
       await irPara(tester, 'Buscar');
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
@@ -247,6 +252,7 @@ void main() {
 
     testWidgets('"Usar meus dados" busca pela OAB e mostra resultados', (tester) async {
       final repo = FakePjeRepository();
+      await salvarExemplos(repo);
       await montarApp(tester, repo: repo);
       await irPara(tester, 'Buscar');
       await tester.tap(find.text('Usar meus dados'));

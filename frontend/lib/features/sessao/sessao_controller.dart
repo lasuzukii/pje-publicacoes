@@ -7,6 +7,7 @@ import '../../core/armazenamento_local.dart';
 import '../../core/config_store.dart';
 import '../../core/erros.dart';
 import '../../core/estagiarios.dart';
+import '../../data/models/pasta.dart';
 import '../../data/models/perfil.dart';
 import '../../data/repositories/cache_pje_repository.dart';
 import '../../data/repositories/fake_pje_repository.dart';
@@ -16,7 +17,10 @@ import '../../data/repositories/pje_repository.dart';
 /// Em que ponto do fluxo de entrada o app está (ver F1 em docs/ARQUITETURA.md).
 enum EtapaSessao { iniciando, configuracao, erroConexao, novoPerfil, pronto }
 
-typedef CriarRepositorio = PjeRepository Function(String servidor, String chave);
+typedef CriarRepositorio = PjeRepository Function(
+  String servidor,
+  String chave,
+);
 
 PjeRepository criarRepositorioHttp(String servidor, String chave) =>
     HttpPjeRepository(ApiClient(servidor: servidor, chave: chave));
@@ -49,9 +53,13 @@ class SessaoController extends ChangeNotifier {
 
   void _usar(PjeRepository novo) {
     final antigo = _repo;
-    if (antigo is EstadoConexao) (antigo as EstadoConexao).removeListener(_conexaoMudou);
+    if (antigo is EstadoConexao) {
+      (antigo as EstadoConexao).removeListener(_conexaoMudou);
+    }
     _repo = novo;
-    if (novo is EstadoConexao) (novo as EstadoConexao).addListener(_conexaoMudou);
+    if (novo is EstadoConexao) {
+      (novo as EstadoConexao).addListener(_conexaoMudou);
+    }
     _estavaOffline = false;
   }
 
@@ -120,18 +128,21 @@ class SessaoController extends ChangeNotifier {
   /// Salva o estagiário (nome, desenho e cor) do perfil atual no servidor.
   Future<void> escolherEstagiario(Estagiario e) async {
     final p = perfil;
-    await atualizarPerfil(PerfilEntrada(
-      nome: p.nome,
-      oabNumero: p.oabNumero,
-      oabUf: p.oabUf,
-      email: p.email,
-      receberEmail: p.receberEmail,
-      estagiario: e,
-      resumoHora: p.resumoHora,
-    ));
+    await atualizarPerfil(
+      PerfilEntrada(
+        nome: p.nome,
+        oabNumero: p.oabNumero,
+        oabUf: p.oabUf,
+        email: p.email,
+        receberEmail: p.receberEmail,
+        estagiario: e,
+        resumoHora: p.resumoHora,
+      ),
+    );
   }
 
   ApiException? _erro;
+
   /// Erro que levou a [EtapaSessao.erroConexao] ou à configuração.
   ApiException? get erro => _erro;
 
@@ -146,6 +157,27 @@ class SessaoController extends ChangeNotifier {
 
   void salvasAlteradas() {
     _versaoSalvas++;
+    notifyListeners();
+    unawaited(carregarPastas());
+  }
+
+  /// Pastas do perfil atual (os nomes aparecem como etiquetas nas publicações).
+  List<Pasta> _pastas = const [];
+  List<Pasta> get pastas => _pastas;
+
+  /// Relê as pastas. Falhas são ignoradas (as etiquetas só somem).
+  Future<void> carregarPastas() async {
+    final p = _perfil;
+    if (p == null || _repo == null) return;
+    try {
+      definirPastas(await repo.listarPastas(p.id));
+    } on ApiException {
+      // só informativo
+    }
+  }
+
+  void definirPastas(List<Pasta> pastas) {
+    _pastas = List.unmodifiable(pastas);
     notifyListeners();
   }
 
@@ -191,6 +223,7 @@ class SessaoController extends ChangeNotifier {
     _versaoDados++;
     _ir(EtapaSessao.pronto);
     _preCarregar();
+    unawaited(carregarPastas());
   }
 
   /// "Testar e conectar": valida servidor e chave. Lança [ApiException].
@@ -198,7 +231,9 @@ class SessaoController extends ChangeNotifier {
     final s = ApiClient.normalizarServidor(servidor);
     if (s.isEmpty) {
       throw const ApiException(
-          CodigosErro.enderecoInvalido, 'Informe o endereço do servidor.');
+        CodigosErro.enderecoInvalido,
+        'Informe o endereço do servidor.',
+      );
     }
     final novo = _montar(s, chave.trim());
     await novo.saude();
@@ -228,8 +263,10 @@ class SessaoController extends ChangeNotifier {
     _perfil = p;
     await _config.salvarPerfil(p.id);
     _versaoDados++;
+    _pastas = const [];
     _ir(EtapaSessao.pronto);
     _preCarregar();
+    unawaited(carregarPastas());
   }
 
   /// Guarda no aparelho o histórico recente do perfil (para o modo offline).

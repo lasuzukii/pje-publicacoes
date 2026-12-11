@@ -1,10 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
+
 import 'package:pje_publicacoes/core/armazenamento_local.dart';
 import 'package:pje_publicacoes/core/erros.dart';
 import 'package:pje_publicacoes/core/formatos.dart';
 import 'package:pje_publicacoes/data/models/filtros.dart';
 import 'package:pje_publicacoes/data/repositories/cache_pje_repository.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
+
+import '../helpers.dart';
 
 const semRede = ApiException(CodigosErro.semConexao, MensagensErro.semConexao);
 
@@ -100,6 +103,7 @@ void main() {
   });
 
   test('guarda só 90 dias, mais as salvas de qualquer data', () async {
+    await salvarExemplos(servidor);
     await cache.preCarregar(1);
     final todas = (await cache.listarPublicacoes(1, const FiltroPublicacoes(), itensPorPagina: 100)).itens;
     final salvasAntigas = todas.where((p) => p.favorita && p.dataDisponibilizacao.isBefore(hoje.subtract(const Duration(days: 20)))).toList();
