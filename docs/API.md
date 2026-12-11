@@ -207,6 +207,11 @@ Regra (texto e campos sem acento e em minúsculas):
 Na busca ao vivo o filtro vale para a página buscada (o PJe não filtra por rótulo). O app calcula igual quando o
 servidor não manda `rotulos` (offline ou servidor antigo).
 
+### Busca na anotação
+Em `GET /api/perfis/{id}/publicacoes`, `q` também acha a anotação (`nota`) do perfil: o item entra se o texto da
+publicação bate (como antes) **ou** se a nota tem todas as palavras digitadas (sem diferenciar acento e maiúsculas).
+O modo offline do app faz igual.
+
 ### Saudação do e-mail diário
 Começa com "Olá, doutor `<primeiro nome do perfil>`!" (sem "Bom dia"; "Dr."/"Dra." no cadastro são ignorados).
 

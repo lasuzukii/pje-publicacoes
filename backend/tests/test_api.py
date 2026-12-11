@@ -349,3 +349,12 @@ def test_regra_dos_rotulos():
     assert rotulos("Edital", "", "") == ["edital"]
     assert rotulos("Notificação", "Decisão Interlocutória", "") == ["notificacao", "decisao"]
     assert primeiro_nome("Dra. Maria Souza") == "Maria" and primeiro_nome("") == ""
+
+
+def test_busca_encontra_anotacao(client, perfil):
+    base = f"/api/perfis/{perfil['id']}/publicacoes"
+    assert client.get(base, params={"q": "ligar cliente João"}).json()["total"] == 0
+    client.patch(f"{base}/900002", json={"nota": "Ligar para o cliente JOAO amanhã"})
+    r = client.get(base, params={"q": "ligar cliente joão"}).json()
+    assert [i["id"] for i in r["itens"]] == [900002]
+    assert client.get(base, params={"q": "ligar inexistente"}).json()["total"] == 0

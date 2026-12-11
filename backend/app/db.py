@@ -125,6 +125,7 @@ def conectar(caminho: str) -> sqlite3.Connection:
         Path(caminho).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(caminho, timeout=30, check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    conn.create_function("sem_acento", 1, _sem_acento, deterministic=True)
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     return conn
@@ -198,3 +199,11 @@ def fechar_ao_fim(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
 def _rotulos_csv(ids: list[str]) -> str:
     """Guarda como ",audiencia,citacao," para filtrar com LIKE '%,id,%'."""
     return "," + ",".join(ids) + "," if ids else ""
+
+
+def _sem_acento(texto: str | None) -> str:
+    """Minúsculas e sem acento, para comparar a anotação com o que foi digitado."""
+    import unicodedata
+
+    t = unicodedata.normalize("NFD", (texto or "").lower())
+    return "".join(c for c in t if unicodedata.category(c) != "Mn")

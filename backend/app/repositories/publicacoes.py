@@ -7,7 +7,7 @@ import sqlite3
 from collections.abc import Iterable
 from typing import Any
 
-from ..db import _rotulos_csv
+from ..db import _rotulos_csv, _sem_acento
 from ..pje_client import so_digitos
 from ..services.estagiarios import prazo_info, rotulos
 
@@ -203,8 +203,14 @@ def buscar_publicacoes(
     args: dict[str, Any] = {"perfil": perfil_id}
     consulta = montar_consulta_fts(q)
     if consulta:
-        where.append("pub.rowid IN (SELECT rowid FROM publicacoes_fts WHERE publicacoes_fts MATCH :q)")
+        # acha no texto da publicação (índice FTS) ou na anotação do perfil (todas as palavras)
+        palavras = re.findall(r"\w+", _sem_acento(q))
+        na_nota = " AND ".join(f"sem_acento(pp.nota) LIKE :nota{i}" for i in range(len(palavras))) or "0"
+        where.append(
+            f"(pub.rowid IN (SELECT rowid FROM publicacoes_fts WHERE publicacoes_fts MATCH :q) OR ({na_nota}))"
+        )
         args["q"] = consulta
+        args.update({f"nota{i}": f"%{p}%" for i, p in enumerate(palavras)})
     if inicio:
         where.append("pub.data_disponibilizacao >= :inicio")
         args["inicio"] = inicio
