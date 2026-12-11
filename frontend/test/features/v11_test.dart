@@ -168,7 +168,7 @@ void main() {
         sessao.perfil.id,
         const FiltroPublicacoes(),
       );
-      for (final p in todas.itens.take(2)) {
+      for (final p in todas.itens.take(6)) {
         await repo.definirPastas(sessao.perfil.id, p.id, [pasta.id]);
       }
       final pag = await repo.listarPublicacoes(
@@ -204,8 +204,12 @@ void main() {
       final zip = ZipDecoder().decodeBytes(arquivos.single.$2);
       final nomes = [for (final f in zip.files) f.name];
       expect(nomes.where((n) => n.endsWith('00-lista.pdf')), hasLength(1));
-      expect(nomes.where((n) => n.endsWith('.pdf')).length, pag.total + 1);
+      expect(nomes.where((n) => n.endsWith('.pdf') && !n.contains('/originais/')).length,
+          pag.total + 1);
       expect(nomes.where((n) => n.endsWith('foto.jpg')), hasLength(1));
+      // Originais do PJe numa pasta própria (os indisponíveis ficam de fora).
+      final comOriginal = pag.itens.where((p) => p.id % 5 != 0).length;
+      expect(nomes.where((n) => n.contains('/originais/')), hasLength(comOriginal));
     });
 
     testWidgets('ordenar publicações por prazo e por data', (tester) async {

@@ -185,4 +185,8 @@ class HttpPjeRepository implements PjeRepository {
   @override
   Future<void> excluirAnexo(int perfilId, int publicacaoId, int anexoId) =>
       _api.delete('${_pub(perfilId, publicacaoId)}/anexos/$anexoId');
+
+  @override
+  Future<Uint8List> baixarOriginal(int perfilId, int publicacaoId) =>
+      _api.baixar('${_pub(perfilId, publicacaoId)}/original');
 }

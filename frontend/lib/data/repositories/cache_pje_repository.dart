@@ -636,6 +636,11 @@ class CachePjeRepository extends ChangeNotifier
           precisaInternet: true);
 
   @override
+  Future<Uint8List> baixarOriginal(int perfilId, int publicacaoId) =>
+      _executar(() => _remoto.baixarOriginal(perfilId, publicacaoId),
+          precisaInternet: true);
+
+  @override
   Future<void> excluirAnexo(int perfilId, int publicacaoId, int anexoId) =>
       _executar(() async {
         await _remoto.excluirAnexo(perfilId, publicacaoId, anexoId);

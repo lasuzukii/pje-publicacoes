@@ -25,6 +25,7 @@ class ApiException implements Exception {
 abstract final class CodigosErro {
   static const chaveInvalida = 'chave_invalida';
   static const naoEncontrado = 'nao_encontrado';
+  static const originalIndisponivel = 'original_indisponivel';
   static const parametrosInvalidos = 'parametros_invalidos';
   static const pjeLimite = 'pje_limite';
   static const pjeIndisponivel = 'pje_indisponivel';

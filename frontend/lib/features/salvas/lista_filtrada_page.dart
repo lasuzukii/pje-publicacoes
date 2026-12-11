@@ -119,7 +119,8 @@ Future<List<Publicacao>?> carregarTodas(
   return todas;
 }
 
-/// Baixa um ZIP da pasta/lista: PDF da lista, PDF de cada uma e os anexos.
+/// Baixa um ZIP da pasta/lista: PDF da lista, PDF de cada uma, os
+/// documentos originais e os anexos.
 Future<void> baixarZip(
     BuildContext context, String titulo, FiltroPublicacoes filtro) async {
   final s = context.read<SessaoController>();
@@ -135,5 +136,6 @@ Future<void> baixarZip(
       titulo: titulo,
       subtitulo: s.perfil.nome,
       publicacoes: todas,
-      baixarAnexo: (p, a) => s.repo.baixarAnexo(perfilId, p.id, a.id));
+      baixarAnexo: (p, a) => s.repo.baixarAnexo(perfilId, p.id, a.id),
+      baixarOriginal: (p) => s.repo.baixarOriginal(perfilId, p.id));
 }

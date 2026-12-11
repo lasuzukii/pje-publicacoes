@@ -837,4 +837,46 @@ class FakePjeRepository implements PjeRepository {
         final v = _vinculoOu404(_perfil(perfilId), publicacaoId);
         v.anexos.removeWhere((x) => x.$1.id == anexoId);
       });
+
+  @override
+  Future<Uint8List> baixarOriginal(int perfilId, int publicacaoId) =>
+      _executar('baixarOriginal', () {
+        _vinculoOu404(_perfil(perfilId), publicacaoId);
+        // Como no servidor: algumas não têm original (sem hash).
+        if (publicacaoId % 5 == 0) {
+          throw const ApiException(CodigosErro.originalIndisponivel,
+              'O documento original não está disponível.',
+              status: 404);
+        }
+        return pdfDeExemplo(
+            'Documento original da publicacao $publicacaoId (demonstracao)');
+      });
+}
+
+/// PDF mínimo e válido de uma página com uma linha de texto (só ASCII).
+Uint8List pdfDeExemplo(String linha) {
+  final texto = linha.replaceAll(RegExp(r'[()\\]'), '');
+  final conteudo = 'BT /F1 14 Tf 60 780 Td ($texto) Tj ET';
+  final objetos = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] '
+        '/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Length ${conteudo.length} >>\nstream\n$conteudo\nendstream',
+  ];
+  final b = StringBuffer('%PDF-1.4\n');
+  final posicoes = <int>[];
+  for (var i = 0; i < objetos.length; i++) {
+    posicoes.add(b.length);
+    b.write('${i + 1} 0 obj\n${objetos[i]}\nendobj\n');
+  }
+  final xref = b.length;
+  b.write('xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n');
+  for (final p in posicoes) {
+    b.write('${p.toString().padLeft(10, '0')} 00000 n \n');
+  }
+  b.write('trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\n'
+      'startxref\n$xref\n%%EOF\n');
+  return Uint8List.fromList(b.toString().codeUnits);
 }

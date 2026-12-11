@@ -66,6 +66,10 @@ abstract interface class PjeRepository {
   Future<Uint8List> baixarAnexo(int perfilId, int publicacaoId, int anexoId);
   Future<void> excluirAnexo(int perfilId, int publicacaoId, int anexoId);
 
+  /// PDF oficial da comunicação, baixado pelo servidor. Lança [ApiException]
+  /// com `original_indisponivel` quando não existe.
+  Future<Uint8List> baixarOriginal(int perfilId, int publicacaoId);
+
   /// Envia um e-mail de teste (confere a configuração de SMTP do servidor).
   Future<void> enviarEmailTeste(String para);
 }

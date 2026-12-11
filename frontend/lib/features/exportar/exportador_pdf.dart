@@ -20,6 +20,9 @@ typedef SalvarArquivoTipo = Future<String?> Function(
 /// Baixa os bytes de um anexo (para pôr no ZIP).
 typedef BaixarAnexo = Future<Uint8List> Function(Publicacao p, Anexo a);
 
+/// Baixa o documento original (PDF oficial) da publicação.
+typedef BaixarOriginal = Future<Uint8List> Function(Publicacao p);
+
 /// Gera o PDF e entrega ao usuário. [salvar] pode ser trocado nos testes.
 class ExportadorPdf {
   ExportadorPdf({SalvarArquivo? salvar, SalvarArquivoTipo? salvarArquivo})
@@ -37,15 +40,18 @@ class ExportadorPdf {
     return onde;
   }
 
-  /// ZIP com a lista em PDF, um PDF por publicação e os anexos de cada uma.
-  /// Anexo que não der para baixar (sem internet) fica de fora e é avisado.
+  /// ZIP com a lista em PDF, um PDF por publicação (com anotação), o
+  /// documento original de cada uma (pasta `originais/`) e os anexos.
+  /// Original ou anexo que não der para baixar fica de fora e é avisado.
   Future<void> zip(BuildContext context,
       {required String titulo,
       String subtitulo = '',
       required List<Publicacao> publicacoes,
-      required BaixarAnexo baixarAnexo}) async {
+      required BaixarAnexo baixarAnexo,
+      BaixarOriginal? baixarOriginal}) async {
     mostrarAviso(context, 'Preparando o ZIP, chefe...');
     var anexosFora = 0;
+    var originaisFora = 0;
     try {
       final pdf = await PdfPublicacoes.carregar();
       final zip = Archive();
@@ -56,6 +62,14 @@ class ExportadorPdf {
         final nomePdf = PdfPublicacoes.nomeArquivoPublicacao(p);
         zip.addFile(ArchiveFile.bytes('$base/$nomePdf', await pdf.publicacao(p)));
         final pasta = nomePdf.replaceAll('.pdf', '');
+        if (baixarOriginal != null) {
+          try {
+            final bytes = await baixarOriginal(p);
+            zip.addFile(ArchiveFile.bytes('$base/originais/$nomePdf', bytes));
+          } catch (_) {
+            originaisFora++;
+          }
+        }
         for (final a in p.anexos) {
           try {
             final bytes = await baixarAnexo(p, a);
@@ -72,12 +86,7 @@ class ExportadorPdf {
       if (onde == null) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
       } else {
-        mostrarAviso(
-            context,
-            anexosFora == 0
-                ? 'ZIP pronto: $onde'
-                : 'ZIP pronto: $onde. $anexosFora anexo(s) ficaram de fora '
-                    '(precisa de internet).');
+        mostrarAviso(context, textoZipPronto(onde, anexosFora, originaisFora));
       }
     } catch (_) {
       if (context.mounted) {
@@ -132,4 +141,15 @@ class ExportadorPdf {
         (pdf) => pdf.lista(titulo: titulo, subtitulo: subtitulo, publicacoes: publicacoes),
         PdfPublicacoes.nomeArquivo(titulo),
       );
+}
+
+/// Aviso de ZIP pronto, explicando o que ficou de fora.
+String textoZipPronto(String onde, int anexosFora, int originaisFora) {
+  final fora = [
+    if (originaisFora == 1) '1 original não está disponível no PJe',
+    if (originaisFora > 1) '$originaisFora originais não estão disponíveis no PJe',
+    if (anexosFora == 1) '1 anexo ficou de fora (precisa de internet)',
+    if (anexosFora > 1) '$anexosFora anexos ficaram de fora (precisa de internet)',
+  ];
+  return fora.isEmpty ? 'ZIP pronto: $onde' : 'ZIP pronto: $onde. ${fora.join('; ')}.';
 }
