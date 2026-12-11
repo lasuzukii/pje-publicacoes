@@ -22,6 +22,7 @@ Todo erro devolve status HTTP ≠ 2xx e o corpo:
 | 404 | `nao_encontrado` | Perfil/publicação não existe | "Não encontrado" |
 | 422 | `parametros_invalidos` | Filtro inválido (ex.: `inicio` > `fim`, busca sem filtro) | a `mensagem` do servidor |
 | 503 | `pje_limite` | PJe devolveu 429 mesmo após novas tentativas | "O PJe pediu para esperar. Tente em instantes." |
+| 502 | `email_falhou` | SMTP recusou (senha errada, servidor fora) | a `mensagem` do servidor |
 | 502 | `pje_indisponivel` | PJe fora do ar / tempo esgotado / bloqueio de IP | a `mensagem` do servidor |
 
 Todo 422 (inclusive validação automática de campos) vem nesse mesmo formato, com uma `mensagem` legível.
@@ -127,6 +128,7 @@ Regras: `nome` obrigatório (mín. 3 letras). `oab_numero` só dígitos (pode se
 | POST | `/api/perfis/{id}/publicacoes/marcar-todas-lidas` | `data` opcional | `{ "atualizadas": n }` |
 | GET | `/api/perfis/{id}/resumo` | `data` (padrão hoje no fuso do servidor) | `Resumo` |
 | POST | `/api/perfis/{id}/resumo/enviar` | `data` opcional | `Resumo` |
+| POST | `/api/email/teste` | `para` (e-mail) | `{ "enviado": true, "para": "..." }` |
 | GET | `/api/busca` | `perfil_id`, `nome`, `oab`, `uf`, `parte`, `processo`, `tribunal`, `inicio`, `fim`, `texto`, `pagina` | `Pagina` |
 
 ### Detalhes da busca no histórico (`/publicacoes`)

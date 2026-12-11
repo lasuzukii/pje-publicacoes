@@ -145,6 +145,14 @@ Botão "Atualizar" no Resumo/Publicações → `POST /sincronizar` → mostra "X
 - `frontend/`: app Flutter.
 - O contrato `docs/API.md` não muda sem combinar dos dois lados. Para testar o app sem PJe, rode o backend com `PJE_FONTE=fixtures` (usa `backend/tests/fixtures/`).
 
+## 6.2 Onde ficam os dados e o que funciona sem internet
+- **Servidor (fonte da verdade):** SQLite em `/var/lib/pje-app/pje.db` no EC2. Backup diário às 03:30 (Brasília) em
+  `/var/lib/pje-app/backups/` (últimos 14 dias, `deploy/backup.sh`, timer `pje-backup.timer`).
+- **Aparelho:** endereço do servidor, chave e uma cópia local (cache) do perfil, do último resumo e das publicações já carregadas.
+- **Precisa de internet:** sincronizar com o PJe, busca ao vivo, receber resumo/e-mail (o servidor faz sozinho às 07:00).
+- **Funciona offline:** ver e buscar nas publicações já baixadas, ler, gerar PDF, marcar lida/favorita/nota (fila enviada quando a conexão volta).
+- **E-mail:** configurado no servidor com `sudo bash /opt/pje-app/src/deploy/configurar_email.sh` (SMTP; Gmail com senha de app).
+
 ## 7. Segurança e privacidade (protótipo)
 - Chave única `APP_API_KEY` no `.env` do servidor; o app guarda a chave no aparelho.
 - O servidor só guarda dados públicos do DJEN + perfis criados pelo usuário.

@@ -6,9 +6,10 @@ from datetime import date
 from fastapi import APIRouter, Depends, Query, Response
 
 from .. import repositories as repo
-from ..deps import get_conn, get_estado, invalido, nao_encontrado
+from ..deps import erro, get_conn, get_estado, invalido, nao_encontrado
 from ..schemas import MarcasEntrada, PerfilEntrada
 from ..services import resumo as resumo_srv
+from ..services.email import EmailErro
 from ..services.sync import sincronizar_perfil
 
 router = APIRouter(prefix="/perfis", tags=["perfis"])
@@ -132,5 +133,8 @@ def enviar_resumo(perfil_id: int, data: date | None = None, conn=Depends(get_con
     if not perfil["email"]:
         raise invalido("Cadastre um e-mail no perfil.")
     r = resumo_srv.gerar_resumo(conn, estado.relogio, perfil_id, data or estado.relogio.hoje())
-    resumo_srv.enviar_resumo(conn, estado.config, estado.relogio, {**perfil, "receber_email": True}, r, estado.enviador)
+    try:
+        resumo_srv.enviar_resumo(conn, estado.config, estado.relogio, {**perfil, "receber_email": True}, r, estado.enviador)
+    except EmailErro as e:
+        raise erro(502, "email_falhou", str(e)) from e
     return resumo_srv.montar_resposta(conn, perfil_id, r["data"])
