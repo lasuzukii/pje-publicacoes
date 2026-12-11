@@ -23,6 +23,9 @@ abstract final class Ajudas {
         'pulo os feriados nacionais e o recesso de 20/12 a 20/01, mas feriados '
         'locais ficam de fora: confira sempre no texto.',
     'Para marcar várias publicações, toque em Selecionar no topo.',
+    'No escritório, os botões Todos, Minhas e o nome de cada colega mostram '
+        'as publicações e anotações de quem você escolher. Numa anotação, '
+        'escreva @ e o nome do colega para ele receber uma notificação.',
     'Para procurar em todo o Diário oficial, de qualquer advogado, use a aba '
         'Geral. Arrastar a lista para baixo (ou o botão Atualizar, no '
         'computador) também me faz ler o Diário.',

@@ -70,9 +70,14 @@ abstract interface class PjeRepository {
 
   /// Nova anotação (com data e autor, a conta logada). Guarda a publicação
   /// no perfil. Servidor antigo: 404/405 (use `nota` em [atualizarPublicacao]).
-  Future<Anotacao> criarAnotacao(int perfilId, int publicacaoId, String texto);
+  /// [mencoes]: ids de conta (ex. "u_12") dos colegas do escritório citados
+  /// com @; cada um recebe uma notificação. Publicação que é só de um colega
+  /// recebe a anotação no perfil dele (o servidor decide).
+  Future<Anotacao> criarAnotacao(int perfilId, int publicacaoId, String texto,
+      {List<String> mencoes = const []});
   Future<Anotacao> editarAnotacao(
-      int perfilId, int publicacaoId, int anotacaoId, String texto);
+      int perfilId, int publicacaoId, int anotacaoId, String texto,
+      {List<String> mencoes = const []});
 
   /// Apaga a anotação e os anexos dela.
   Future<void> excluirAnotacao(int perfilId, int publicacaoId, int anotacaoId);

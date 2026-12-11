@@ -234,6 +234,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(arquivos, hasLength(1));
       expect(arquivos.single.$1, endsWith('.zip'));
+      expect(arquivos.single.$1, matches(RegExp(r'^\d\d-\d\d-\d{4} \d\dh\d\d\.zip$')));
       final zip = ZipDecoder().decodeBytes(arquivos.single.$2);
       final nomes = [for (final f in zip.files) f.name];
       // Só os documentos originais (os indisponíveis ficam de fora), cada um
@@ -260,6 +261,7 @@ void main() {
         nomeArquivoOriginal(p),
         'Intimação - Despacho-Decisão - 0001234-56.2026.8.26.0100.pdf',
       );
+      expect(nomeZip(DateTime(2026, 12, 11, 20, 3)), '11-12-2026 20h03');
       final usados = <String>{};
       expect(nomeUnico('a.pdf', usados), 'a.pdf');
       expect(nomeUnico('a.pdf', usados), 'a (2).pdf');

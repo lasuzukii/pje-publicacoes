@@ -1,0 +1,260 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pje_publicacoes/app.dart';
+import 'package:pje_publicacoes/core/config_store.dart';
+import 'package:pje_publicacoes/core/login.dart';
+import 'package:pje_publicacoes/data/models/conta.dart';
+import 'package:pje_publicacoes/data/models/filtros.dart';
+import 'package:pje_publicacoes/data/models/perfil.dart';
+import 'package:pje_publicacoes/data/models/respostas.dart';
+import 'package:pje_publicacoes/data/repositories/conta_repository.dart';
+import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
+import 'package:pje_publicacoes/features/exportar/exportador_pdf.dart';
+import 'package:pje_publicacoes/features/perfil/perfil_page.dart';
+import 'package:pje_publicacoes/features/publicacoes/mencoes.dart';
+import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
+import 'package:pje_publicacoes/features/sessao/sessao_controller.dart';
+import 'package:pje_publicacoes/shared/widgets/publicacao_card.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../helpers.dart';
+
+const _cfg = ConfigLogin(dominio: 'dig.auth.amazoncognito.com', clienteId: 'c');
+
+class _RepoComLogin extends FakePjeRepository {
+  @override
+  Future<Saude> saude({bool verificarPje = false}) async => Saude(login: _cfg);
+}
+
+class _LoginFalso implements ServicoLogin {
+  @override
+  Future<Tokens> entrar(ConfigLogin cfg, ProvedorLogin provedor) async =>
+      throw UnimplementedError();
+  @override
+  Future<Tokens> renovar(ConfigLogin cfg, Tokens tokens) async => tokens;
+  @override
+  Future<void> sair(ConfigLogin cfg, Tokens tokens) async {}
+}
+
+const _joao = Membro(
+  id: 'u_2',
+  nome: 'Carlos Pereira',
+  email: 'carlos@exemplo.com',
+  papel: 'membro',
+  perfilId: 2,
+);
+
+/// Maria (perfil 1, dona) e Carlos (perfil 2) no mesmo escritório, com a
+/// sessão já guardada (abre sem pedir login).
+Future<(SessaoController, _RepoComLogin, FakeContaRepository)> _montar(
+  WidgetTester tester, {
+  int? perfilDaMaria = 1,
+  Size tamanho = celular,
+  List<Notificacao> notificacoes = const [],
+}) async {
+  definirTamanho(tester, tamanho);
+  final repo = _RepoComLogin();
+  await repo.criarPerfil(
+    const PerfilEntrada(nome: 'Carlos Pereira', oabNumero: '98765', oabUf: 'RJ'),
+  );
+  final conta = FakeContaRepository(perfilId: perfilDaMaria)
+    ..tipo = 'escritorio'
+    ..nomeEscritorio = 'Souza & Pereira'
+    ..outros.add(_joao)
+    ..notificacoes.addAll(notificacoes);
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+  final config = ConfigStore(prefs);
+  await config.salvarServidor('https://servidor-teste');
+  await config.salvarLogin(
+    _cfg,
+    Tokens(
+      idToken: 'x',
+      refreshToken: 'r',
+      expiraEm: DateTime.now().add(const Duration(hours: 1)),
+    ),
+  );
+  final sessao = SessaoController(
+    config: config,
+    criarRepositorio: (_, _) => repo,
+    criarDemo: FakePjeRepository.new,
+    login: _LoginFalso(),
+    criarConta: (_, _, _) => conta,
+  );
+  await tester.pumpWidget(
+    PjeApp(sessao: sessao, exportador: ExportadorPdf(podeCompartilhar: true)),
+  );
+  await sessao.iniciar();
+  await tester.pumpAndSettle();
+  return (sessao, repo, conta);
+}
+
+void main() {
+  setUpAll(prepararFormatos);
+
+  testWidgets('cada um fica no próprio perfil: sem trocar de perfil', (
+    tester,
+  ) async {
+    final (sessao, _, _) = await _montar(tester);
+    expect(sessao.etapa, EtapaSessao.pronto);
+    expect(sessao.perfil.id, 1);
+    expect(sessao.perfilFixo, isTrue);
+    await irPara(tester, 'Perfil');
+    expect(find.text('Trocar de perfil'), findsNothing);
+    expect(find.text('Novo perfil'), findsNothing);
+    expect(find.byType(PerfilPage), findsOneWidget);
+  });
+
+  testWidgets('sem OAB ligada: diz qual perfil é o seu', (tester) async {
+    final (sessao, _, conta) = await _montar(tester, perfilDaMaria: null);
+    expect(sessao.etapa, EtapaSessao.novoPerfil);
+    // o perfil do Carlos já é dele: só o 1 aparece
+    expect(find.byKey(const ValueKey('assumir-perfil-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('assumir-perfil-2')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('assumir-perfil-1')));
+    await tester.pumpAndSettle();
+    expect(sessao.etapa, EtapaSessao.pronto);
+    expect(sessao.perfil.id, 1);
+    expect(conta.perfilId, 1);
+  });
+
+  testWidgets('Buscar mostra o escritório e filtra por advogado', (
+    tester,
+  ) async {
+    final (sessao, repo, _) = await _montar(tester);
+    final doCarlos = await repo.listarPublicacoes(
+      2,
+      const FiltroPublicacoes(),
+    );
+    final minhas = await repo.listarPublicacoes(1, const FiltroPublicacoes());
+    expect(doCarlos.total, greaterThan(0));
+    await irPara(tester, 'Buscar');
+    expect(find.byKey(const Key('filtro-advogado')), findsOneWidget);
+    // Todos (padrão): as do escritório
+    final todas = await repo.listarPublicacoes(
+      1,
+      const FiltroPublicacoes(escritorio: true),
+    );
+    expect(find.text('${todas.total} publicações'), findsOneWidget);
+    // Só as do Carlos, com o nome dele no cartão
+    await tester.ensureVisible(find.byKey(const ValueKey('advogado-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('advogado-2')));
+    await tester.pumpAndSettle();
+    expect(find.text('${doCarlos.total} publicações'), findsOneWidget);
+    expect(find.byKey(const Key('cartao-advogado')), findsWidgets);
+    expect(find.textContaining('Carlos Pereira'), findsWidgets);
+    // Minhas
+    await tester.ensureVisible(find.byKey(const Key('advogado-eu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('advogado-eu')));
+    await tester.pumpAndSettle();
+    expect(find.text('${minhas.total} publicações'), findsOneWidget);
+    expect(sessao.perfil.id, 1); // continua no perfil dela
+  });
+
+  testWidgets('anotação em publicação do colega com @ avisa o colega', (
+    tester,
+  ) async {
+    final (_, repo, _) = await _montar(tester, tamanho: computador);
+    await irPara(tester, 'Buscar');
+    await tester.ensureVisible(find.byKey(const ValueKey('advogado-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('advogado-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(PublicacaoCard).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('detalhe-anotacoes')).first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('anotacao-nova')), 'Olá @Car');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mencao-u_2')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('anotacao-nova')),
+      'Olá @Carlos Pereira confere o prazo',
+    );
+    await tester.tap(find.byKey(const Key('anotacao-salvar')));
+    await tester.pumpAndSettle();
+    expect(repo.mencoes, ['u_2']);
+    expect(find.textContaining('Avisei Carlos Pereira'), findsOneWidget);
+    // a anotação foi para o perfil do Carlos: não entrou nas da Maria
+    final minhas = await repo.listarPublicacoes(1, const FiltroPublicacoes());
+    final doCarlos = await repo.listarPublicacoes(2, const FiltroPublicacoes());
+    expect(
+      doCarlos.itens.where((p) => p.anotacoes.isNotEmpty),
+      hasLength(1),
+    );
+    expect(minhas.itens.where((p) => p.anotacoes.isNotEmpty), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('aba Notificações: selo, abrir a publicação e marcar lida', (
+    tester,
+  ) async {
+    final (sessao, repo, conta) = await _montar(tester);
+    final pub = (await repo.listarPublicacoes(
+      1,
+      const FiltroPublicacoes(),
+    )).itens.first;
+    conta.notificacoes.add(
+      Notificacao(
+        id: 1,
+        publicacaoId: pub.id,
+        autorNome: 'Carlos Pereira',
+        autorId: 'u_2',
+        perfilId: 1,
+        texto: '@Maria Souza confere?',
+        titulo: 'Intimação · TJSP',
+        criadaEm: DateTime(2026, 12, 11, 15),
+      ),
+    );
+    await sessao.atualizarNotificacoes();
+    await tester.pumpAndSettle();
+    expect(naNavegacao('Notificações'), findsOneWidget);
+    expect(find.byKey(const Key('selo-notificacoes')), findsOneWidget);
+    await irPara(tester, 'Notificações');
+    expect(find.text('Carlos Pereira mencionou você'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('notificacao-1')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PublicacaoDetalhePage), findsOneWidget);
+    expect(conta.notificacoes.single.lida, isTrue);
+    await tester.tap(find.byTooltip('Voltar').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('selo-notificacoes')), findsNothing);
+  });
+
+  testWidgets('barra com 6 abas cabe no celular pequeno', (tester) async {
+    await _montar(tester, tamanho: celularPequeno);
+    expect(naNavegacao('Notificações'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('menções: acha os colegas citados e insere o nome', () {
+    const colegas = [_joao, Membro(id: 'u_3', nome: 'Ana Reis')];
+    expect(mencoesNoTexto('fala @carlos pereira e @Ana', colegas), [
+      'u_2',
+      'u_3',
+    ]);
+    expect(mencoesNoTexto('fala @Carlo e @Anabela', colegas), isEmpty);
+    expect(mencoesNoTexto('@Ana Réis veja', colegas), ['u_3']);
+    final v = inserirMencao(
+      const TextEditingValue(
+        text: 'Oi @Car',
+        selection: TextSelection.collapsed(offset: 7),
+      ),
+      _joao,
+    );
+    expect(v.text, 'Oi @Carlos Pereira ');
+    expect(mencaoEmDigitacao(v), isNull);
+    expect(
+      mencaoEmDigitacao(
+        const TextEditingValue(
+          text: 'e-mail@x',
+          selection: TextSelection.collapsed(offset: 8),
+        ),
+      ),
+      isNull,
+    );
+  });
+}

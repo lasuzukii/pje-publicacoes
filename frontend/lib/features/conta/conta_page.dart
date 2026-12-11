@@ -1,10 +1,13 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/erros.dart';
+import '../../core/link_app.dart';
 import '../../data/models/conta.dart';
 import '../../shared/widgets/estados.dart';
+import '../publicacoes/encaminhar.dart';
 import '../sessao/sessao_controller.dart';
 
 /// Foto da pessoa (Google) ou a inicial do nome.
@@ -117,8 +120,8 @@ class _ContaPageState extends State<ContaPage> {
       titulo: 'Convidar advogado',
       rotulo: 'E-mail da pessoa',
       teclado: TextInputType.emailAddress,
-      ajuda: 'Ela entra no app com este e-mail e passa a ver as '
-          'publicações do escritório.',
+      ajuda: 'A pessoa entra no app com este e-mail, cadastra a OAB dela e '
+          'passa a ver as publicações e anotações do escritório.',
       botao: 'Convidar',
     );
     if (email == null || email.isEmpty) return;
@@ -128,6 +131,49 @@ class _ContaPageState extends State<ContaPage> {
       if (mounted) await _mostrarCodigo(c);
     });
   }
+
+  /// "Criar escritório": dá nome ao escritório; depois é só convidar.
+  Future<void> _criarEscritorio() async {
+    final conta = _sessao.conta;
+    if (conta == null) return;
+    final nome = await _pedirTexto(
+      titulo: 'Criar escritório',
+      rotulo: 'Nome do escritório',
+      inicial: conta.escritorio.nome,
+      ajuda: 'Depois convide os advogados pelo e-mail de cada um.',
+      botao: 'Criar',
+    );
+    if (nome == null || nome.length < 2) return;
+    await _fazer(() async {
+      _sessao.definirConta(
+        await _sessao.contaRepo.atualizarEscritorio(
+          nome: nome,
+          tipo: 'escritorio',
+        ),
+      );
+    }, ok: 'Escritório criado. Agora convide os advogados.');
+  }
+
+  /// Texto do convite para mandar por WhatsApp, e-mail ou copiar.
+  String _textoConvite(Convite c) {
+    final conta = _sessao.conta!;
+    final servidor = _sessao.servidor;
+    return [
+      '${conta.nome} convidou você para o escritório '
+          '"${conta.escritorio.nome}" no Digníssimo Estagiário.',
+      'Entre no app com o e-mail ${c.email} e use o código ${c.codigo} '
+          '(Perfil > Minha conta > Tenho um código de convite).',
+      if (servidor.startsWith('https://')) '$servidor/#/convite/${c.codigo}',
+    ].join('\n\n');
+  }
+
+  Future<void> _enviarConvite(Convite c) => compartilharTexto(
+    context,
+    _textoConvite(c),
+    assunto: 'Convite para o escritório ${_sessao.conta?.escritorio.nome}',
+    titulo: 'Enviar convite',
+    avisoCopia: 'Copiei o convite, chefe.',
+  );
 
   Future<void> _mostrarCodigo(Convite c) => showDialog<void>(
     context: context,
@@ -158,6 +204,14 @@ class _ContaPageState extends State<ContaPage> {
         TextButton(
           onPressed: () => Clipboard.setData(ClipboardData(text: c.codigo)),
           child: const Text('Copiar código'),
+        ),
+        TextButton(
+          key: const Key('convite-enviar'),
+          onPressed: () {
+            Navigator.pop(ctx);
+            _enviarConvite(c);
+          },
+          child: const Text('Enviar convite'),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(ctx),
@@ -273,11 +327,13 @@ class _ContaPageState extends State<ContaPage> {
                 title: Text(esc.nome),
                 subtitle: Text(
                   esc.individual
-                      ? 'Só você vê estas publicações. Convide alguém para '
-                            'virar um escritório.'
+                      ? 'Só você vê estas publicações. Crie um escritório '
+                            'e convide outros advogados.'
                       : '${esc.membros.length} '
-                            '${esc.membros.length == 1 ? 'pessoa' : 'pessoas'} '
-                            'veem as mesmas publicações e anotações.',
+                            '${esc.membros.length == 1 ? 'advogado' : 'advogados'}. '
+                            'Cada um fica no próprio perfil e vê as '
+                            'publicações e anotações dos colegas na aba '
+                            'Buscar.',
                 ),
                 trailing: conta.dono
                     ? IconButton(
@@ -323,13 +379,33 @@ class _ContaPageState extends State<ContaPage> {
                   leading: const Icon(Icons.schedule_send_outlined),
                   title: Text(c.email),
                   subtitle: Text('Convite pendente · código ${c.codigo}'),
-                  trailing: IconButton(
-                    tooltip: 'Cancelar convite',
-                    icon: const Icon(Icons.close),
-                    onPressed: () => _fazer(() async {
-                      await _sessao.contaRepo.cancelarConvite(c.id);
-                      await _carregar();
-                    }),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Enviar convite de novo',
+                        icon: const Icon(Icons.send_outlined),
+                        onPressed: () => _enviarConvite(c),
+                      ),
+                      IconButton(
+                        tooltip: 'Cancelar convite',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => _fazer(() async {
+                          await _sessao.contaRepo.cancelarConvite(c.id);
+                          await _carregar();
+                        }),
+                      ),
+                    ],
+                  ),
+                ),
+              if (conta.dono && esc.individual)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  child: FilledButton.icon(
+                    key: const Key('conta-criar-escritorio'),
+                    onPressed: _criarEscritorio,
+                    icon: const Icon(Icons.apartment_outlined),
+                    label: const Text('Criar escritório'),
                   ),
                 ),
               if (conta.dono)
@@ -404,6 +480,21 @@ class ConvitesRecebidos extends StatefulWidget {
 class _ConvitesRecebidosState extends State<ConvitesRecebidos> {
   bool _ocupado = false;
 
+  /// Código do link do convite (versão web aberta pelo e-mail), uma vez só.
+  static bool _linkUsado = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final codigo = kIsWeb && !_linkUsado ? conviteNoEndereco(Uri.base) : null;
+    if (codigo != null) {
+      _linkUsado = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _digitarCodigo(codigo);
+      });
+    }
+  }
+
   Future<void> _aceitar(String codigo) async {
     final sessao = context.read<SessaoController>();
     setState(() => _ocupado = true);
@@ -421,8 +512,8 @@ class _ConvitesRecebidosState extends State<ConvitesRecebidos> {
     }
   }
 
-  Future<void> _digitarCodigo() async {
-    final ctl = TextEditingController();
+  Future<void> _digitarCodigo([String inicial = '']) async {
+    final ctl = TextEditingController(text: inicial);
     final codigo = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -482,7 +573,7 @@ class _ConvitesRecebidosState extends State<ConvitesRecebidos> {
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: TextButton.icon(
               key: const Key('convite-tenho-codigo'),
-              onPressed: _ocupado ? null : _digitarCodigo,
+              onPressed: _ocupado ? null : () => _digitarCodigo(),
               icon: const Icon(Icons.vpn_key_outlined),
               label: const Text('Tenho um código de convite'),
             ),

@@ -10,6 +10,7 @@ import '../../shared/widgets/estados.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
 import '../../shared/widgets/escolha_estagiario.dart';
 import '../busca/busca_page.dart';
+import '../notificacoes/notificacoes_page.dart';
 import '../perfil/perfil_page.dart';
 import '../publicacoes/publicacoes_page.dart';
 import '../../core/formatos.dart';
@@ -26,7 +27,7 @@ class ShellPage extends StatefulWidget {
   State<ShellPage> createState() => _ShellPageState();
 }
 
-class _ShellPageState extends State<ShellPage> {
+class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   int _indice = 0;
   int _pedidoVisto = 0;
   static const _indiceBusca = 3;
@@ -40,14 +41,44 @@ class _ShellPageState extends State<ShellPage> {
     PerfilPage(),
   ];
 
+  /// Com login: aba Notificações (menções com @) antes do Perfil.
+  static const _paginasComConta = [
+    ResumoPage(),
+    PublicacoesPage(),
+    _AbaComNavegacao(child: SalvasPage()),
+    BuscaPage(),
+    NotificacoesPage(),
+    PerfilPage(),
+  ];
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Versão web aberta pelo "Abrir no app" do e-mail: vai direto à publicação.
     final id = kIsWeb ? publicacaoNoEndereco(Uri.base) : null;
     if (id != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _abrirDoLink(id));
     }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// App voltou para a frente: confere se alguém mencionou a pessoa.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState estado) {
+    if (estado == AppLifecycleState.resumed) {
+      context.read<SessaoController>().atualizarNotificacoes();
+    }
+  }
+
+  void _irPara(int i) {
+    setState(() => _indice = i);
+    context.read<SessaoController>().atualizarNotificacoes();
   }
 
   Future<void> _abrirDoLink(int id) async {
@@ -107,13 +138,21 @@ class _ShellPageState extends State<ShellPage> {
         const Icon(Icons.travel_explore),
         'Geral',
       ),
+      if (sessao.logado)
+        (
+          _iconeNotificacoes(false, sessao.notificacoesNaoLidas),
+          _iconeNotificacoes(true, sessao.notificacoesNaoLidas),
+          'Notificações',
+        ),
       (const Icon(Icons.person_outline), const Icon(Icons.person), 'Perfil'),
     ];
+    final paginas = sessao.logado ? _paginasComConta : _paginas;
+    if (_indice >= paginas.length) _indice = paginas.length - 1;
 
     final conteudo = Column(
       children: [
         Expanded(
-          child: IndexedStack(index: _indice, children: _paginas),
+          child: IndexedStack(index: _indice, children: paginas),
         ),
         if (sessao.offline) const _FaixaOffline(),
         if (sessao.modoDemo) const _FaixaDemo(),
@@ -127,7 +166,7 @@ class _ShellPageState extends State<ShellPage> {
             body: conteudo,
             bottomNavigationBar: NavigationBar(
               selectedIndex: _indice,
-              onDestinationSelected: (i) => setState(() => _indice = i),
+              onDestinationSelected: _irPara,
               destinations: [
                 for (final (icone, sel, rotulo) in destinos)
                   NavigationDestination(
@@ -144,7 +183,7 @@ class _ShellPageState extends State<ShellPage> {
             children: [
               NavigationRail(
                 selectedIndex: _indice,
-                onDestinationSelected: (i) => setState(() => _indice = i),
+                onDestinationSelected: _irPara,
                 labelType: NavigationRailLabelType.all,
                 leading: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
@@ -167,6 +206,22 @@ class _ShellPageState extends State<ShellPage> {
       },
     );
   }
+}
+
+/// Sino com o número de menções ainda não vistas.
+Widget _iconeNotificacoes(bool selecionado, int naoLidas) {
+  final icone = Icon(
+    selecionado ? Icons.notifications : Icons.notifications_outlined,
+  );
+  if (naoLidas == 0) return icone;
+  return Badge(
+    key: const Key('selo-notificacoes'),
+    label: Text(naoLidas > 99 ? '99+' : '$naoLidas'),
+    child: Semantics(
+      label: plural(naoLidas, 'notificação nova', 'notificações novas'),
+      child: icone,
+    ),
+  );
 }
 
 class _FaixaDemo extends StatelessWidget {

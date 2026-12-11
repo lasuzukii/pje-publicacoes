@@ -65,6 +65,9 @@ class PublicacaoCard extends StatelessWidget {
               if (p.pastas.contains(x.id)) x,
           ];
     final textoSelo = destaque == null ? null : textoDoSelo(p, destaque);
+    final deQuem = context.select<SessaoController, String>(
+      (s) => s.rotuloAdvogados(p),
+    );
     final data = dataAmigavel(p.dataDisponibilizacao);
     final emSelecao = marcada != null;
     final realce = selecionado || marcada == true;
@@ -92,6 +95,7 @@ class PublicacaoCard extends StatelessWidget {
           ?textoSelo,
           if (p.classe.isNotEmpty) p.classe,
           '${p.tribunal}, processo ${p.processo}',
+          if (deQuem.isNotEmpty) deQuem,
           data,
         ].join('. '),
         excludeSemantics: false,
@@ -198,6 +202,31 @@ class PublicacaoCard extends StatelessWidget {
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
+                      if (deQuem.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.person_outline,
+                              size: 14,
+                              color: cores.primary,
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                deQuem,
+                                key: const Key('cartao-advogado'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tema.textTheme.labelMedium?.copyWith(
+                                  color: cores.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),

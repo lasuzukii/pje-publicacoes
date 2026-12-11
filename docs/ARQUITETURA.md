@@ -58,6 +58,7 @@ igual em qualquer lugar e em qualquer aparelho.
 | `app/deps.py` | Conexão por requisição, erros padronizados e `perfil_ou_404`/`publicacao_ou_404`. |
 | `app/auth.py` | Quem chama: token do Cognito (`Authorization: Bearer`, confere com as chaves públicas do Cognito) ou a chave de administração; bloqueia perfil de outro escritório. |
 | `app/repositories/contas.py` + `app/routers/conta.py` | Pessoas, escritórios (ou conta individual), convites e importação dos perfis antigos. |
+| `app/repositories/notificacoes.py` | Notificações de menção com @ nas anotações (aba Notificações do app). |
 | `app/main.py` | Monta o FastAPI, CORS, autenticação por chave, inicia o agendador. |
 
 ### 3.2 App Flutter (`frontend/`)
@@ -94,6 +95,7 @@ lib/
     publicacoes/                # histórico salvo com busca e filtros + detalhe (detalhe_widgets, anexos)
     busca/                      # aba "Geral" (busca ao vivo no Diário)
     salvas/                     # publicações salvas organizadas em pastas
+    notificacoes/               # aba Notificações (menções com @ de colegas do escritório)
     exportar/                   # PDF gerado no app (fonte Nunito embutida, a mesma do app)
     shell/                      # navegação (barra inferior no celular, lateral no PC) + faixa offline
   shared/
@@ -117,7 +119,8 @@ Regras do app:
 - Padrão do servidor: `http://52.67.160.198` (editável na tela de Configuração; na versão web publicada no servidor, usa o próprio endereço da página). Pode ser trocado na compilação com `--dart-define=PJE_SERVIDOR=...`; `--dart-define=PJE_CHAVE=...` pré-preenche a chave.
 - Abrir uma publicação a marca como lida. Lista, resumo e selo de não lidas se atualizam sozinhos.
 - Modo offline: `CachePjeRepository` envolve o repositório HTTP. Guarda perfil, último resumo e publicações (últimos 90 dias por `data_disponibilizacao` + salvas de qualquer data; o resto é apagado a cada atualização). Sem internet mostra a faixa "Sem conexão, mostrando dados salvos em <data>", busca e lê localmente, gera PDF, e põe lida/salva/nota/pastas numa fila enviada quando a conexão volta. Busca ao vivo e Atualizar ficam desligadas com explicação.
-- PDF é gerado no próprio app (publicação, resumo do dia, lista filtrada ou pasta). No Windows abre "Salvar como"; no celular e na web, compartilhar/baixar.
+- PDF é gerado no próprio app (publicação, resumo do dia, lista filtrada ou pasta). "Compartilhar PDF" usa a aba do sistema; "Baixar" (PDF, documento original e ZIP) grava direto: Android na pasta Downloads (canal `dignissimo/downloads` em `MainActivity.kt`, MediaStore), Windows com "Salvar como", web como download.
+- Escritório (com login): cada pessoa fica sempre no próprio perfil; a aba Buscar mostra "Todos · Minhas · <colegas>" e pesquisa no escritório (`escritorio`/`advogados`). Anotações são do escritório e aceitam menções com @ (`features/publicacoes/mencoes.dart`), que viram notificações.
 
 Estado com `provider` + `ChangeNotifier` (simples e testável). A interface
 depende só da interface `PjeRepository`, então os testes usam um repositório
@@ -135,6 +138,8 @@ perfil_publicacao(perfil_id, publicacao_id, lida, favorita, nota, encontrada_em)
 escritorios(id, nome, tipo ['individual'|'escritorio'], criado_em)       -- perfis.escritorio_id aponta para cá
 usuarios(id, sub [Cognito], email, nome, foto_url, escritorio_id, papel ['dono'|'membro'], perfil_id, ...)
 convites(id, escritorio_id, email, codigo, criado_por, criado_em, aceito_em)
+notificacoes(id, usuario_id, tipo ['mencao'], autor_id, autor_nome, perfil_id, publicacao_id, anotacao_id,
+             trecho, criada_em, lida_em)   -- uma por (usuario, anotacao)
 resumos(id, perfil_id, data, total, novas, enviado_email_em, criado_em)
 ```
 

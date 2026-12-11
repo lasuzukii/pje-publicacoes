@@ -93,7 +93,7 @@ class ExportadorPdf {
 
   /// ZIP só com os documentos originais (PDF oficial do Diário), cada um
   /// nomeado com o título e o número do processo
-  /// ([nomeArquivoOriginal]). Original que não der para baixar fica de fora
+  /// ([nomeArquivoOriginal]). O ZIP leva a data e o horário ([nomeZip]). Original que não der para baixar fica de fora
   /// e é avisado. [subtitulo] e [baixarAnexo] ficam por compatibilidade.
   Future<void> zip(BuildContext context,
       {required String titulo,
@@ -110,7 +110,7 @@ class ExportadorPdf {
     var originaisFora = 0;
     try {
       final zip = Archive();
-      final base = PdfPublicacoes.nomeArquivo(titulo).replaceAll('.pdf', '');
+      final base = nomeZip(DateTime.now());
       final usados = <String>{};
       for (final p in publicacoes) {
         try {
@@ -235,4 +235,12 @@ String nomeUnico(String nome, Set<String> usados) {
     candidato = '$base ($n)$ext';
   }
   return candidato;
+}
+
+/// Nome do ZIP (sem ".zip"): data e horário em que foi gerado, ex.
+/// "11-12-2026 20h13" (sem ":" e "/", que o Windows não aceita).
+String nomeZip(DateTime quando) {
+  String d(int n) => n.toString().padLeft(2, '0');
+  return '${d(quando.day)}-${d(quando.month)}-${quando.year} '
+      '${d(quando.hour)}h${d(quando.minute)}';
 }

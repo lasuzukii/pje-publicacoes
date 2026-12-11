@@ -55,10 +55,8 @@ class AutorAnotacao {
   final String id;
   final String nome;
 
-  factory AutorAnotacao.fromJson(Map<String, dynamic> j) => AutorAnotacao(
-    id: '${j['id'] ?? ''}',
-    nome: j['nome'] as String? ?? '',
-  );
+  factory AutorAnotacao.fromJson(Map<String, dynamic> j) =>
+      AutorAnotacao(id: '${j['id'] ?? ''}', nome: j['nome'] as String? ?? '');
 
   Map<String, dynamic> toJson() => {'id': id, 'nome': nome};
 }
@@ -224,6 +222,7 @@ class Publicacao {
     this.prazo,
     this.anexos = const [],
     this.codigoCategoria = '',
+    this.perfisEscritorio = const [],
     List<Anotacao>? anotacoes,
     // Parâmetro nomeado não pode ser privado.
     // ignore: prefer_initializing_formals
@@ -261,6 +260,10 @@ class Publicacao {
 
   /// `categoria` como veio da API (vazio em servidor antigo).
   final String codigoCategoria;
+
+  /// Perfis do escritório (ids) que têm esta publicação: mostra de qual
+  /// advogado ela é na pesquisa do escritório.
+  final List<int> perfisEscritorio;
 
   final List<Anotacao>? _anotacoes;
 
@@ -325,6 +328,10 @@ class Publicacao {
         Anexo.fromJson(a as Map<String, dynamic>),
     ],
     codigoCategoria: j['categoria'] as String? ?? '',
+    perfisEscritorio: [
+      for (final x in (j['perfis_escritorio'] as List? ?? const []))
+        (x as num).toInt(),
+    ],
     anotacoes: j['anotacoes'] is List
         ? [
             for (final a in j['anotacoes'] as List)
@@ -356,6 +363,7 @@ class Publicacao {
     'prazo': prazo?.toJson(),
     'anexos': [for (final a in anexos) a.toJson()],
     'categoria': categoria.id,
+    'perfis_escritorio': perfisEscritorio,
     if (_anotacoes case final l?) 'anotacoes': [for (final a in l) a.toJson()],
   };
 
@@ -368,6 +376,7 @@ class Publicacao {
     PrazoPublicacao? Function()? prazo,
     List<Anexo>? anexos,
     List<Anotacao>? anotacoes,
+    List<int>? perfisEscritorio,
   }) => Publicacao(
     id: id,
     dataDisponibilizacao: dataDisponibilizacao,
@@ -391,6 +400,7 @@ class Publicacao {
     prazo: prazo != null ? prazo() : this.prazo,
     anexos: anexos ?? this.anexos,
     codigoCategoria: codigoCategoria,
+    perfisEscritorio: perfisEscritorio ?? this.perfisEscritorio,
     anotacoes: anotacoes ?? _anotacoes,
   );
 }

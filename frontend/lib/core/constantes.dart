@@ -5,7 +5,7 @@ abstract final class Constantes {
 
   /// De onde vêm os dados.
   static const fonteDados = 'Comunica PJe / DJEN';
-  static const versaoApp = '1.2.0';
+  static const versaoApp = '1.3.0';
 
   /// Servidor padrão (EC2 em São Paulo). Pode ser trocado na compilação com
   /// `--dart-define=PJE_SERVIDOR=...` ou na tela de Configuração.

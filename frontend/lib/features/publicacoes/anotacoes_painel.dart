@@ -4,11 +4,13 @@ import 'package:provider/provider.dart';
 import '../../core/erros.dart';
 import '../../core/formatos.dart';
 import '../../core/tema.dart';
+import '../../data/models/conta.dart';
 import '../../data/models/publicacao.dart';
 import '../../shared/widgets/estados.dart';
 import '../sessao/sessao_controller.dart';
 import 'anexos.dart';
 import 'detalhe_widgets.dart';
+import 'mencoes.dart';
 
 /// Aba lateral de anotações da publicação: várias anotações, cada uma com
 /// data, hora, quem anotou e os próprios anexos (docs/API.md, "Anotações").
@@ -53,6 +55,9 @@ class _PainelAnotacoesState extends State<PainelAnotacoes> {
   }
 
   SessaoController get _sessao => context.read<SessaoController>();
+
+  /// Colegas do escritório que dá para mencionar com @.
+  List<Membro> get _colegas => _sessao.conta?.colegas ?? const [];
 
   /// Executa [acao] e recarrega a publicação (com as anotações novas).
   Future<bool> _fazer(
@@ -115,7 +120,12 @@ class _PainelAnotacoesState extends State<PainelAnotacoes> {
     final ok = await _fazer((id) async {
       int? anotacaoId;
       if (_p.temAnotacoes) {
-        anotacaoId = (await repo.criarAnotacao(id, _p.id, texto)).id;
+        anotacaoId = (await repo.criarAnotacao(
+          id,
+          _p.id,
+          texto,
+          mencoes: mencoesNoTexto(texto, _colegas),
+        )).id;
       } else if (texto.isNotEmpty) {
         // Servidor antigo: soma à anotação única.
         final junta = [
@@ -134,7 +144,7 @@ class _PainelAnotacoesState extends State<PainelAnotacoes> {
           anotacaoId: anotacaoId,
         );
       }
-    }, aviso: 'Anotação salva, chefe.');
+    }, aviso: _avisoMencao(texto) ?? 'Anotação salva, chefe.');
     if (ok && mounted) {
       _nova.clear();
       setState(_arquivosNovos.clear);
@@ -158,6 +168,17 @@ class _PainelAnotacoesState extends State<PainelAnotacoes> {
     );
   }
 
+  /// "Anotação salva. Avisei Ana Reis." quando há menções.
+  String? _avisoMencao(String texto) {
+    final ids = mencoesNoTexto(texto, _colegas).toSet();
+    if (ids.isEmpty) return null;
+    final nomes = [
+      for (final m in _colegas)
+        if (ids.contains(m.id)) m.nome,
+    ];
+    return 'Anotação salva. Avisei ${nomes.join(', ')}.';
+  }
+
   void _editar(Anotacao a) {
     _edicao.text = a.texto;
     setState(() => _editando = a.id);
@@ -169,8 +190,14 @@ class _PainelAnotacoesState extends State<PainelAnotacoes> {
     final ok = await _fazer(
       (id) => a.antiga
           ? repo.atualizarPublicacao(id, _p.id, nota: texto)
-          : repo.editarAnotacao(id, _p.id, a.id, texto),
-      aviso: 'Anotação atualizada.',
+          : repo.editarAnotacao(
+              id,
+              _p.id,
+              a.id,
+              texto,
+              mencoes: mencoesNoTexto(texto, _colegas),
+            ),
+      aviso: _avisoMencao(texto) ?? 'Anotação atualizada.',
     );
     if (ok && mounted) setState(() => _editando = null);
   }
@@ -257,13 +284,24 @@ class _PainelAnotacoesState extends State<PainelAnotacoes> {
                   minLines: 3,
                   maxLines: 8,
                   enabled: !offline,
-                  decoration: const InputDecoration(
-                    hintText:
-                        'Nova anotação. Ex.: prazo até 25/12, '
-                        'falar com o cliente',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    hintText: _colegas.isEmpty
+                        ? 'Nova anotação. Ex.: prazo até 25/12, '
+                              'falar com o cliente'
+                        : 'Nova anotação. Use @ para avisar um colega do '
+                              'escritório',
+                    border: const OutlineInputBorder(),
                   ),
                 ),
+                if (_colegas.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: SugestoesMencao(
+                      controle: _nova,
+                      colegas: _colegas,
+                      habilitado: !bloqueado,
+                    ),
+                  ),
                 for (final f in _arquivosNovos)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
@@ -323,6 +361,14 @@ class _PainelAnotacoesState extends State<PainelAnotacoes> {
                     editando: _editando == a.id,
                     edicao: _edicao,
                     bloqueado: bloqueado,
+                    colegas: _colegas,
+                    pessoas:
+                        context
+                            .watch<SessaoController>()
+                            .conta
+                            ?.escritorio
+                            .membros ??
+                        const [],
                     aoEditar: () => _editar(a),
                     aoSalvarEdicao: () => _salvarEdicao(a),
                     aoCancelarEdicao: () => setState(() => _editando = null),
@@ -347,6 +393,8 @@ class _CartaoAnotacao extends StatelessWidget {
     required this.editando,
     required this.edicao,
     required this.bloqueado,
+    this.colegas = const [],
+    this.pessoas = const [],
     required this.aoEditar,
     required this.aoSalvarEdicao,
     required this.aoCancelarEdicao,
@@ -360,6 +408,12 @@ class _CartaoAnotacao extends StatelessWidget {
   final bool editando;
   final TextEditingController edicao;
   final bool bloqueado;
+
+  /// Para mencionar com @ ao editar.
+  final List<Membro> colegas;
+
+  /// Todos do escritório: as menções a eles aparecem em destaque.
+  final List<Membro> pessoas;
   final VoidCallback aoEditar;
   final VoidCallback aoSalvarEdicao;
   final VoidCallback aoCancelarEdicao;
@@ -414,6 +468,15 @@ class _CartaoAnotacao extends StatelessWidget {
               autofocus: true,
               decoration: const InputDecoration(border: OutlineInputBorder()),
             ),
+            if (colegas.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: SugestoesMencao(
+                  controle: edicao,
+                  colegas: colegas,
+                  habilitado: !bloqueado,
+                ),
+              ),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
@@ -431,7 +494,14 @@ class _CartaoAnotacao extends StatelessWidget {
           ] else if (a.texto.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(right: 8),
-              child: SelectableText(a.texto, style: tema.textTheme.bodyLarge),
+              child: SelectableText.rich(
+                textoComMencoes(
+                  a.texto,
+                  pessoas,
+                  tema.textTheme.bodyLarge,
+                  TextStyle(color: cores.primary, fontWeight: FontWeight.w700),
+                ),
+              ),
             ),
           if (a.anexos.isNotEmpty) const SizedBox(height: 8),
           for (final x in a.anexos)

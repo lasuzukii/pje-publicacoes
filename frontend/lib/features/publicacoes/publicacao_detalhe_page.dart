@@ -403,6 +403,13 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                     ),
                     EtiquetaDetalhe(dataCurta(p.dataDisponibilizacao)),
                     if (p.salva) EtiquetaDetalhe(p.lida ? 'Lida' : 'Não lida'),
+                    if (context.watch<SessaoController>().rotuloAdvogados(p)
+                        case final deQuem when deQuem.isNotEmpty)
+                      EtiquetaDetalhe(
+                        deQuem,
+                        fundo: cores.secondaryContainer,
+                        frente: cores.onSecondaryContainer,
+                      ),
                     for (final x in _pastas.where(
                       (x) => p.pastas.contains(x.id),
                     ))

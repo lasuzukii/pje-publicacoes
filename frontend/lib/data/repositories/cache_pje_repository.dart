@@ -413,8 +413,12 @@ class CachePjeRepository extends ChangeNotifier
         temMais: pag.temMais,
       );
     },
+    // sem internet a pesquisa do escritório mostra só o que está guardado
+    // (as publicações do próprio perfil)
     local: () async => filtrarEPaginar(
-      (await _pubsDo(perfilId)).values,
+      filtro.advogados.isNotEmpty && !filtro.advogados.contains(perfilId)
+          ? const <Publicacao>[]
+          : (await _pubsDo(perfilId)).values,
       filtro,
       pagina: pagina,
       itensPorPagina: itensPorPagina,
@@ -743,9 +747,15 @@ class CachePjeRepository extends ChangeNotifier
   Future<Anotacao> criarAnotacao(
     int perfilId,
     int publicacaoId,
-    String texto,
-  ) => _executar(() async {
-    final a = await _remoto.criarAnotacao(perfilId, publicacaoId, texto);
+    String texto, {
+    List<String> mencoes = const [],
+  }) => _executar(() async {
+    final a = await _remoto.criarAnotacao(
+      perfilId,
+      publicacaoId,
+      texto,
+      mencoes: mencoes,
+    );
     await _reguardar(perfilId, publicacaoId);
     return a;
   }, precisaInternet: true);
@@ -755,13 +765,15 @@ class CachePjeRepository extends ChangeNotifier
     int perfilId,
     int publicacaoId,
     int anotacaoId,
-    String texto,
-  ) => _executar(() async {
+    String texto, {
+    List<String> mencoes = const [],
+  }) => _executar(() async {
     final a = await _remoto.editarAnotacao(
       perfilId,
       publicacaoId,
       anotacaoId,
       texto,
+      mencoes: mencoes,
     );
     await _reguardar(perfilId, publicacaoId);
     return a;

@@ -262,7 +262,9 @@ class _PerfilPageState extends State<PerfilPage> {
               onTap: _escolherSincronizacao,
             ),
             const Divider(),
-            if (outros.isNotEmpty) ...[
+            // Com login cada pessoa fica no próprio perfil: os colegas do
+            // escritório aparecem na aba Buscar, com filtro por advogado.
+            if (outros.isNotEmpty && !sessao.perfilFixo) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: Text(
@@ -286,12 +288,13 @@ class _PerfilPageState extends State<PerfilPage> {
                   },
                 ),
             ],
-            ListTile(
-              leading: const Icon(Icons.person_add_alt_outlined),
-              title: const Text('Novo perfil'),
-              subtitle: const Text('Acompanhar outro advogado'),
-              onTap: () => _abrirForm(),
-            ),
+            if (!sessao.perfilFixo)
+              ListTile(
+                leading: const Icon(Icons.person_add_alt_outlined),
+                title: const Text('Novo perfil'),
+                subtitle: const Text('Acompanhar outro advogado'),
+                onTap: () => _abrirForm(),
+              ),
             const Divider(),
             const _Aparencia(),
             if (sessao.conta case final conta?) ...[

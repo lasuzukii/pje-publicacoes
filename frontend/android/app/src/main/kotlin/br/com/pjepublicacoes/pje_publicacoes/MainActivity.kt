@@ -1,5 +1,6 @@
 package br.com.pjepublicacoes.pje_publicacoes
 
+import android.annotation.TargetApi
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Intent
@@ -34,24 +35,7 @@ class MainActivity : FlutterActivity() {
                             return@setMethodCallHandler
                         }
                         try {
-                            val valores = ContentValues().apply {
-                                put(MediaStore.Downloads.DISPLAY_NAME, nome)
-                                put(MediaStore.Downloads.MIME_TYPE, tipo)
-                                put(MediaStore.Downloads.IS_PENDING, 1)
-                            }
-                            val resolver = contentResolver
-                            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, valores)
-                                ?: throw IllegalStateException("Sem acesso à pasta Downloads.")
-                            resolver.openOutputStream(uri)?.use { it.write(bytes) }
-                                ?: throw IllegalStateException("Sem acesso à pasta Downloads.")
-                            valores.clear()
-                            valores.put(MediaStore.Downloads.IS_PENDING, 0)
-                            resolver.update(uri, valores, null, null)
-                            // nome final (o Android acrescenta "(1)" se já existir)
-                            var final = nome
-                            resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)
-                                ?.use { c -> if (c.moveToFirst()) final = c.getString(0) ?: nome }
-                            result.success(mapOf("uri" to uri.toString(), "nome" to final))
+                            result.success(salvarEmDownloads(nome, tipo, bytes))
                         } catch (e: Exception) {
                             result.error("falhou", e.message ?: "Não consegui salvar.", null)
                         }
@@ -73,5 +57,29 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /** Grava [bytes] em Downloads (Android 10+) e devolve o endereço e o nome final do arquivo. */
+    @TargetApi(Build.VERSION_CODES.Q)
+    private fun salvarEmDownloads(nome: String, tipo: String, bytes: ByteArray): Map<String, String> {
+        val valores = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, nome)
+            put(MediaStore.Downloads.MIME_TYPE, tipo)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val resolver = contentResolver
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, valores)
+            ?: throw IllegalStateException("Sem acesso à pasta Downloads.")
+        resolver.openOutputStream(uri)?.use { it.write(bytes) }
+            ?: throw IllegalStateException("Sem acesso à pasta Downloads.")
+        valores.clear()
+        valores.put(MediaStore.Downloads.IS_PENDING, 0)
+        resolver.update(uri, valores, null, null)
+        // nome final (o Android acrescenta "(1)" se já existir um igual)
+        var nomeFinal = nome
+        resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) nomeFinal = c.getString(0) ?: nome
+        }
+        return mapOf("uri" to uri.toString(), "nome" to nomeFinal)
     }
 }
