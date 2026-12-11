@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show Key;
 import 'package:pje_publicacoes/data/models/publicacao.dart';
 import 'package:pje_publicacoes/features/exportar/pdf_publicacoes.dart';
-import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
 
 import '../data/modelos_test.dart' show publicacaoJson;
 import '../helpers.dart';
@@ -51,8 +50,9 @@ void main() {
     // Detalhe.
     await tester.tap(find.byKey(const Key('marca-nova')).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(
-        of: find.byType(PublicacaoDetalhePage), matching: find.byTooltip('Baixar PDF')));
+    await tester.tap(find.byKey(const Key('detalhe-compartilhar')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('compartilhar-pdf')));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
     await tester.pumpAndSettle();
     expect(pdfs.last.$1, startsWith('publicacao-'));

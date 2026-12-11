@@ -98,8 +98,7 @@ void main() {
       await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
       expect(find.byType(PublicacaoDetalhePage), findsOneWidget);
       // Ações sempre à mão, no rodapé.
-      expect(find.byKey(const Key('detalhe-encaminhar')), findsOneWidget);
-      expect(find.byKey(const Key('detalhe-pdf-barra')), findsOneWidget);
+      expect(find.byKey(const Key('detalhe-compartilhar')), findsOneWidget);
       expect(find.byKey(const Key('detalhe-salvar')), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Texto da publicação'), 200,
           scrollable: find.descendant(

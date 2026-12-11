@@ -9,6 +9,7 @@ import 'package:pje_publicacoes/core/voz.dart';
 import 'package:pje_publicacoes/data/models/filtros.dart';
 import 'package:pje_publicacoes/data/models/publicacao.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
+import 'package:pje_publicacoes/features/publicacoes/encaminhar.dart';
 import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
 import 'package:pje_publicacoes/features/resumo/resumo_page.dart';
 import 'package:pje_publicacoes/shared/widgets/escolha_estagiario.dart';
@@ -98,25 +99,31 @@ void main() {
       expect(repo.chamadas['excluirAnexo'], 1);
     });
 
-    testWidgets('encaminhar por e-mail pelo estagiário', (tester) async {
-      final repo = FakePjeRepository();
-      await montarApp(tester, repo: repo);
+    testWidgets('carta: compartilhar link manda só título e link', (tester) async {
+      await montarApp(tester);
       await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
-      await tester.tap(find.byKey(const Key('detalhe-encaminhar')));
+      await tester.tap(find.byKey(const Key('detalhe-compartilhar')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('encaminhar-whatsapp')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('encaminhar-email-app')));
+      expect(find.byKey(const Key('compartilhar-pdf')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('compartilhar-link')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('encaminhar-para')), 'errado');
-      await tester.tap(find.byKey(const Key('encaminhar-enviar')));
-      await tester.pumpAndSettle();
-      expect(find.text('Confira o e-mail, chefe.'), findsOneWidget);
-      await tester.enterText(
-          find.byKey(const Key('encaminhar-para')), 'cliente@exemplo.com');
-      await tester.tap(find.byKey(const Key('encaminhar-enviar')));
-      await tester.pumpAndSettle();
-      expect(repo.encaminhados.single.$1, 'cliente@exemplo.com');
-      expect(find.text('Encaminhei para cliente@exemplo.com, chefe.'), findsOneWidget);
+      expect(find.byKey(const Key('compartilhar-link')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    test('texto do link não leva o corpo da publicação', () {
+      final p = Publicacao(
+          id: 1,
+          dataDisponibilizacao: DateTime(2026, 12, 10),
+          tipoComunicacao: 'Intimação',
+          tribunal: 'TJSP',
+          numeroProcessoMascara: '0001234-56.2026.8.26.0100',
+          link: 'https://comunica.pje.jus.br/x',
+          texto: 'Corpo enorme da publicação');
+      final t = textoDoLink(p);
+      expect(t, contains('Intimação'));
+      expect(t, contains('https://comunica.pje.jus.br/x'));
+      expect(t, isNot(contains('Corpo enorme')));
     });
 
     testWidgets('horário do e-mail diário no perfil', (tester) async {

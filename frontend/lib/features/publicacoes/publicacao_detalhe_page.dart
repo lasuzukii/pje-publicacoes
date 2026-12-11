@@ -207,7 +207,13 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     _carregarPastas();
   }
 
-  void _baixarPdf() => ExportadorPdf.de(context).publicacao(context, _p);
+  Future<void> _baixarPdf() {
+    final id = _perfilId;
+    final repo = _sessao.repo;
+    return ExportadorPdf.de(context).publicacao(context, _p,
+        baixarAnexo:
+            id == null ? null : (p, a) => repo.baixarAnexo(id, p.id, a.id));
+  }
 
   bool _anexando = false;
   static const _maxAnexo = 10 * 1024 * 1024;
@@ -283,7 +289,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     }
   }
 
-  void _encaminhar() => abrirEncaminhar(context, _p, temPerfil: _perfilId != null);
+  void _compartilhar() => abrirCompartilhar(context, _p, gerarPdf: _baixarPdf);
 
   Future<void> _copiarProcesso() async {
     await Clipboard.setData(ClipboardData(text: _p.processo));
@@ -315,19 +321,12 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
         automaticallyImplyLeading: !widget.embutido,
         title: const Text('Publicação'),
         actions: [
-          IconButton(
-            key: const Key('detalhe-pdf'),
-            tooltip: 'Baixar PDF',
-            icon: const Icon(Icons.picture_as_pdf_outlined),
-            onPressed: _baixarPdf,
-          ),
           PopupMenuButton<String>(
             tooltip: 'Mais opções',
             onSelected: (v) => switch (v) {
               'lida' => _alterar(lida: !p.lida),
               'copiar' => _copiarProcesso(),
               'abrir' => _abrirNoPje(),
-              'pdf' => _baixarPdf(),
               _ => null,
             },
             itemBuilder: (_) => [
@@ -338,7 +337,6 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                 ),
               const PopupMenuItem(
                   value: 'copiar', child: Text('Copiar nº do processo')),
-              const PopupMenuItem(value: 'pdf', child: Text('Baixar PDF')),
               if (p.link.isNotEmpty)
                 const PopupMenuItem(value: 'abrir', child: Text('Abrir no site')),
             ],
@@ -346,8 +344,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
         ],
       ),
       bottomNavigationBar: _BarraAcoes(
-        aoEncaminhar: _encaminhar,
-        aoPdf: _baixarPdf,
+        aoCompartilhar: _compartilhar,
         aoAbrir: p.link.isEmpty ? null : _abrirNoPje,
         aoSalvar: temPerfil ? _salvar : null,
         salva: p.favorita,
@@ -537,16 +534,14 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
 
 enum _EstadoNota { parada, digitando, salvando, salva, erro }
 
-/// Ações sempre à mão, no rodapé: encaminhar, PDF, abrir no site e salvar.
+/// Ações sempre à mão, no rodapé: compartilhar (carta), abrir no site e salvar.
 class _BarraAcoes extends StatelessWidget {
   const _BarraAcoes(
-      {required this.aoEncaminhar,
-      required this.aoPdf,
+      {required this.aoCompartilhar,
       required this.aoAbrir,
       required this.aoSalvar,
       required this.salva});
-  final VoidCallback aoEncaminhar;
-  final VoidCallback aoPdf;
+  final VoidCallback aoCompartilhar;
   final VoidCallback? aoAbrir;
   final VoidCallback? aoSalvar;
   final bool salva;
@@ -564,10 +559,18 @@ class _BarraAcoes extends StatelessWidget {
               BoxDecoration(border: Border(top: BorderSide(color: fixas.borda))),
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
           child: Row(children: [
-            _Acao(chave: 'detalhe-encaminhar', icone: Icons.forward_outlined,
-                rotulo: 'Encaminhar', aoTocar: aoEncaminhar),
-            _Acao(chave: 'detalhe-pdf-barra', icone: Icons.picture_as_pdf_outlined,
-                rotulo: 'PDF', aoTocar: aoPdf),
+            // Carta sem legenda: compartilhar PDF ou link.
+            SizedBox(
+              width: 64,
+              child: IconButton(
+                key: const Key('detalhe-compartilhar'),
+                tooltip: 'Compartilhar',
+                iconSize: 26,
+                constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
+                icon: const Icon(Icons.mail_outline),
+                onPressed: aoCompartilhar,
+              ),
+            ),
             if (aoAbrir != null)
               _Acao(chave: 'detalhe-abrir', icone: Icons.open_in_new,
                   rotulo: 'Abrir no site', aoTocar: aoAbrir!),

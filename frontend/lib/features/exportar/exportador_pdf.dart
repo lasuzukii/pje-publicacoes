@@ -108,8 +108,20 @@ class ExportadorPdf {
     }
   }
 
-  Future<void> publicacao(BuildContext context, Publicacao p) => _entregar(
-      context, (pdf) => pdf.publicacao(p), PdfPublicacoes.nomeArquivoPublicacao(p));
+  /// PDF da publicação com anotação e anexos (baixados por [baixarAnexo]).
+  Future<void> publicacao(BuildContext context, Publicacao p,
+          {BaixarAnexo? baixarAnexo}) =>
+      _entregar(context, (pdf) async {
+        final anexos = <(Anexo, Uint8List)>[];
+        if (baixarAnexo != null) {
+          for (final a in p.anexos.where((a) => a.imagem)) {
+            try {
+              anexos.add((a, await baixarAnexo(p, a)));
+            } catch (_) {}
+          }
+        }
+        return pdf.publicacao(p, anexos: anexos);
+      }, PdfPublicacoes.nomeArquivoPublicacao(p));
 
   Future<void> lista(BuildContext context,
           {required String titulo,

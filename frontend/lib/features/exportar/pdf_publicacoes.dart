@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -109,15 +111,51 @@ class PdfPublicacoes {
         ],
       ];
 
-  Future<List<int>> publicacao(Publicacao p) {
+  /// PDF de uma publicação com a anotação e os anexos: fotos entram como
+  /// imagem; documentos aparecem pelo nome (vão junto no ZIP da pasta).
+  Future<List<int>> publicacao(Publicacao p,
+      {List<(Anexo, Uint8List)> anexos = const []}) {
     final doc = pw.Document(theme: _tema, title: p.titulo, author: Constantes.nomeApp);
+    final baixados = {for (final (a, b) in anexos) a.id: b};
     doc.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(40),
       footer: _rodape,
-      build: (_) => _blocos(p, completo: true),
+      build: (_) => [
+        ..._blocos(p, completo: true),
+        if (p.anexos.isNotEmpty) ...[
+          pw.SizedBox(height: 12),
+          pw.Text('Anexos', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 4),
+          for (final a in p.anexos) ..._anexo(a, baixados[a.id]),
+        ],
+      ],
     ));
     return doc.save();
+  }
+
+  List<pw.Widget> _anexo(Anexo a, Uint8List? bytes) {
+    final legenda = pw.Text('${a.nome} (${a.tamanhoLegivel})',
+        style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700));
+    if (a.imagem && bytes != null) {
+      try {
+        return [
+          pw.Container(
+            margin: const pw.EdgeInsets.only(top: 6, bottom: 2),
+            constraints: const pw.BoxConstraints(maxHeight: 420),
+            child: pw.Image(pw.MemoryImage(bytes), fit: pw.BoxFit.contain),
+          ),
+          legenda,
+        ];
+      } catch (_) {}
+    }
+    return [
+      pw.Bullet(
+          text: bytes == null && a.imagem
+              ? '${a.nome} (${a.tamanhoLegivel}) — não consegui baixar a imagem'
+              : '${a.nome} (${a.tamanhoLegivel})',
+          style: const pw.TextStyle(fontSize: 10)),
+    ];
   }
 
   /// Lista (resumo do dia, pasta ou resultado filtrado), com o texto inteiro
