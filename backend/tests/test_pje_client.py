@@ -90,3 +90,27 @@ def test_timeout():
     with pytest.raises(PjeErro) as e:
         _cliente(h).buscar_pagina(Filtros())
     assert "demorou" in e.value.mensagem
+
+
+def test_sem_filtro_forte_usa_5_itens_e_count_pouco_confiavel():
+    vistos = []
+
+    def h(req):
+        vistos.append(dict(req.url.params))
+        n = int(req.url.params["itensPorPagina"])
+        # imita o PJe filtrando só por tribunal: count == tamanho da página
+        return httpx.Response(200, json={"count": n, "items": [bruto(i) for i in range(n)]})
+
+    pg = _cliente(h).buscar_pagina(Filtros(inicio=date(2026, 12, 9), fim=date(2026, 12, 9)))
+    assert vistos[-1]["itensPorPagina"] == "5" and pg.tem_mais is True
+    pg = _cliente(h).buscar_pagina(Filtros(tribunal="tjsp"), pagina=2)
+    assert vistos[-1]["itensPorPagina"] == "100" and vistos[-1]["siglaTribunal"] == "TJSP"
+    assert pg.tem_mais is True and pg.total == 200
+    _cliente(h).buscar_pagina(Filtros(texto="curatela"))
+    assert vistos[-1]["texto"] == "curatela" and vistos[-1]["itensPorPagina"] == "100"
+
+
+def test_422_mostra_mensagem_do_pje():
+    with pytest.raises(PjeErro) as e:
+        _cliente(lambda r: httpx.Response(422, json={"status": "error", "message": "Filtro ruim"})).buscar_pagina(Filtros())
+    assert "Filtro ruim" in e.value.mensagem

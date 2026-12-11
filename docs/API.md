@@ -134,8 +134,12 @@ Regras: `nome` obrigatório (mín. 3 letras). `oab_numero` só dígitos (pode se
 - Ordem: `data_disponibilizacao` desc, depois `id` desc.
 
 ### Detalhes da busca ao vivo (`/busca`)
-- Precisa de **pelo menos um** de: `nome`, `oab`, `parte`, `processo`; **ou** um período (`inicio`/`fim`) de no máximo 31 dias. Senão 422.
+Regras confirmadas na API real do PJe (10/12/2026):
+- Filtros que o PJe aceita sozinhos: `nome`, `oab` (+`uf`), `parte`, `processo` (com ou sem máscara), `tribunal`, `texto`.
+  `texto` é busca do próprio PJe no conteúdo da publicação.
+- Sem nenhum deles, só período: o PJe devolve **no máximo 5 itens por página** (`itens_por_pagina` = 5) e o
+  período precisa ter no máximo 31 dias (senão 422). Com algum filtro, `itens_por_pagina` = 100.
 - Sem `inicio`/`fim`: últimos 30 dias.
-- `texto` filtra no servidor o conteúdo devolvido pelo PJe (a API pública não tem busca por palavra). Com `texto`, `total` é o total **desta página filtrada** e `tem_mais` vem do PJe.
-- `itens_por_pagina` é fixo em 100 (limite do PJe).
-- Cada item retornado fica em cache no servidor, para que `.../salvar` funcione depois.
+- `total` é aproximado: o PJe limita a contagem em 10.000 e, filtrando só por tribunal, informa o tamanho da página.
+  Use `tem_mais` para decidir se mostra "Carregar mais".
+- Cada item retornado fica guardado no servidor, para que `.../salvar` funcione depois.

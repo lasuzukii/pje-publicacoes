@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import sqlite3
-import unicodedata
 from datetime import date, timedelta
 from typing import Any
 
@@ -16,19 +15,6 @@ PERIODO_PADRAO = 30
 
 class BuscaInvalida(ValueError):
     pass
-
-
-def _sem_acento(s: str) -> str:
-    return "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
-
-
-def contem_texto(item: dict[str, Any], texto: str) -> bool:
-    """Todas as palavras de `texto` aparecem no conteúdo (sem diferenciar acento/maiúscula)."""
-    alvo = _sem_acento(" ".join([
-        item["texto"], item["numero_processo"], item["numero_processo_mascara"], item["orgao"], item["classe"],
-        item["tipo_documento"], item["tipo_comunicacao"], " ".join(d["nome"] for d in item["destinatarios"]),
-    ]))
-    return all(p in alvo for p in _sem_acento(texto).split())
 
 
 def buscar_ao_vivo(
@@ -52,7 +38,7 @@ def buscar_ao_vivo(
         raise BuscaInvalida("A data inicial é depois da data final.")
     if oab and not uf:
         raise BuscaInvalida("Informe a UF da OAB.")
-    tem_pessoa = any(x.strip() for x in (nome, oab, parte, processo))
+    tem_pessoa = any(x.strip() for x in (nome, oab, parte, processo, texto, tribunal))
     if not inicio and not fim:
         fim = relogio.hoje()
         inicio = fim - timedelta(days=PERIODO_PADRAO - 1)
@@ -63,16 +49,15 @@ def buscar_ao_vivo(
     assert inicio and fim
     if not tem_pessoa and (fim - inicio).days + 1 > PERIODO_MAX_SEM_FILTRO:
         raise BuscaInvalida(
-            "Para buscar sem nome, OAB, parte ou processo, use um período de até 31 dias."
+            "Para buscar sem nome, OAB, parte, processo, texto ou tribunal, use um período de até 31 dias."
         )
     filtros = Filtros(
         nome_advogado=nome.strip(), numero_oab=oab.strip(), uf_oab=uf.strip(), nome_parte=parte.strip(),
-        numero_processo=processo.strip(), tribunal=tribunal.strip(), inicio=inicio, fim=fim,
+        numero_processo=processo.strip(), tribunal=tribunal.strip(), texto=texto.strip(), inicio=inicio, fim=fim,
     )
     pg = cliente.buscar_pagina(filtros, pagina)
     # guarda tudo o que veio para permitir "salvar no perfil" depois
     repo.salvar_publicacoes(conn, pg.itens)
-    itens = [i for i in pg.itens if contem_texto(i, texto)] if texto.strip() else pg.itens
-    itens = repo.anotar_salvas(conn, perfil_id, itens)
-    total = len(itens) if texto.strip() else pg.total
-    return {"itens": itens, "pagina": pagina, "itens_por_pagina": 100, "total": total, "tem_mais": pg.tem_mais}
+    itens = repo.anotar_salvas(conn, perfil_id, pg.itens)
+    return {"itens": itens, "pagina": pagina, "itens_por_pagina": filtros.itens_por_pagina(), "total": pg.total,
+            "tem_mais": pg.tem_mais}
