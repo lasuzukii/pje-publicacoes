@@ -17,8 +17,9 @@ def montar_email(
     data_br = date.fromisoformat(pub["data_disponibilizacao"]).strftime("%d/%m/%Y")
     proc = pub["numero_processo_mascara"] or pub["numero_processo"]
     assunto = f"Publicação do processo {proc} ({pub['tribunal']}, {data_br})"
-    remetente = f"{perfil['nome']} via Digníssimo Estagiário"
-    abertura = f"Olá! A pedido de {perfil['nome']}, encaminho a publicação abaixo."
+    papel = f"assistente virtual de {perfil['nome']}"
+    remetente = f"{e.nome}, {papel}"
+    abertura = f"Olá! Sou {e.nome}, {papel}, que pediu para lhe encaminhar esta publicação."
     partes = ", ".join(d["nome"] for d in pub["destinatarios"] if d.get("nome")) or "—"
     advs = ", ".join(
         f"{a['nome']} (OAB {a['numero_oab']}/{a['uf_oab']})" if a.get("numero_oab") else a["nome"]
@@ -41,7 +42,7 @@ def montar_email(
         texto += [f"Anotação: {pub['nota']}", ""]
     if pub.get("link"):
         texto += [f"Ver no PJe: {pub['link']}", ""]
-    texto += [f"Respeitosamente, {e.nome}", f"{e.titulo} de {perfil['nome']}", "Fonte: Comunica PJe / DJEN."]
+    texto += [f"Respeitosamente, {e.nome}", papel.capitalize(), "Fonte: Comunica PJe / DJEN."]
 
     tabela = "".join(
         f"<tr><td style='padding:3px 10px 3px 0;color:#666;vertical-align:top;white-space:nowrap'>{esc(k)}</td>"
@@ -50,7 +51,7 @@ def montar_email(
     )
     selo = layout_email.selo_prazo(prazo["rotulo"], "10px 0 0") if prazo else ""
     corpo = layout_email.moldura(e, (
-        layout_email.cabecalho(e, f"{e.titulo} de {perfil['nome']}", "Publicação encaminhada")
+        layout_email.cabecalho(e, papel.capitalize(), "Publicação encaminhada")
         + f"<div style='padding:16px'><p style='margin:0 0 12px'>{esc(abertura)}</p>"
         + (f"<p style='margin:0 0 12px;padding:10px;border-left:3px solid {e.cor};background:#fff'>"
            f"{esc(mensagem.strip())}</p>" if mensagem.strip() else "")
@@ -62,7 +63,7 @@ def montar_email(
         + (f"<a href='{esc(pub['link'])}' style='color:{e.cor}'>Ver no PJe</a>" if pub.get("link") else "")
         + "</div>"
         f"<p style='margin:16px 0 0'>Respeitosamente,<br><b>{esc(e.nome)}</b><br>"
-        f"<small style='color:#666'>{esc(e.titulo)} de {esc(perfil['nome'])}</small></p>"
+        f"<small style='color:#666'>{esc(papel.capitalize())}</small></p>"
         "<p style='color:#777;font-size:12px;margin-top:16px'>Fonte: Comunica PJe / DJEN. Prazos encontrados "
         "automaticamente no texto; confira a publicação original.</p></div>"
     ))

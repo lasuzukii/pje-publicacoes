@@ -9,6 +9,10 @@ from html import escape as esc
 from . import estagiarios
 from .estagiarios import Estagiario
 
+# Uma fonte só em tudo (app, PDF e e-mail): Nunito. Apple Mail/iOS carregam a fonte da web; o Gmail cai no Arial.
+FONTE = "'Nunito','Segoe UI',Arial,Helvetica,sans-serif"
+FONTE_URL = "https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&display=swap"
+
 _FOTO = (
     f"<img src='cid:{estagiarios.CID_FOTO}' width='40' height='40' alt='' "
     "style='display:block;width:40px;height:40px;max-width:40px;border-radius:50%;border:2px solid #fff'>"
@@ -32,8 +36,11 @@ def cabecalho(e: Estagiario, titulo: str, legenda: str) -> str:
 def moldura(e: Estagiario, conteudo: str) -> str:
     """Caixa externa do e-mail, na cor de fundo do estagiário."""
     return (
-        "<div style='font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;"
-        f"background:{e.fundo};border-radius:12px;overflow:hidden'>{conteudo}</div>"
+        "<!DOCTYPE html><html lang='pt-BR'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+        f"<link rel='stylesheet' href='{FONTE_URL}'></head><body style='margin:0;padding:0'>"
+        f"<div style='font-family:{FONTE};max-width:640px;margin:0 auto;"
+        f"background:{e.fundo};border-radius:12px;overflow:hidden'>{conteudo}</div></body></html>"
     )
 
 
