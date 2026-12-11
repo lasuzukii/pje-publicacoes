@@ -197,13 +197,18 @@ def test_pasta_com_resultado_da_busca_ao_vivo(client, perfil):
 
 def test_estagiario_no_perfil(client):
     p = client.post("/api/perfis", json={"nome": "Maria Souza"}).json()
-    assert p["estagiario"] == "otavio"
+    assert (p["estagiario_nome"], p["estagiario_icone"], p["estagiario_cor"]) == ("Pedro", "penteado", "marinho")
+    assert "estagiario" not in p
     url = f"/api/perfis/{p['id']}"
-    assert client.put(url, json={"nome": "Maria Souza", "estagiario": "beatriz"}).json()["estagiario"] == "beatriz"
-    assert client.put(url, json={"nome": "Maria Souza"}).json()["estagiario"] == "beatriz"  # ausente mantém
-    r = client.put(url, json={"nome": "Maria Souza", "estagiario": "zeca"})
-    assert r.status_code == 422 and r.json()["detail"]["codigo"] == "parametros_invalidos"
-    assert client.post("/api/perfis", json={"nome": "Ana Lima", "estagiario": "caio"}).json()["estagiario"] == "caio"
+    r = client.put(url, json={"nome": "Maria Souza", "estagiario_nome": "  Ana   Clara ", "estagiario_icone": "coque",
+                              "estagiario_cor": "terracota"}).json()
+    assert (r["estagiario_nome"], r["estagiario_icone"], r["estagiario_cor"]) == ("Ana Clara", "coque", "terracota")
+    r = client.put(url, json={"nome": "Maria Souza"}).json()  # ausente mantém
+    assert r["estagiario_nome"] == "Ana Clara" and r["estagiario_cor"] == "terracota"
+    assert client.put(url, json={"nome": "Maria Souza", "estagiario_nome": ""}).json()["estagiario_nome"] == "Pedro"
+    for ruim in ({"estagiario_icone": "moicano"}, {"estagiario_cor": "rosa"}, {"estagiario_nome": "x" * 31}):
+        r = client.put(url, json={"nome": "Maria Souza", **ruim})
+        assert r.status_code == 422 and r.json()["detail"]["codigo"] == "parametros_invalidos"
 
 
 def test_migracao_banco_antigo(tmp_path):
@@ -214,10 +219,13 @@ def test_migracao_banco_antigo(tmp_path):
     c = sqlite3.connect(db)
     c.execute("CREATE TABLE perfis (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, oab_numero TEXT NOT NULL DEFAULT '',"
               " oab_uf TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', receber_email INTEGER NOT NULL DEFAULT 1,"
-              " criado_em TEXT, ultima_sincronizacao TEXT)")
+              " estagiario TEXT NOT NULL DEFAULT 'otavio', criado_em TEXT, ultima_sincronizacao TEXT)")
+    c.execute("INSERT INTO perfis (nome, estagiario) VALUES ('Antiga', 'helena')")
     c.execute("INSERT INTO perfis (nome) VALUES ('Antigo')")
     c.commit(); c.close()
     iniciar_banco(db)
     iniciar_banco(db)  # rodar de novo não quebra
     c = sqlite3.connect(db)
-    assert c.execute("SELECT estagiario FROM perfis").fetchone()[0] == "otavio"
+    linhas = c.execute("SELECT estagiario_nome, estagiario_icone, estagiario_cor FROM perfis ORDER BY id").fetchall()
+    assert linhas == [("Helena", "chanel", "petroleo"), ("Otávio", "penteado", "marinho")]
+    assert "estagiario" not in [r[1] for r in c.execute("PRAGMA table_info(perfis)")]

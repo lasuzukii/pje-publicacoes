@@ -7,7 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-EstagiarioId = Literal["otavio", "beatriz", "caio", "helena", "joaquim"]
+IconeEstagiario = Literal["penteado", "coque", "cachos", "chanel", "careca"]
+CorEstagiario = Literal["marinho", "vinho", "verde", "petroleo", "ameixa", "grafite", "terracota", "oliva"]
 
 
 class PerfilEntrada(BaseModel):
@@ -16,7 +17,20 @@ class PerfilEntrada(BaseModel):
     oab_uf: str = Field(default="", max_length=2)
     email: str = Field(default="", max_length=200)
     receber_email: bool = True
-    estagiario: EstagiarioId | None = None  # ausente: mantém o atual (no POST, "otavio")
+    # estagiário montado pelo usuário; ausente = mantém o atual (no POST: Pedro, penteado, marinho)
+    estagiario_nome: str | None = Field(default=None, max_length=60)
+    estagiario_icone: IconeEstagiario | None = None
+    estagiario_cor: CorEstagiario | None = None
+
+    @field_validator("estagiario_nome")
+    @classmethod
+    def _estagiario_nome(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = " ".join(v.split())
+        if len(v) > 30:
+            raise ValueError("O nome do estagiário pode ter até 30 caracteres.")
+        return v or "Pedro"
 
     @field_validator("nome")
     @classmethod

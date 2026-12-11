@@ -39,7 +39,7 @@ def test_envio_email_e_validacoes(app_factory, emails):
         assert r.status_code == 200 and r.json()["enviado_email_em"]
     para, assunto, texto, html, kw = emails[0]
     assert para == "m@ex.com" and assunto == "Chefe, 2 publicações hoje (1 com prazo ou audiência)"
-    assert kw["remetente"] == "Otávio, seu estagiário" and "Respeitosamente, Otávio" in texto
+    assert kw["remetente"] == "Pedro, seu estagiário" and "Respeitosamente, Pedro" in texto
     assert kw["imagens"]["foto-estagiario"][:4] == b"\x89PNG" and "cid:foto-estagiario" in html
     assert "quinta-feira, 10 de dezembro" in html
     assert "tutela" in texto.lower() and "#1E3A6E" in html
@@ -142,12 +142,21 @@ def test_assunto_e_voz_do_estagiario():
     assert assunto_email(3, 2) == "Chefe, 3 publicações hoje (2 com prazo ou audiência)"
     pub = {"tribunal": "TJSP", "tipo_comunicacao": "Intimação", "numero_processo_mascara": "1", "orgao": "Vara",
            "texto": "Designo audiência para 20/01/2027 às 14h.", "link": ""}
-    remetente, assunto, texto, html = corpo_email({"nome": "M", "estagiario": "helena"},
+    remetente, assunto, texto, html = corpo_email({"nome": "M", "estagiario_nome": "Helena", "estagiario_icone": "chanel", "estagiario_cor": "petroleo"},
                                                   {"data": "2026-12-10", "publicacoes": [pub, {**pub, "texto": "Nada."}]})
     assert remetente == "Helena, sua estagiária" and "Sua estagiária" in html and assunto == "Chefe, 2 publicações hoje (1 com prazo ou audiência)"
     assert "Audiência: 20/01/2027 às 14h · confira no texto" in texto and "#0F6670" in html and "#FFF4DC" in html
-    remetente, assunto, _, _ = corpo_email({"nome": "M", "estagiario": None}, {"data": "2026-12-10", "publicacoes": []})
-    assert remetente.startswith("Otávio") and assunto == "Chefe, nada novo hoje"
+    remetente, assunto, _, _ = corpo_email({"nome": "M", "estagiario_icone": "x"}, {"data": "2026-12-10", "publicacoes": []})
+    assert remetente == "Pedro, seu estagiário" and assunto == "Chefe, nada novo hoje"
+
+
+def test_todas_as_fotos_existem():
+    from app.services.estagiarios import CORES, ICONES, Estagiario
+
+    for icone in ICONES:
+        for cor in CORES:
+            foto = Estagiario("X", icone, cor).foto_png()
+            assert foto and foto[:4] == b"\x89PNG", (icone, cor)
 
 
 def test_destaques():
