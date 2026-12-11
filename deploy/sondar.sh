@@ -22,7 +22,8 @@ except Exception:
 if isinstance(d,dict) and "items" in d:
     its=d["items"] or []
     ids=[i.get("id") for i in its[:2]]
-    print(f"{nome:42} HTTP {code} | count={d.get(\"count\")} itens={len(its)} ids={ids}")
+    c=d.get("count")
+    print(f"{nome:42} HTTP {code} | count={c} itens={len(its)} ids={ids}")
 else:
     print(f"{nome:42} HTTP {code} | {json.dumps(d,ensure_ascii=False)[:200]}")
 ' "$nome" "$code"
