@@ -36,6 +36,10 @@ class Config:
     pje_fonte: str  # "api" (padrão) ou "fixtures" (dados de exemplo, sem rede)
 
     @property
+    def anexos_dir(self) -> str:
+        return os.environ.get("ANEXOS_DIR") or str(Path(self.db_path).resolve().parent / "anexos")
+
+    @property
     def smtp_ativo(self) -> bool:
         return bool(self.smtp_host and self.smtp_remetente)
 

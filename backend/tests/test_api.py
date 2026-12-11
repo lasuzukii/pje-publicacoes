@@ -285,3 +285,32 @@ def test_migracao_calcula_prazo_de_publicacoes_antigas(tmp_path):
     iniciar_banco(db)
     c = sqlite3.connect(db)
     assert c.execute("SELECT prazo_rotulo, prazo_calculado FROM publicacoes").fetchone() == ("Prazo: 5 dias", 1)
+
+
+def test_anexos(client, perfil):
+    base = f"/api/perfis/{perfil['id']}/publicacoes"
+    r = client.post(f"{base}/900001/anexos", files={"arquivo": ("foto do despacho.jpg", b"\xff\xd8\xffJPEG", "image/jpeg")})
+    assert r.status_code == 201, r.text
+    a = r.json()
+    assert a["nome"] == "foto do despacho.jpg" and a["tipo"] == "image/jpeg" and a["tamanho"] == 7
+    client.post(f"{base}/900001/anexos", files={"arquivo": ("../../peticao.pdf", b"%PDF-1.4", "application/pdf")})
+    pub = client.get(f"{base}/900001").json()
+    assert [x["nome"] for x in pub["anexos"]] == ["foto do despacho.jpg", "peticao.pdf"]
+    assert client.get(base).json()["itens"][-1]["anexos"] is not None
+    r = client.get(f"{base}/900001/anexos/{a['id']}")
+    assert r.status_code == 200 and r.content == b"\xff\xd8\xffJPEG" and "foto" in r.headers["content-disposition"]
+    assert client.post(f"{base}/900001/anexos", files={"arquivo": ("virus.exe", b"MZ", "x")}).status_code == 422
+    assert client.post(f"{base}/900001/anexos", files={"arquivo": ("vazio.txt", b"", "text/plain")}).status_code == 422
+    grande = b"0" * (10 * 1024 * 1024 + 1)
+    r = client.post(f"{base}/900001/anexos", files={"arquivo": ("grande.pdf", grande, "application/pdf")})
+    assert r.status_code == 413 and r.json()["detail"]["codigo"] == "arquivo_grande"
+    assert client.delete(f"{base}/900001/anexos/{a['id']}").status_code == 204
+    assert client.get(f"{base}/900001/anexos/{a['id']}").status_code == 404
+    assert len(client.get(f"{base}/900001").json()["anexos"]) == 1
+    # anexar em resultado da busca ao vivo guarda no perfil
+    client.get("/api/busca", params={"nome": "pedro"})
+    r = client.post(f"{base}/900006/anexos", files={"arquivo": ("nota.txt", b"oi", "text/plain")})
+    assert r.status_code == 201 and client.get(f"{base}/900006").json()["salva"] is True
+    # sem chave não baixa
+    from fastapi.testclient import TestClient
+    assert TestClient(client.app).get(f"{base}/900001/anexos/1").status_code == 401

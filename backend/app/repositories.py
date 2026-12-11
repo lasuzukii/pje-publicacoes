@@ -181,6 +181,7 @@ def _pub(row: sqlite3.Row) -> dict[str, Any]:
         "nota": d["nota"] or "",
         "salva": bool(d["salva"]),
         "pastas": [int(x) for x in pastas.split(",")] if pastas else [],
+        "anexos": [],
         "prazo": None if not d.get("prazo_tipo") else {
             "tipo": d["prazo_tipo"], "rotulo": d["prazo_rotulo"], "data": d["prazo_data"],
             "estimada": bool(d["prazo_estimada"]),
@@ -190,7 +191,51 @@ def _pub(row: sqlite3.Row) -> dict[str, Any]:
 
 def obter_publicacao(conn: sqlite3.Connection, perfil_id: int, pub_id: int) -> dict[str, Any] | None:
     row = conn.execute(_PUB_SQL + " WHERE pub.id = :id", {"perfil": perfil_id, "id": pub_id}).fetchone()
-    return _pub(row) if row else None
+    return _com_anexos(conn, perfil_id, [_pub(row)])[0] if row else None
+
+
+def _com_anexos(conn: sqlite3.Connection, perfil_id: int, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    if not itens:
+        return itens
+    marcas = ",".join("?" * len(itens))
+    por_pub: dict[int, list[dict[str, Any]]] = {}
+    for r in conn.execute(
+        f"SELECT id, publicacao_id, nome, tipo, tamanho, criado_em FROM anexos WHERE perfil_id=?"
+        f" AND publicacao_id IN ({marcas}) ORDER BY id",
+        (perfil_id, *[i["id"] for i in itens]),
+    ):
+        d = dict(r)
+        por_pub.setdefault(d.pop("publicacao_id"), []).append(d)
+    for i in itens:
+        i["anexos"] = por_pub.get(i["id"], [])
+    return itens
+
+
+def listar_anexos(conn: sqlite3.Connection, perfil_id: int, pub_id: int) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT * FROM anexos WHERE perfil_id=? AND publicacao_id=? ORDER BY id", (perfil_id, pub_id)
+    ).fetchall()
+
+
+def obter_anexo(conn: sqlite3.Connection, perfil_id: int, pub_id: int, anexo_id: int) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT * FROM anexos WHERE id=? AND perfil_id=? AND publicacao_id=?", (anexo_id, perfil_id, pub_id)
+    ).fetchone()
+
+
+def criar_anexo(conn: sqlite3.Connection, perfil_id: int, pub_id: int, nome: str, tipo: str, tamanho: int,
+                arquivo: str, agora: str) -> int:
+    cur = conn.execute(
+        "INSERT INTO anexos (perfil_id, publicacao_id, nome, tipo, tamanho, arquivo, criado_em) VALUES (?,?,?,?,?,?,?)",
+        (perfil_id, pub_id, nome, tipo, tamanho, arquivo, agora),
+    )
+    conn.commit()
+    return int(cur.lastrowid)  # type: ignore[arg-type]
+
+
+def apagar_anexo(conn: sqlite3.Connection, anexo_id: int) -> None:
+    conn.execute("DELETE FROM anexos WHERE id=?", (anexo_id,))
+    conn.commit()
 
 
 def anotar_salvas(conn: sqlite3.Connection, perfil_id: int | None, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -210,7 +255,7 @@ def anotar_salvas(conn: sqlite3.Connection, perfil_id: int | None, itens: list[d
             "SELECT pasta_id FROM pasta_publicacao WHERE perfil_id=? AND publicacao_id=? ORDER BY pasta_id",
             (perfil_id, i["id"]))] if e is not None else []
         saida.append({**i, "lida": bool(e and e["lida"]), "favorita": bool(e and e["favorita"]),
-                      "nota": (e["nota"] if e else "") or "", "salva": e is not None, "pastas": pastas,
+                      "nota": (e["nota"] if e else "") or "", "salva": e is not None, "pastas": pastas, "anexos": [],
                       "prazo": prazo_info(i["texto"], i["data_disponibilizacao"])})
     return saida
 
@@ -288,7 +333,7 @@ def buscar_publicacoes(
     args["lim"] = itens_por_pagina
     args["off"] = (pagina - 1) * itens_por_pagina
     rows = conn.execute(base + f" ORDER BY {ordenacao} LIMIT :lim OFFSET :off", args)
-    itens = [_pub(r) for r in rows]
+    itens = _com_anexos(conn, perfil_id, [_pub(r) for r in rows])
     return {"itens": itens, "pagina": pagina, "itens_por_pagina": itens_por_pagina, "total": total,
             "tem_mais": pagina * itens_por_pagina < total}
 
@@ -328,7 +373,7 @@ def publicacoes_por_ids(conn: sqlite3.Connection, perfil_id: int, ids: list[int]
     marcas = ",".join(f":i{n}" for n in range(len(ids)))
     args: dict[str, Any] = {"perfil": perfil_id, **{f"i{n}": v for n, v in enumerate(ids)}}
     sql = _PUB_SQL + f" WHERE pub.id IN ({marcas}) ORDER BY pub.data_disponibilizacao DESC, pub.id DESC"
-    return [_pub(r) for r in conn.execute(sql, args)]
+    return _com_anexos(conn, perfil_id, [_pub(r) for r in conn.execute(sql, args)])
 
 
 # ------------------------------------------------------------------- resumos

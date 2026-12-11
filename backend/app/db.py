@@ -92,6 +92,19 @@ CREATE TABLE IF NOT EXISTS pasta_publicacao (
     FOREIGN KEY (perfil_id, publicacao_id) REFERENCES perfil_publicacao(perfil_id, publicacao_id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS anexos (     -- fotos e documentos do comentário de uma publicação
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    perfil_id INTEGER NOT NULL,
+    publicacao_id INTEGER NOT NULL,
+    nome TEXT NOT NULL,
+    tipo TEXT NOT NULL,
+    tamanho INTEGER NOT NULL,
+    arquivo TEXT NOT NULL,              -- nome do arquivo em disco (pasta de anexos)
+    criado_em TEXT NOT NULL,
+    FOREIGN KEY (perfil_id, publicacao_id) REFERENCES perfil_publicacao(perfil_id, publicacao_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_anexos_pub ON anexos(perfil_id, publicacao_id);
+
 CREATE TABLE IF NOT EXISTS execucoes_perfil (   -- resumo automático já rodou para o perfil neste dia
     perfil_id INTEGER NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,
     data TEXT NOT NULL,
