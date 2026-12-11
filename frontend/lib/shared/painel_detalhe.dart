@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models/publicacao.dart';
 import '../features/publicacoes/publicacao_detalhe_page.dart';
+import 'widgets/acao_topo.dart';
 import 'widgets/divisao_arrastavel.dart';
 import 'widgets/estados.dart';
 
@@ -96,7 +97,14 @@ class _ListaComDetalheState extends State<ListaComDetalhe> {
           painel: _painel,
           child: DivisaoArrastavel(
             nome: 'lista-detalhe',
-            esquerda: widget.lista,
+            // Larga o bastante para os botões do topo mostrarem o nome.
+            fracaoInicial: .45,
+            esquerda: LayoutBuilder(
+              builder: (context, c) => RotulosTopo(
+                cabem: c.maxWidth >= RotulosTopo.larguraMinima,
+                child: widget.lista,
+              ),
+            ),
             direita: ListenableBuilder(
               listenable: _painel,
               builder: (context, _) {

@@ -136,6 +136,17 @@ void main() {
             )
             .first,
       );
+      // Longe da barra de baixo, para o toque não cair nela.
+      await tester.drag(
+        find
+            .descendant(
+              of: find.byType(PerfilPage),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+        const Offset(0, -200),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Escuro'));
       await tester.pumpAndSettle();
       expect(sessao.modoTema, ThemeMode.dark);
@@ -158,6 +169,41 @@ void main() {
       await tester.drag(divisao, const Offset(150, 0));
       await tester.pumpAndSettle();
       expect(tester.getCenter(divisao).dx, greaterThan(antes + 100));
+    });
+
+    testWidgets('computador: barra da tela fica na coluna da lista', (
+      tester,
+    ) async {
+      await montarApp(tester, tamanho: computador);
+      final divisao = tester
+          .getCenter(find.byKey(const Key('divisao-lista-detalhe')))
+          .dx;
+      for (final acao in [
+        find.byKey(const Key('resumo-atualizar-topo')),
+        find.byTooltip('Mais opções'),
+      ]) {
+        expect(tester.getCenter(acao.first).dx, lessThan(divisao));
+      }
+      // A publicação aberta fica à direita, com as ações dela.
+      await tester.tap(find.byKey(const Key('marca-nova')).first);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getCenter(find.byKey(const Key('detalhe-compartilhar'))).dx,
+        greaterThan(divisao),
+      );
+    });
+
+    testWidgets('Exportar baixa o documento original', (tester) async {
+      final arquivos = <(String, List<int>)>[];
+      await montarApp(tester, arquivosGerados: arquivos);
+      await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
+      await tester.tap(find.byKey(const Key('detalhe-compartilhar')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('exportar-original')));
+      await tester.pumpAndSettle();
+      expect(arquivos, hasLength(1));
+      expect(arquivos.single.$1, startsWith('original-'));
+      expect(arquivos.single.$1, endsWith('.pdf'));
     });
   });
 }

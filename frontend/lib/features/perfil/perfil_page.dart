@@ -44,22 +44,6 @@ class _PerfilPageState extends State<PerfilPage> {
     }
   }
 
-  Future<void> _emailTeste() async {
-    final sessao = context.read<SessaoController>();
-    try {
-      await sessao.repo.enviarEmailTeste(sessao.perfil.email);
-      if (mounted) {
-        mostrarAviso(
-          context,
-          'E-mail de teste enviado para ${sessao.perfil.email}. '
-          'Confira a caixa de entrada (e o spam).',
-        );
-      }
-    } on ApiException catch (e) {
-      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
-    }
-  }
-
   Future<void> _escolherSincronizacao() async {
     final dias = await showDialog<int>(
       context: context,
@@ -240,16 +224,6 @@ class _PerfilPageState extends State<PerfilPage> {
               enabled: !_sincronizando && !sessao.offline,
               onTap: _escolherSincronizacao,
             ),
-            if (perfil.email.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.mark_email_read_outlined),
-                title: const Text('Enviar e-mail de teste'),
-                subtitle: Text(
-                  'Confere se o resumo da manhã chega em ${perfil.email}',
-                ),
-                enabled: !sessao.offline,
-                onTap: _emailTeste,
-              ),
             const Divider(),
             if (outros.isNotEmpty) ...[
               Padding(

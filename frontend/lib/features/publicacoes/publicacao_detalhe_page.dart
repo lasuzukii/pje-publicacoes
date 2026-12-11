@@ -21,6 +21,7 @@ import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/publicacao_card.dart';
 import '../../shared/widgets/salvar.dart';
 import '../exportar/exportador_pdf.dart';
+import '../exportar/pdf_publicacoes.dart';
 import '../sessao/sessao_controller.dart';
 import 'anexos.dart';
 import 'detalhe_widgets.dart';
@@ -316,7 +317,29 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     _p,
     gerarPdf: _baixarPdf,
     podeCompartilharPdf: ExportadorPdf.de(context).podeCompartilhar,
+    baixarOriginal: _perfilId == null ? null : _baixarOriginal,
   );
+
+  /// PDF oficial da comunicação (o mesmo que vai na pasta `originais/` do
+  /// ZIP). Precisa de internet na 1ª vez; depois o servidor guarda.
+  Future<void> _baixarOriginal() async {
+    final id = _perfilId;
+    if (id == null) return;
+    final exportador = ExportadorPdf.de(context);
+    mostrarAviso(context, 'Baixando o documento original...');
+    try {
+      final bytes = await _sessao.repo.baixarOriginal(id, _p.id);
+      if (!mounted) return;
+      await exportador.arquivo(
+        context,
+        bytes,
+        'original-${PdfPublicacoes.nomeArquivoPublicacao(_p)}',
+        tipo: 'application/pdf',
+      );
+    } on ApiException catch (e) {
+      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
+    }
+  }
 
   Future<void> _copiarProcesso() async {
     await Clipboard.setData(ClipboardData(text: _p.processo));

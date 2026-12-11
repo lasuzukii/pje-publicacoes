@@ -132,38 +132,40 @@ class _PublicacoesPageState extends State<PublicacoesPage>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Buscar'),
-        actions: [
-          const BotaoAjuda(falas: Ajudas.buscar),
-          // No computador não há "puxar para baixo": botão Atualizar.
-          if (telaLarga(context))
+    // No computador, a barra fica na coluna da lista; a publicação
+    // aberta ocupa a coluna da direita com as ações dela.
+    return ListaComDetalhe(
+      lista: Scaffold(
+        appBar: AppBar(
+          title: const Text('Buscar'),
+          actions: [
+            const BotaoAjuda(falas: Ajudas.buscar),
+            // No computador não há "puxar para baixo": botão Atualizar.
+            if (telaLarga(context))
+              AcaoTopo(
+                key: const Key('publicacoes-atualizar-topo'),
+                icone: Icons.refresh,
+                rotulo: 'Atualizar',
+                dica: 'Procurar publicações novas',
+                aoTocar: _sincronizando ? null : _atualizar,
+              ),
             AcaoTopo(
-              key: const Key('publicacoes-atualizar-topo'),
-              icone: Icons.refresh,
-              rotulo: 'Atualizar',
-              dica: 'Procurar publicações novas',
-              aoTocar: _sincronizando ? null : _atualizar,
+              icone: Icons.picture_as_pdf_outlined,
+              rotulo: 'PDF',
+              dica: 'Baixar PDF desta lista',
+              aoTocar: _baixarPdf,
             ),
-          AcaoTopo(
-            icone: Icons.picture_as_pdf_outlined,
-            rotulo: 'PDF',
-            dica: 'Baixar PDF desta lista',
-            aoTocar: _baixarPdf,
-          ),
-          BotaoSelecionar(selecao: _selecao),
-          const SizedBox(width: 4),
-        ],
-      ),
-      bottomNavigationBar: BarraSelecao(
-        selecao: _selecao,
-        titulo: 'Publicações selecionadas',
-        todas: () => _lista.itens,
-        aoAlterar: (novas) => novas.forEach(_lista.substituir),
-      ),
-      body: ListaComDetalhe(
-        lista: LarguraLimitada(
+            BotaoSelecionar(selecao: _selecao),
+            const SizedBox(width: 4),
+          ],
+        ),
+        bottomNavigationBar: BarraSelecao(
+          selecao: _selecao,
+          titulo: 'Publicações selecionadas',
+          todas: () => _lista.itens,
+          aoAlterar: (novas) => novas.forEach(_lista.substituir),
+        ),
+        body: LarguraLimitada(
           child: Column(
             children: [
               _filtros(context),
