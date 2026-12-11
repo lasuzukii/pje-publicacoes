@@ -254,7 +254,7 @@ Todo perfil já vem com as pastas **Audiência, Citação, Intimação, Notifica
 em Salvas (cores da paleta de pastas). Perfis existentes ganham as que faltarem uma única vez (pastas com o mesmo nome,
 sem diferenciar acento, não são duplicadas); se a pessoa apagar uma, ela não volta. Nada é salvo automaticamente:
 a publicação só entra numa pasta quando a pessoa coloca. O app mostra as pastas da publicação como etiquetas e filtra
-pela aba Publicações com o `pasta_id` que já existe. (Não há campo `rotulos` nem filtro `rotulo`.)
+pela aba Buscar com o `pasta_id` que já existe. (Não há campo `rotulos` nem filtro `rotulo`.)
 
 ### Documento original
 `GET /api/perfis/{id}/publicacoes/{pub_id}/original` (exige `X-API-Key`) devolve o PDF oficial da comunicação, com
