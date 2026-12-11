@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS publicacoes (
     prazo_data TEXT,
     prazo_estimada INTEGER,
     prazo_calculado INTEGER NOT NULL DEFAULT 0,
+    rotulos TEXT,
     criado_em TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_pub_data ON publicacoes(data_disponibilizacao);
@@ -164,6 +165,17 @@ def _migrar(conn: sqlite3.Connection) -> None:
             (info and info["tipo"], info and info["rotulo"], info and info["data"],
              None if not info else int(info["estimada"]), r["id"]),
         )
+    if "rotulos" not in col_pub:
+        conn.execute("ALTER TABLE publicacoes ADD COLUMN rotulos TEXT")
+    from .services.estagiarios import rotulos
+
+    tipo_com = "tipo_comunicacao" if "tipo_comunicacao" in col_pub else "''"
+    tipo_doc = "tipo_documento" if "tipo_documento" in col_pub else "''"
+    for r in conn.execute(
+        f"SELECT id, {tipo_com} AS com, {tipo_doc} AS doc, texto FROM publicacoes WHERE rotulos IS NULL"
+    ).fetchall():
+        ids = rotulos(r["com"], r["doc"], r["texto"])
+        conn.execute("UPDATE publicacoes SET rotulos=? WHERE id=?", (_rotulos_csv(ids), r["id"]))
     if "estagiario" in colunas:  # versão com personagens fixos: converte e remove o campo antigo
         from .services.estagiarios import MIGRACAO
 
@@ -181,3 +193,8 @@ def fechar_ao_fim(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
         yield conn
     finally:
         conn.close()
+
+
+def _rotulos_csv(ids: list[str]) -> str:
+    """Guarda como ",audiencia,citacao," para filtrar com LIKE '%,id,%'."""
+    return "," + ",".join(ids) + "," if ids else ""

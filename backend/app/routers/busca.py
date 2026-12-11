@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query
 
 from .. import repositories as repo
 from ..deps import get_conn, get_estado, invalido, nao_encontrado
+from ..schemas import Rotulo
 from ..services.busca import BuscaInvalida, buscar_ao_vivo
 
 router = APIRouter(tags=["busca"])
@@ -26,6 +27,7 @@ def busca(
     texto: str = "",
     pagina: int = Query(1, ge=1, le=50),
     ordem: Literal["data_desc", "data_asc", "prazo"] = "data_desc",
+    rotulo: Rotulo = None,
     conn=Depends(get_conn),
     estado=Depends(get_estado),
 ):
@@ -35,6 +37,7 @@ def busca(
         return buscar_ao_vivo(
             conn, estado.cliente, estado.relogio, perfil_id=perfil_id, nome=nome, oab=oab, uf=uf, parte=parte,
             processo=processo, tribunal=tribunal, inicio=inicio, fim=fim, texto=texto, pagina=pagina, ordem=ordem,
+            rotulo=rotulo or "",
         )
     except BuscaInvalida as e:
         raise invalido(str(e)) from e

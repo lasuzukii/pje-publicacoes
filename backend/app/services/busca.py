@@ -44,6 +44,7 @@ def buscar_ao_vivo(
     texto: str = "",
     pagina: int = 1,
     ordem: str = "data_desc",
+    rotulo: str = "",
 ) -> dict[str, Any]:
     if inicio and fim and inicio > fim:
         raise BuscaInvalida("A data inicial é depois da data final.")
@@ -70,5 +71,7 @@ def buscar_ao_vivo(
     # guarda tudo o que veio para permitir "salvar no perfil" depois
     repo.salvar_publicacoes(conn, pg.itens)
     itens = ordenar(repo.anotar_salvas(conn, perfil_id, pg.itens), ordem, relogio.hoje().isoformat())
+    if rotulo:  # o PJe não filtra por rótulo: vale para a página buscada
+        itens = [i for i in itens if rotulo in i["rotulos"]]
     return {"itens": itens, "pagina": pagina, "itens_por_pagina": filtros.itens_por_pagina(), "total": pg.total,
             "tem_mais": pg.tem_mais}

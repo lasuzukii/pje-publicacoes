@@ -255,3 +255,8 @@ def test_encaminhar_publicacao(app_factory, emails):
         assert c.post(f"{base}/encaminhar", json={"para": ["nao-email"]}).status_code == 422
         assert c.post(f"{base}/encaminhar", json={"para": []}).status_code == 422
         assert c.post(f"/api/perfis/{pid}/publicacoes/1/encaminhar", json={"para": ["a@b.com"]}).status_code == 404
+
+
+def test_saudacao_sem_bom_dia():
+    _, _, texto, html = corpo_email({"nome": "Dr. Otávio Lima"}, {"data": "2026-12-10", "publicacoes": []})
+    assert texto.startswith("Olá, doutor Otávio!") and "Bom dia" not in texto and "Bom dia" not in html
