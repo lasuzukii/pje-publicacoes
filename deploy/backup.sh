@@ -20,5 +20,6 @@ ENVIAR=("$ARQ.gz")
 [ -f "$DEST/anexos-$DIA.tar.gz" ] && ENVIAR+=("$DEST/anexos-$DIA.tar.gz")
 /opt/pje-app/venv/bin/python /opt/pje-app/src/deploy/enviar_backup_s3.py "${ENVIAR[@]}" \
   || echo "Aviso: não consegui enviar o backup para o S3 (a cópia local foi feita)."
+# (sem anexos ainda, o ls não acha nada: isso não é erro)
 ls -1t "$DEST"/pje-*.db.gz | tail -n +15 | xargs -r rm -f
-ls -1t "$DEST"/anexos-*.tar.gz 2>/dev/null | tail -n +15 | xargs -r rm -f
+{ ls -1t "$DEST"/anexos-*.tar.gz 2>/dev/null || true; } | tail -n +15 | xargs -r rm -f
