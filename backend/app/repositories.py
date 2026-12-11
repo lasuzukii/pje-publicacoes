@@ -36,8 +36,10 @@ def obter_perfil(conn: sqlite3.Connection, perfil_id: int) -> dict[str, Any] | N
 
 def criar_perfil(conn: sqlite3.Connection, dados: dict[str, Any], agora: str) -> int:
     cur = conn.execute(
-        "INSERT INTO perfis (nome, oab_numero, oab_uf, email, receber_email, criado_em) VALUES (?,?,?,?,?,?)",
-        (dados["nome"], dados["oab_numero"], dados["oab_uf"], dados["email"], int(dados["receber_email"]), agora),
+        "INSERT INTO perfis (nome, oab_numero, oab_uf, email, receber_email, estagiario, criado_em)"
+        " VALUES (?,?,?,?,?,?,?)",
+        (dados["nome"], dados["oab_numero"], dados["oab_uf"], dados["email"], int(dados["receber_email"]),
+         dados.get("estagiario") or "otavio", agora),
     )
     conn.commit()
     return int(cur.lastrowid)  # type: ignore[arg-type]
@@ -45,8 +47,10 @@ def criar_perfil(conn: sqlite3.Connection, dados: dict[str, Any], agora: str) ->
 
 def atualizar_perfil(conn: sqlite3.Connection, perfil_id: int, dados: dict[str, Any]) -> None:
     conn.execute(
-        "UPDATE perfis SET nome=?, oab_numero=?, oab_uf=?, email=?, receber_email=? WHERE id=?",
-        (dados["nome"], dados["oab_numero"], dados["oab_uf"], dados["email"], int(dados["receber_email"]), perfil_id),
+        "UPDATE perfis SET nome=?, oab_numero=?, oab_uf=?, email=?, receber_email=?,"
+        " estagiario=COALESCE(?, estagiario) WHERE id=?",
+        (dados["nome"], dados["oab_numero"], dados["oab_uf"], dados["email"], int(dados["receber_email"]),
+         dados.get("estagiario"), perfil_id),
     )
     conn.commit()
 

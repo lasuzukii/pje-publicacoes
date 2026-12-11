@@ -102,6 +102,18 @@ jobs:
           path: |
             DignissimoEstagiario-Setup-*.exe
             DignissimoEstagiario-*-windows-portatil.zip
+      - name: Atualizar versão de teste (Release "teste")
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: teste
+          name: Versão de teste (última compilação)
+          prerelease: true
+          target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
+          body: Compilação automática mais recente (main ou PR). Não é a versão oficial.
+          files: |
+            DignissimoEstagiario-Setup-*.exe
+            DignissimoEstagiario-*-windows-portatil.zip
       - name: Publicar Release (tags v*)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -129,8 +141,14 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      - name: Chave de assinatura fixa (atualizações instalam por cima)
+        run: mkdir -p ~/.android && cp ../deploy/android/debug.keystore ~/.android/debug.keystore
       - run: flutter pub get
       - run: flutter build apk --release
+      - name: Conferir assinatura
+        run: |
+          APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
+          $APKSIGNER verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -i "SHA-256"
       - name: Versão
         id: versao
         run: |
@@ -140,6 +158,16 @@ jobs:
         with:
           name: DignissimoEstagiario-android-${{ steps.versao.outputs.v }}
           path: DignissimoEstagiario-*.apk
+      - name: Atualizar versão de teste (Release "teste")
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: teste
+          name: Versão de teste (última compilação)
+          prerelease: true
+          target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
+          body: Compilação automática mais recente (main ou PR). Não é a versão oficial.
+          files: DignissimoEstagiario-*.apk
       - name: Publicar Release (tags v*)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
