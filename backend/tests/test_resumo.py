@@ -89,3 +89,42 @@ def test_falha_de_um_perfil_nao_para_os_outros(tmp_path, relogio, emails):
     # com erro, o dia não é marcado como concluído (tenta de novo mais tarde)
     from app import repositories as repo
     assert repo.execucao_feita(conn, "2026-12-10") is False
+
+
+def test_email_teste(app_factory, emails):
+    from app.services.email import EmailErro
+
+    with TestClient(app_factory(), headers={"X-API-Key": CHAVE}) as c:
+        assert c.post("/api/email/teste", params={"para": "a@b.com"}).status_code == 422
+    with TestClient(app_factory(smtp_host="smtp.x", smtp_remetente="app@x.com"), headers={"X-API-Key": CHAVE}) as c:
+        assert c.post("/api/email/teste", params={"para": "x"}).status_code == 422
+        r = c.post("/api/email/teste", params={"para": "a@b.com"})
+        assert r.status_code == 200 and emails[-1][0] == "a@b.com"
+        def falha(*a):
+            raise EmailErro("senha errada")
+        c.app.state.enviador = falha
+        r = c.post("/api/email/teste", params={"para": "a@b.com"})
+        assert r.status_code == 502 and r.json()["detail"]["codigo"] == "email_falhou"
+
+
+def test_enviar_email_smtp_real_falha_de_conexao(tmp_path):
+    import pytest
+    from app.services.email import EmailErro, enviar_email
+    from tests.conftest import make_config
+
+    cfg = make_config(tmp_path, smtp_host="127.0.0.1", smtp_port=1, smtp_remetente="a@b.com")
+    with pytest.raises(EmailErro):
+        enviar_email(cfg, "x@y.com", "a", "b", "<p>c</p>")
+
+
+def test_limpeza_apaga_so_buscas_nao_salvas(client, perfil):
+    from app import repositories as repo
+    from app.db import conectar
+
+    client.get("/api/busca", params={"nome": "pedro"})  # 900006 entra só como resultado de busca
+    conn = conectar(client.app.state.config.db_path)
+    assert repo.limpar_buscas_antigas(conn, "2000-01-01 00:00:00") == 0
+    assert repo.limpar_buscas_antigas(conn, "2999-01-01 00:00:00") == 1  # só a 900006
+    assert conn.execute("SELECT COUNT(*) FROM publicacoes").fetchone()[0] == 5
+    url = f"/api/perfis/{perfil['id']}/publicacoes"
+    assert client.get(url, params={"q": "urgencia"}).json()["total"] == 1  # índice intacto

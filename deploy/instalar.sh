@@ -77,8 +77,29 @@ ReadWritePaths=$DADOS
 [Install]
 WantedBy=multi-user.target
 UNIT
+cat > /etc/systemd/system/pje-backup.service <<UNIT
+[Unit]
+Description=PJe Publicações - cópia de segurança do banco
+
+[Service]
+Type=oneshot
+User=$USUARIO
+ExecStart=/bin/bash $SRC/deploy/backup.sh
+UNIT
+cat > /etc/systemd/system/pje-backup.timer <<UNIT
+[Unit]
+Description=Backup diário do PJe Publicações (03:30)
+
+[Timer]
+OnCalendar=*-*-* 06:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
 systemctl daemon-reload
 systemctl enable -q pje-backend
+systemctl enable -q --now pje-backup.timer
 systemctl restart pje-backend
 
 passo "6/7 Nginx (porta 80)"

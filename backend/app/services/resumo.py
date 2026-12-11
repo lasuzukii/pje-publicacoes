@@ -16,6 +16,7 @@ from .sync import sincronizar_perfil
 
 log = logging.getLogger(__name__)
 DIAS_SINCRONIZACAO_DIARIA = 3
+DIAS_GUARDAR_BUSCAS = 30  # resultados de busca ao vivo não salvos em perfil são apagados depois disso
 
 Enviador = Callable[[Config, str, str, str, str], None]
 
@@ -114,6 +115,14 @@ def rodar_resumo_diario(
         except Exception as e:  # noqa: BLE001
             log.exception("Falha no resumo do perfil %s", perfil["id"])
             resultado[perfil["id"]] = f"erro: {e}"
+    try:
+        from datetime import timedelta
+
+        limite = (relogio.agora() - timedelta(days=DIAS_GUARDAR_BUSCAS)).strftime("%Y-%m-%d %H:%M:%S")
+        apagadas = repo.limpar_buscas_antigas(conn, limite)
+        log.info("Limpeza: %s resultados antigos de busca apagados", apagadas)
+    except Exception:  # noqa: BLE001
+        log.exception("Falha na limpeza de buscas antigas")
     if not any(v.startswith("erro") for v in resultado.values()):
         repo.registrar_execucao(conn, hoje.isoformat(), relogio.agora_iso())
     return resultado

@@ -22,6 +22,7 @@ Todo erro devolve status HTTP ≠ 2xx e o corpo:
 | 404 | `nao_encontrado` | Perfil/publicação não existe | "Não encontrado" |
 | 422 | `parametros_invalidos` | Filtro inválido (ex.: `inicio` > `fim`, busca sem filtro) | a `mensagem` do servidor |
 | 503 | `pje_limite` | PJe devolveu 429 mesmo após novas tentativas | "O PJe pediu para esperar. Tente em instantes." |
+| 502 | `email_falhou` | SMTP recusou (senha errada, servidor fora) | a `mensagem` do servidor |
 | 502 | `pje_indisponivel` | PJe fora do ar / tempo esgotado / bloqueio de IP | a `mensagem` do servidor |
 
 Todo 422 (inclusive validação automática de campos) vem nesse mesmo formato, com uma `mensagem` legível.
@@ -71,12 +72,22 @@ Regras: `nome` obrigatório (mín. 3 letras). `oab_numero` só dígitos (pode se
   "lida": false,
   "favorita": false,
   "nota": "",
-  "salva": true
+  "salva": true,
+  "pastas": [3, 7]
 }
 ```
 - `lida`, `favorita`, `nota` são do perfil. Na busca ao vivo sem `perfil_id` vêm `false/false/""`.
-- `salva` = a publicação já está guardada no perfil.
+- `salva` = a publicação já está guardada no histórico do perfil (técnico; não é o "Salvas" da interface).
+- `favorita` = aparece na interface como **"Salva"** (estrela/marcador). Estar em qualquer pasta implica `favorita = true`;
+  `favorita = false` tira a publicação de todas as pastas.
+- `pastas` = ids das pastas onde a publicação está (pode ser vazia).
 - `polo`: `"A"` ativo, `"P"` passivo (ou vazio).
+
+### Pasta
+```json
+{ "id": 3, "nome": "Prazos urgentes", "cor": "#E53935", "total": 12, "criado_em": "2026-12-11T00:10:00-03:00" }
+```
+Nome único por perfil (sem diferenciar maiúsculas). `cor` opcional (`""` ou `#RRGGBB`).
 
 ### Pagina (lista paginada)
 ```json
@@ -120,13 +131,19 @@ Regras: `nome` obrigatório (mín. 3 letras). `oab_numero` só dígitos (pode se
 | PUT | `/api/perfis/{id}` | `PerfilEntrada` | `Perfil` |
 | DELETE | `/api/perfis/{id}` | — | `204` |
 | POST | `/api/perfis/{id}/sincronizar` | `dias` (1–90, padrão 30) | `Sincronizacao` |
-| GET | `/api/perfis/{id}/publicacoes` | `q`, `inicio`, `fim`, `tribunal`, `somente_nao_lidas`, `somente_favoritas`, `pagina` (1..), `itens_por_pagina` (1–100, padrão 20) | `Pagina` |
+| GET | `/api/perfis/{id}/publicacoes` | `q`, `inicio`, `fim`, `tribunal`, `somente_nao_lidas`, `somente_favoritas` (= "Salvas"), `pasta_id`, `sem_pasta` (salvas fora de qualquer pasta), `pagina` (1..), `itens_por_pagina` (1–100, padrão 20) | `Pagina` |
 | GET | `/api/perfis/{id}/publicacoes/{pub_id}` | — | `Publicacao` |
 | PATCH | `/api/perfis/{id}/publicacoes/{pub_id}` | `{ "lida"?: bool, "favorita"?: bool, "nota"?: str }` | `Publicacao` |
 | POST | `/api/perfis/{id}/publicacoes/{pub_id}/salvar` | — (a publicação precisa ter vindo de uma busca ao vivo recente) | `Publicacao` |
+| PUT | `/api/perfis/{id}/publicacoes/{pub_id}/pastas` | `{ "pastas": [3, 7] }` (lista completa; `[]` tira de todas). Funciona também com item da busca ao vivo (guarda no perfil). | `Publicacao` |
+| GET | `/api/perfis/{id}/pastas` | — | `[Pasta]` (ordem alfabética) |
+| POST | `/api/perfis/{id}/pastas` | `{ "nome": "...", "cor": "#RRGGBB" }` | `201 Pasta` (422 se o nome já existe) |
+| PUT | `/api/perfis/{id}/pastas/{pasta_id}` | `{ "nome": "...", "cor": "..." }` | `Pasta` |
+| DELETE | `/api/perfis/{id}/pastas/{pasta_id}` | — (as publicações continuam salvas) | `204` |
 | POST | `/api/perfis/{id}/publicacoes/marcar-todas-lidas` | `data` opcional | `{ "atualizadas": n }` |
 | GET | `/api/perfis/{id}/resumo` | `data` (padrão hoje no fuso do servidor) | `Resumo` |
 | POST | `/api/perfis/{id}/resumo/enviar` | `data` opcional | `Resumo` |
+| POST | `/api/email/teste` | `para` (e-mail) | `{ "enviado": true, "para": "..." }` |
 | GET | `/api/busca` | `perfil_id`, `nome`, `oab`, `uf`, `parte`, `processo`, `tribunal`, `inicio`, `fim`, `texto`, `pagina` | `Pagina` |
 
 ### Detalhes da busca no histórico (`/publicacoes`)

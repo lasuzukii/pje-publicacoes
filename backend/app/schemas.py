@@ -54,3 +54,28 @@ class MarcasEntrada(BaseModel):
     lida: bool | None = None
     favorita: bool | None = None
     nota: str | None = Field(default=None, max_length=5000)
+
+
+class PastaEntrada(BaseModel):
+    nome: str = Field(min_length=1, max_length=60)
+    cor: str = Field(default="", max_length=9)
+
+    @field_validator("nome")
+    @classmethod
+    def _nome(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("Dê um nome para a pasta.")
+        return v
+
+    @field_validator("cor")
+    @classmethod
+    def _cor(cls, v: str) -> str:
+        v = v.strip()
+        if v and not re.fullmatch(r"#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?", v):
+            raise ValueError("Cor inválida (use #RRGGBB).")
+        return v.upper()
+
+
+class PastasDaPublicacao(BaseModel):
+    pastas: list[int] = Field(default_factory=list, max_length=50)
