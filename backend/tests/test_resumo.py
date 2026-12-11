@@ -247,9 +247,9 @@ def test_encaminhar_publicacao(app_factory, emails):
         assert r.status_code == 200 and r.json() == {"enviado": True, "para": ["cliente@x.com", "socio@y.com"], "anexos": 1}
         para, assunto, texto, html, kw = emails[-1]
         assert para == "socio@y.com" and assunto.startswith("Publicação do processo 0001234-56.2026.8.26.0100 (TJSP")
-        assert kw["remetente"] == "Maria Souza via Digníssimo Estagiário" and kw["responder_para"] == "maria@ex.com"
+        assert kw["remetente"] == "Bia, assistente virtual de Maria Souza" and kw["responder_para"] == "maria@ex.com"
         assert kw["anexos"][0][0] == "doc.pdf" and "Veja o prazo." in texto and "Prazo: 15 dias" in texto
-        assert "nota interna" not in texto and "Sua estagiária de Maria Souza" in texto
+        assert "nota interna" not in texto and texto.startswith("Olá! Sou Bia, assistente virtual de Maria Souza")
         assert pub_texto_ausente(texto, html)
         r = c.post(f"{base}/encaminhar", json={"para": ["x@y.com"], "incluir_nota": True, "incluir_anexos": False})
         assert "nota interna" in emails[-1][2] and emails[-1][4]["anexos"] == []

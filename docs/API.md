@@ -285,8 +285,9 @@ Anexar a um resultado da busca ao vivo guarda a publicação no perfil.
 { "para": ["cliente@x.com"], "mensagem": "opcional, até 2000", "incluir_nota": false, "incluir_anexos": true }
 ```
 `para` aceita lista (até 10) ou texto separado por vírgula/ponto e vírgula. Resposta `{ "enviado": true, "para": [...], "anexos": n }`.
-Remetente "`<nome do advogado>` via Digníssimo Estagiário", "Responder para" = e-mail do perfil, corpo na voz do estagiário
-só com o cabeçalho (processo, tribunal, órgão, tipo, partes, advogados, prazo e link; **sem o corpo do texto**)
+Remetente "`<estagiário>`, assistente virtual de `<nome do advogado>`", "Responder para" = e-mail do perfil; começa com
+"Olá! Sou `<estagiário>`, assistente virtual de `<advogado>`, que pediu para lhe encaminhar esta publicação.", seguido do cabeçalho
+(processo, tribunal, órgão, tipo, partes, advogados, prazo e link; **sem o corpo do texto**)
 e (opcional) a anotação e os anexos (máx. 20 MB juntos). O app atual compartilha PDF/link pelo próprio aparelho e não usa esta rota.
 Erros: 422 (e-mail não configurado, destinatário inválido, anexos grandes demais), 502 `email_falhou`.
 
