@@ -189,21 +189,57 @@ class _PerfilPageState extends State<PerfilPage> {
               ),
             ),
             const SizedBox(height: 8),
-            ListTile(
-              key: const Key('perfil-estagiario'),
-              leading: RostoEstagiario(sessao.estagiario, tamanho: 40),
-              title: Text('Seu estagiário: ${sessao.estagiario.nome}'),
-              subtitle: Text(
-                'Cor ${sessao.estagiario.corPrincipal.nome}. '
-                'Toque para mudar nome, desenho ou cor.',
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const EscolherEstagiarioPage(),
+            // Estagiário separado do perfil: tela própria para nome,
+            // desenho e cor.
+            Card(
+              key: const Key('perfil-cartao-estagiario'),
+              elevation: 0,
+              color: tema.colorScheme.surfaceContainerHighest,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    RostoEstagiario(sessao.estagiario, tamanho: 64),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            sessao.estagiario.feminino
+                                ? 'Sua estagiária'
+                                : 'Seu estagiário',
+                            style: tema.textTheme.labelLarge?.copyWith(
+                              color: tema.colorScheme.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            sessao.estagiario.nome,
+                            style: tema.textTheme.titleLarge,
+                          ),
+                          Text(
+                            'Cor ${sessao.estagiario.corPrincipal.nome}',
+                            style: tema.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilledButton.tonalIcon(
+                      key: const Key('perfil-estagiario'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const EscolherEstagiarioPage(),
+                        ),
+                      ),
+                      icon: const Icon(Icons.edit_outlined),
+                      label: const Text('Editar'),
+                    ),
+                  ],
                 ),
               ),
             ),
+            const SizedBox(height: 8),
             ListTile(
               leading: _sincronizando
                   ? const SizedBox.square(

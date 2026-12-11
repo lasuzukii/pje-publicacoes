@@ -144,7 +144,9 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
         actions: [
           if (widget.primeiroAcesso && context.read<SessaoController>().logado)
             TextButton(
-              onPressed: _salvando ? null : context.read<SessaoController>().sair,
+              onPressed: _salvando
+                  ? null
+                  : context.read<SessaoController>().sair,
               child: const Text('Sair'),
             )
           else if (widget.primeiroAcesso)
@@ -296,19 +298,23 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
                           onTap: _escolherHora,
                         ),
                       ),
-                    const SizedBox(height: 16),
-                    Text('Seu estagiário', style: tema.textTheme.titleLarge),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Escolha o nome, o desenho e a cor de quem vai '
-                      'trabalhar para você. Dá para mudar depois no Perfil.',
-                      style: tema.textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 12),
-                    MontarEstagiario(
-                      valor: _estagiario,
-                      aoMudar: (e) => setState(() => _estagiario = e),
-                    ),
+                    // O estagiário só aparece no cadastro. Depois, ele tem a
+                    // própria tela (Perfil > Seu estagiário).
+                    if (!_editando) ...[
+                      const SizedBox(height: 16),
+                      Text('Seu estagiário', style: tema.textTheme.titleLarge),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Escolha o nome, o desenho e a cor de quem vai '
+                        'trabalhar para você. Dá para mudar depois no Perfil.',
+                        style: tema.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 12),
+                      MontarEstagiario(
+                        valor: _estagiario,
+                        aoMudar: (e) => setState(() => _estagiario = e),
+                      ),
+                    ],
                     if (_erro != null) ...[
                       const SizedBox(height: 8),
                       Text(

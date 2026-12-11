@@ -156,6 +156,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Horário do e-mail: 07:00'), findsOneWidget);
       expect(sessao.perfil.resumoHora, '07:00');
+      // O estagiário tem tela própria: não aparece ao editar o perfil.
+      expect(find.text('Seu estagiário'), findsNothing);
     });
 
     testWidgets('baixar ZIP de uma pasta com PDFs e anexos', (tester) async {
