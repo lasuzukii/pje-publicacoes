@@ -395,7 +395,7 @@ class FakePjeRepository implements PjeRepository {
   Future<Saude> saude({bool verificarPje = false}) => _executar(
     'saude',
     () => Saude(
-      versao: '1.1.0 (demonstração)',
+      versao: '1.2.0 (demonstração)',
       horaServidor: DateTime.now(),
       fuso: 'America/Sao_Paulo',
       emailAtivo: true,

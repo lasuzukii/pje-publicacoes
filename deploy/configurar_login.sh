@@ -39,6 +39,6 @@ PY
 systemctl restart pje-backend
 sleep 2
 echo "Testando o backup no S3..."
-sudo -u pje bash /opt/pje-app/src/deploy/backup.sh | tail -3
+sudo -u pje bash /opt/pje-app/src/deploy/backup.sh 2>&1 | tail -3 || true
 curl -s http://127.0.0.1/api/saude | grep -q '"login":{' && echo "Pronto! O app já mostra a tela de entrada." \
   || echo "O servidor ainda não mostra o login: confira o arquivo $ENV_FILE."
