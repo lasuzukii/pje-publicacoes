@@ -205,6 +205,7 @@ void main() {
       await montarApp(tester);
       await irPara(tester, 'Buscar');
       await tester.enterText(find.byKey(const Key('busca-principal')), 'Ninguém Existe');
+      await tester.pump();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
       await tester.pumpAndSettle();
       expect(find.text('Nada encontrado no PJe'), findsOneWidget);

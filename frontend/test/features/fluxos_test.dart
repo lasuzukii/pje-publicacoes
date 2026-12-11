@@ -243,10 +243,24 @@ void main() {
       await salvarExemplos(repo);
       await montarApp(tester, repo: repo);
       await irPara(tester, 'Buscar');
-      await tester.tap(find.byKey(const Key('botao-buscar-pje')));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Diga um nome, uma OAB ou um nº de processo'),
-          findsOneWidget);
+      // Tudo aberto, avisa que um campo basta e o botão só liga com algo preenchido.
+      expect(find.byKey(const Key('busca-dica')), findsOneWidget);
+      expect(find.byKey(const Key('busca-parte')), findsOneWidget);
+      expect(find.byKey(const Key('busca-texto')), findsOneWidget);
+      expect(find.byKey(const Key('botao-buscar-pje')), findsOneWidget);
+      expect(
+          tester.widget<ButtonStyleButton>(find.byKey(const Key('botao-buscar-pje'))).onPressed,
+          isNull);
+      expect(find.byKey(const Key('busca-falta')), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('busca-principal')), '123456');
+      await tester.pump();
+      expect(find.textContaining('Falta a UF da OAB'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('busca-principal')), '123456/SP');
+      await tester.pump();
+      expect(
+          tester.widget<ButtonStyleButton>(find.byKey(const Key('botao-buscar-pje'))).onPressed,
+          isNotNull);
+      expect(find.byKey(const Key('busca-falta')), findsNothing);
       expect(repo.chamadas['buscarNoPje'], isNull);
     });
 
@@ -271,6 +285,7 @@ void main() {
       await montarApp(tester, repo: repo);
       await irPara(tester, 'Buscar');
       await tester.enterText(find.byKey(const Key('busca-principal')), 'Carlos Pereira');
+      await tester.pump();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
       await tester.pumpAndSettle();
       final salvar = find.byTooltip('Salvar');
@@ -292,9 +307,9 @@ void main() {
       await montarApp(tester);
       await irPara(tester, 'Buscar');
       await tester.enterText(find.byKey(const Key('busca-principal')), 'Maria Souza');
-      await tester.tap(find.text('Mais filtros'));
-      await tester.pumpAndSettle();
+      await tester.pump();
       await tester.enterText(find.byKey(const Key('busca-texto')), 'audiência');
+      await tester.pump();
       await tester.ensureVisible(find.byKey(const Key('botao-buscar-pje')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
@@ -309,6 +324,7 @@ void main() {
       await montarApp(tester, repo: repo);
       await irPara(tester, 'Buscar');
       await tester.enterText(find.byKey(const Key('busca-principal')), 'Maria');
+      await tester.pump();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
       await tester.pumpAndSettle();
       expect(find.text('O PJe pediu para esperar. Tente em instantes.'), findsOneWidget);
