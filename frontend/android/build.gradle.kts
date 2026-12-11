@@ -19,6 +19,14 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// O lint de release de plugins (ex.: file_selector_android) quebra com o JDK 17
+// do CI ("List.removeLast"). O lint não muda o .apk; desligamos só essa etapa.
+subprojects {
+    tasks.matching { it.name.startsWith("lintVital") }.configureEach {
+        enabled = false
+    }
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
