@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS publicacoes (
     prazo_estimada INTEGER,
     prazo_calculado INTEGER NOT NULL DEFAULT 0,
     hash TEXT NOT NULL DEFAULT '',
+    categoria TEXT,
     criado_em TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_pub_data ON publicacoes(data_disponibilizacao);
@@ -168,10 +169,25 @@ def _migrar(conn: sqlite3.Connection) -> None:
         )
     if "hash" not in col_pub:
         conn.execute("ALTER TABLE publicacoes ADD COLUMN hash TEXT NOT NULL DEFAULT ''")
-    if "pastas_padrao" not in colunas:  # cria uma vez as pastas prontas; depois a pessoa pode apagar
-        conn.execute("ALTER TABLE perfis ADD COLUMN pastas_padrao INTEGER NOT NULL DEFAULT 0")
-    for r in conn.execute("SELECT id FROM perfis WHERE pastas_padrao = 0").fetchall():
-        criar_pastas_padrao(conn, r["id"])
+    if "categoria" not in col_pub:
+        conn.execute("ALTER TABLE publicacoes ADD COLUMN categoria TEXT")
+    from .services.estagiarios import categoria
+
+    tipo_com = "tipo_comunicacao" if "tipo_comunicacao" in col_pub else "''"
+    for r in conn.execute(f"SELECT id, {tipo_com} AS com FROM publicacoes WHERE categoria IS NULL").fetchall():
+        conn.execute("UPDATE publicacoes SET categoria=? WHERE id=?", (categoria(r["com"]), r["id"]))
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_pub_categoria ON publicacoes(categoria)")
+    if "pastas_padrao" in colunas:  # pastas prontas da versão anterior viraram categorias: remove as que
+        # continuam com o nome original (as publicações continuam salvas, só saem da pasta)
+        nomes = tuple(n for n, _ in PASTAS_PADRAO)
+        marcas = ",".join("?" * len(nomes))
+        conn.execute(
+            f"DELETE FROM pasta_publicacao WHERE pasta_id IN (SELECT id FROM pastas WHERE nome IN ({marcas})"
+            " AND perfil_id IN (SELECT id FROM perfis WHERE pastas_padrao = 1))", nomes)
+        conn.execute(
+            f"DELETE FROM pastas WHERE nome IN ({marcas})"
+            " AND perfil_id IN (SELECT id FROM perfis WHERE pastas_padrao = 1)", nomes)
+        conn.execute("UPDATE perfis SET pastas_padrao = 2 WHERE pastas_padrao = 1")
     if "estagiario" in colunas:  # versão com personagens fixos: converte e remove o campo antigo
         from .services.estagiarios import MIGRACAO
 
@@ -199,20 +215,9 @@ def _sem_acento(texto: str | None) -> str:
     return "".join(c for c in t if unicodedata.category(c) != "Mn")
 
 
+# nomes das pastas que a versão anterior criava sozinha (só para a migração removê-las)
 PASTAS_PADRAO = [
     ("Audiência", "#E53935"), ("Citação", "#FB8C00"), ("Intimação", "#1E88E5"), ("Notificação", "#43A047"),
     ("Edital", "#8E24AA"), ("Sentença", "#6D4C41"), ("Decisão", "#FDD835"), ("Despacho", "#546E7A"),
 ]
 
-
-def criar_pastas_padrao(conn: sqlite3.Connection, perfil_id: int) -> None:
-    """Pastas prontas em Salvas (funcionam como etiquetas). Não cria nome repetido e não salva nada sozinho."""
-    from datetime import datetime
-
-    agora = datetime.now().astimezone().isoformat(timespec="seconds")
-    existentes = {_sem_acento(r[0]) for r in conn.execute("SELECT nome FROM pastas WHERE perfil_id=?", (perfil_id,))}
-    for nome, cor in PASTAS_PADRAO:
-        if _sem_acento(nome) not in existentes:
-            conn.execute("INSERT INTO pastas (perfil_id, nome, cor, criado_em) VALUES (?,?,?,?)",
-                         (perfil_id, nome, cor, agora))
-    conn.execute("UPDATE perfis SET pastas_padrao = 1 WHERE id = ?", (perfil_id,))

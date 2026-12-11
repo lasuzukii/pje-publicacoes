@@ -35,6 +35,8 @@ class Config:
     agendador_ativo: bool
     pje_fonte: str  # "api" (padrão) ou "fixtures" (dados de exemplo, sem rede)
 
+    app_url: str = ""  # endereço da versão web (botão "Abrir no app" do e-mail)
+
     @property
     def anexos_dir(self) -> str:
         return os.environ.get("ANEXOS_DIR") or str(Path(self.db_path).resolve().parent / "anexos")
@@ -59,5 +61,6 @@ def carregar_config() -> Config:
         smtp_senha=e("SMTP_SENHA", ""),
         smtp_remetente=e("SMTP_REMETENTE", ""),
         agendador_ativo=e("AGENDADOR_ATIVO", "1") == "1",
+        app_url=e("APP_URL", ""),
         pje_fonte=e("PJE_FONTE", "api"),
     )

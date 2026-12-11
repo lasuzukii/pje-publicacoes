@@ -326,19 +326,47 @@ def test_anexos(client, perfil):
 
 
 
-def test_pastas_prontas_sem_salvar_nada(client, perfil, tmp_path):
+
+def test_categoria_obrigatoria_e_filtro(client, perfil):
     base = f"/api/perfis/{perfil['id']}"
-    nomes = [p["nome"] for p in client.get(f"{base}/pastas").json()]
-    for n in ["Audiência", "Citação", "Intimação", "Notificação", "Edital", "Sentença", "Decisão", "Despacho"]:
-        assert n in nomes
-    assert all(p["total"] == 0 for p in client.get(f"{base}/pastas").json())
-    assert client.get(f"{base}/publicacoes", params={"somente_favoritas": True}).json()["total"] == 0
-    # apagar uma pasta pronta não faz ela voltar ao reiniciar
-    citacao = next(p for p in client.get(f"{base}/pastas").json() if p["nome"] == "Citação")
-    client.delete(f"{base}/pastas/{citacao['id']}")
+    assert client.get(f"{base}/pastas").json() == []  # perfil novo nasce sem pastas
+    itens = client.get(f"{base}/publicacoes", params={"itens_por_pagina": 100}).json()["itens"]
+    assert {i["categoria"] for i in itens} == {"intimacao", "citacao"}
+    cit = client.get(f"{base}/publicacoes", params={"categoria": "citacao"}).json()["itens"]
+    assert cit and all(i["categoria"] == "citacao" for i in cit)
+    ambos = client.get(f"{base}/publicacoes", params={"categoria": "citacao,intimacao"}).json()["total"]
+    assert ambos == len(itens)
+    assert client.get(f"{base}/publicacoes", params={"categoria": "xyz"}).status_code == 422
+    vivo = client.get("/api/busca", params={"nome": "Maria", "categoria": "intimacao"}).json()["itens"]
+    assert vivo and all(i["categoria"] == "intimacao" for i in vivo)
+
+
+def test_regra_da_categoria():
+    from app.services.estagiarios import categoria
+
+    assert categoria("Intimação") == "intimacao" and categoria("CITAÇÃO") == "citacao"
+    assert categoria("Edital") == "edital" and categoria("Lista de Distribuição") == "lista_distribuicao"
+    assert categoria("") == "outros" and categoria("Comunicado") == "outros"
+
+
+def test_migracao_remove_pastas_prontas(client, perfil):
+    import sqlite3
+
     from app.db import iniciar_banco
-    iniciar_banco(client.app.state.config.db_path)
-    assert "Citação" not in [p["nome"] for p in client.get(f"{base}/pastas").json()]
+
+    db = client.app.state.config.db_path
+    base = f"/api/perfis/{perfil['id']}"
+    cit = client.post(f"{base}/pastas", json={"nome": "Citação"}).json()
+    meu = client.post(f"{base}/pastas", json={"nome": "Cliente X"}).json()
+    client.put(f"{base}/publicacoes/900001/pastas", json={"pastas": [cit["id"], meu["id"]]})
+    c = sqlite3.connect(db)
+    c.execute("ALTER TABLE perfis ADD COLUMN pastas_padrao INTEGER NOT NULL DEFAULT 1")
+    c.commit()
+    c.close()
+    iniciar_banco(db)
+    assert [p["nome"] for p in client.get(f"{base}/pastas").json()] == ["Cliente X"]
+    pub = client.get(f"{base}/publicacoes/900001").json()
+    assert pub["favorita"] and pub["pastas"] == [meu["id"]]
 
 
 def test_saudacao_primeiro_nome():

@@ -4,8 +4,6 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from ..db import criar_pastas_padrao
-
 _PERFIL_SQL = """
 SELECT p.*,
   (SELECT COUNT(*) FROM perfil_publicacao pp WHERE pp.perfil_id = p.id) AS total,
@@ -55,10 +53,8 @@ def criar_perfil(conn: sqlite3.Connection, dados: dict[str, Any], agora: str) ->
          dados.get("estagiario_nome") or "Pedro", dados.get("estagiario_icone") or "penteado",
          dados.get("estagiario_cor") or "marinho", dados.get("resumo_hora") or "07:00", agora),
     )
-    perfil_id = int(cur.lastrowid)  # type: ignore[arg-type]
-    criar_pastas_padrao(conn, perfil_id)
     conn.commit()
-    return perfil_id
+    return int(cur.lastrowid)  # type: ignore[arg-type]
 
 
 def atualizar_perfil(conn: sqlite3.Connection, perfil_id: int, dados: dict[str, Any]) -> None:

@@ -9,7 +9,7 @@ from typing import Any
 
 from ..db import _sem_acento
 from ..pje_client import so_digitos
-from ..services.estagiarios import prazo_info
+from ..services.estagiarios import categoria, prazo_info
 
 
 def salvar_publicacoes(conn: sqlite3.Connection, itens: Iterable[dict[str, Any]]) -> None:
@@ -30,8 +30,8 @@ def salvar_publicacoes(conn: sqlite3.Connection, itens: Iterable[dict[str, Any]]
             """INSERT INTO publicacoes (id, data_disponibilizacao, tribunal, tipo_comunicacao, orgao, numero_processo,
                  numero_processo_mascara, classe, tipo_documento, link, texto_html, texto, destinatarios_json,
                  advogados_json,
-                 prazo_tipo, prazo_rotulo, prazo_data, prazo_estimada, prazo_calculado, hash)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?)
+                 prazo_tipo, prazo_rotulo, prazo_data, prazo_estimada, prazo_calculado, hash, categoria)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)
                ON CONFLICT(id) DO UPDATE SET data_disponibilizacao=excluded.data_disponibilizacao,
                  tribunal=excluded.tribunal, tipo_comunicacao=excluded.tipo_comunicacao, orgao=excluded.orgao,
                  numero_processo=excluded.numero_processo, numero_processo_mascara=excluded.numero_processo_mascara,
@@ -40,13 +40,14 @@ def salvar_publicacoes(conn: sqlite3.Connection, itens: Iterable[dict[str, Any]]
                  destinatarios_json=excluded.destinatarios_json, advogados_json=excluded.advogados_json,
                  prazo_tipo=excluded.prazo_tipo, prazo_rotulo=excluded.prazo_rotulo, prazo_data=excluded.prazo_data,
                  prazo_estimada=excluded.prazo_estimada, prazo_calculado=1,
+                 categoria=excluded.categoria,
                  hash=CASE WHEN excluded.hash != '' THEN excluded.hash ELSE publicacoes.hash END""",
             (p["id"], p["data_disponibilizacao"], p["tribunal"], p["tipo_comunicacao"], p["orgao"],
              p["numero_processo"],
              p["numero_processo_mascara"], p["classe"], p["tipo_documento"], p["link"], p["texto_html"], p["texto"],
              json.dumps(p["destinatarios"], ensure_ascii=False), json.dumps(p["advogados"], ensure_ascii=False),
              info and info["tipo"], info and info["rotulo"], info and info["data"],
-             None if not info else int(info["estimada"]), p.get("hash") or ""),
+             None if not info else int(info["estimada"]), p.get("hash") or "", categoria(p["tipo_comunicacao"])),
         )
         conn.execute(
             "INSERT INTO publicacoes_fts(rowid, texto, numero_processo, orgao, classe, tribunal) VALUES (?,?,?,?,?,?)",
@@ -108,6 +109,7 @@ def _pub(row: sqlite3.Row) -> dict[str, Any]:
         "salva": bool(d["salva"]),
         "pastas": [int(x) for x in pastas.split(",")] if pastas else [],
         "anexos": [],
+        "categoria": d.get("categoria") or categoria(d["tipo_comunicacao"]),
         "prazo": None if not d.get("prazo_tipo") else {
             "tipo": d["prazo_tipo"], "rotulo": d["prazo_rotulo"], "data": d["prazo_data"],
             "estimada": bool(d["prazo_estimada"]),
@@ -155,7 +157,8 @@ def anotar_salvas(conn: sqlite3.Connection, perfil_id: int | None, itens: list[d
             (perfil_id, i["id"]))] if e is not None else []
         saida.append({**i, "lida": bool(e and e["lida"]), "favorita": bool(e and e["favorita"]),
                       "nota": (e["nota"] if e else "") or "", "salva": e is not None, "pastas": pastas, "anexos": [],
-                      "prazo": prazo_info(i["texto"], i["data_disponibilizacao"])})
+                      "prazo": prazo_info(i["texto"], i["data_disponibilizacao"]),
+                      "categoria": categoria(i["tipo_comunicacao"])})
     return saida
 
 
@@ -191,6 +194,7 @@ def buscar_publicacoes(
     somente_favoritas: bool = False,
     pasta_id: int | None = None,
     sem_pasta: bool = False,
+    categorias: list[str] | None = None,
     ordem: str = "data_desc",
     hoje: str | None = None,
     pagina: int = 1,
@@ -230,6 +234,10 @@ def buscar_publicacoes(
         where.append(
             "pp.favorita = 1 AND pub.id NOT IN (SELECT publicacao_id FROM pasta_publicacao WHERE perfil_id = :perfil)"
         )
+    if categorias:
+        nomes = [f":cat{i}" for i in range(len(categorias))]
+        where.append(f"pub.categoria IN ({','.join(nomes)})")
+        args.update({f"cat{i}": c for i, c in enumerate(categorias)})
     if ordem == "prazo":
         where.append("pub.prazo_data >= :hoje")
         args["hoje"] = hoje

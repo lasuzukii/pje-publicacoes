@@ -42,7 +42,8 @@ def test_envio_email_e_validacoes(app_factory, emails):
     assert kw["remetente"] == "Pedro, seu estagiário" and "Respeitosamente, Pedro" in texto
     assert kw["imagens"]["foto-estagiario"][:4] == b"\x89PNG" and "cid:foto-estagiario" in html
     assert "quinta-feira, 10 de dezembro" in html
-    assert "tutela" in texto.lower() and "#1E3A6E" in html
+    assert "tutela" not in texto.lower() and "tutela" not in html.lower() and "#1E3A6E" in html  # sem trecho
+    assert "Prazo: 15 dias · até 28/12/2026 (aprox.)" in texto and "Abrir no site:" in texto
 
 
 def test_resumo_diario_automatico(tmp_path, relogio, emails):
@@ -147,7 +148,7 @@ def test_assunto_e_voz_do_estagiario():
     remetente, assunto, texto, html = corpo_email({"nome": "M", "estagiario_nome": "Helena", "estagiario_icone": "chanel", "estagiario_cor": "petroleo"},
                                                   {"data": "2026-12-10", "publicacoes": [pub, {**pub, "texto": "Nada."}]})
     assert remetente == "Helena, sua estagiária" and "Sua estagiária" in html and assunto == "Chefe, 2 publicações hoje (1 com prazo ou audiência)"
-    assert "Audiência: 20/01/2027 às 14h · confira no texto" in texto and "#0F6670" in html and "#FFF4DC" in html
+    assert "Audiência: 20/01/2027 às 14h" in texto and "Designo" not in texto and "#0F6670" in html and "#FFF4DC" in html
     remetente, assunto, _, _ = corpo_email({"nome": "M", "estagiario_icone": "x"}, {"data": "2026-12-10", "publicacoes": []})
     assert remetente == "Pedro, seu estagiário" and assunto == "Chefe, nada novo hoje"
 
@@ -269,3 +270,16 @@ def pub_texto_ausente(texto: str, html: str) -> bool:
     """O encaminhamento leva só o cabeçalho, sem o corpo da publicação."""
     trecho = "Defiro a tutela"
     return trecho not in texto and trecho not in html
+
+
+def test_email_com_botao_abrir_no_app():
+    from app.services.resumo import corpo_email
+
+    pub = {"id": 900001, "tribunal": "TJSP", "tipo_comunicacao": "Citação", "numero_processo_mascara": "1",
+           "orgao": "Vara", "classe": "Procedimento Comum Cível", "texto": "Cite-se.", "link": "https://pje/x",
+           "data_disponibilizacao": "2026-12-10"}
+    _, _, texto, html = corpo_email({"nome": "M"}, {"data": "2026-12-10", "publicacoes": [pub]}, "http://1.2.3.4/")
+    assert "Citação · TJSP · Processo 1" in texto and "Classe: Procedimento Comum Cível" in texto
+    assert "Abrir no app: http://1.2.3.4/#/publicacao/900001" in texto and ">Abrir no app</a>" in html
+    _, _, texto, _ = corpo_email({"nome": "M"}, {"data": "2026-12-10", "publicacoes": [pub]})
+    assert "Abrir no app" not in texto

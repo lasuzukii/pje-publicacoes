@@ -53,6 +53,10 @@ SMTP_REMETENTE=
 CONF
   echo "Criada nova chave de acesso."
 fi
+if ! grep -q '^APP_URL=' "$ENV_FILE"; then  # botão "Abrir no app" do e-mail aponta para a versão web
+  IP_PUB=$(curl -s -m 5 https://checkip.amazonaws.com || true)
+  [ -n "$IP_PUB" ] && echo "APP_URL=http://$IP_PUB" >> "$ENV_FILE"
+fi
 chown root:"$USUARIO" "$ENV_FILE"; chmod 640 "$ENV_FILE"
 
 passo "5/7 Serviço do backend (systemd)"

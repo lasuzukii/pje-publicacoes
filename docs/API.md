@@ -249,12 +249,32 @@ Regras confirmadas na API real do PJe (10/12/2026):
 - `prazo`: só itens com `prazo.data` de hoje em diante, do mais próximo ao mais distante.
 Na busca ao vivo a ordenação vale para a página buscada (o app reordena ao carregar mais páginas). Valor inválido → 422.
 
-### Pastas prontas (etiquetas)
-Todo perfil já vem com as pastas **Audiência, Citação, Intimação, Notificação, Edital, Sentença, Decisão e Despacho**
-em Salvas (cores da paleta de pastas). Perfis existentes ganham as que faltarem uma única vez (pastas com o mesmo nome,
-sem diferenciar acento, não são duplicadas); se a pessoa apagar uma, ela não volta. Nada é salvo automaticamente:
-a publicação só entra numa pasta quando a pessoa coloca. O app mostra as pastas da publicação como etiquetas e filtra
-pela aba Buscar com o `pasta_id` que já existe. (Não há campo `rotulos` nem filtro `rotulo`.)
+### Categoria (obrigatória)
+Toda `Publicacao` tem `"categoria"`: id estável calculado do `tipo_comunicacao` do PJe (sem acento/minúsculo, por trecho):
+
+| id | Nome na tela | quando `tipo_comunicacao` contém |
+|---|---|---|
+| `intimacao` | Intimação | "intimac" |
+| `citacao` | Citação | "citac" |
+| `notificacao` | Notificação | "notific" |
+| `edital` | Edital | "edital" |
+| `lista_distribuicao` | Lista de distribuição | "distribui" |
+| `pauta` | Pauta de julgamento | "pauta" |
+| `outros` | Outros | vazio ou qualquer outro valor |
+
+`GET /api/perfis/{id}/publicacoes` e `GET /api/busca` aceitam `categoria=intimacao,citacao` (uma ou várias, OU).
+Id desconhecido → 422. Na busca ao vivo o filtro vale para a página buscada. O app calcula igual no modo offline.
+
+### Pastas
+Perfil novo nasce **sem pastas**: Salvas tem só as pastas que a pessoa cria. A migração remove as 8 pastas que a versão
+anterior criava sozinha (Audiência, Citação, Intimação, Notificação, Edital, Sentença, Decisão, Despacho) quando ainda têm
+o nome original; as publicações que estavam nelas continuam salvas. Nada é salvo automaticamente.
+
+### E-mail diário
+Por publicação, só: título (`<Categoria> · <tribunal> · Processo <número>`), prazo com data
+("Prazo: 15 dias · até 28/12/2026 (aprox.)" ou "Audiência: 20/01/2027 às 14h"), classe processual e os botões
+"Abrir no site" (`link`) e "Abrir no app" (`<APP_URL>/#/publicacao/<id>`; `APP_URL` no `.env` do servidor, preenchido
+pelo instalador com `http://<IP>`; sem `APP_URL`, o botão não aparece). Sem trecho do texto.
 
 ### Documento original
 `GET /api/perfis/{id}/publicacoes/{pub_id}/original` (exige `X-API-Key`) devolve o PDF oficial da comunicação, com

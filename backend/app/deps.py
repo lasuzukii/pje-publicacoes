@@ -44,6 +44,17 @@ def get_estado(request: Request):
     return request.app.state
 
 
+def ler_categorias(valor: str) -> list[str]:
+    """"intimacao,citacao" -> ["intimacao", "citacao"]; id desconhecido -> 422."""
+    from .services.estagiarios import CATEGORIAS
+
+    ids = [c.strip() for c in valor.split(",") if c.strip()]
+    ruins = [c for c in ids if c not in CATEGORIAS]
+    if ruins:
+        raise invalido(f"Categoria desconhecida: {', '.join(ruins)}. Use: {', '.join(CATEGORIAS)}.")
+    return ids
+
+
 def perfil_ou_404(conn: sqlite3.Connection, perfil_id: int) -> dict:
     p = repo.obter_perfil(conn, perfil_id)
     if p is None:

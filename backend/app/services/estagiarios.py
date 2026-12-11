@@ -136,6 +136,24 @@ def destaque(texto: str) -> tuple[str, str] | None:
     return None
 
 
+# ------------------------------------------------- categoria (obrigatória, vem do tipo do PJe)
+
+CATEGORIAS: dict[str, str] = {
+    "intimacao": "Intimação", "citacao": "Citação", "notificacao": "Notificação", "edital": "Edital",
+    "lista_distribuicao": "Lista de distribuição", "pauta": "Pauta de julgamento", "outros": "Outros",
+}
+_CATEGORIA_POR_TRECHO = [
+    ("intimac", "intimacao"), ("citac", "citacao"), ("notific", "notificacao"), ("edital", "edital"),
+    ("distribui", "lista_distribuicao"), ("pauta", "pauta"),
+]
+
+
+def categoria(tipo_comunicacao: str) -> str:
+    """Id da categoria a partir do tipoComunicacao do PJe; "outros" quando vazio ou desconhecido."""
+    t = normalizar(tipo_comunicacao or "")
+    return next((c for trecho, c in _CATEGORIA_POR_TRECHO if trecho in t), "outros")
+
+
 # ------------------------------------------------- saudação
 
 def primeiro_nome(nome: str) -> str:

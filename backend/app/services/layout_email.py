@@ -53,4 +53,13 @@ def selo_prazo(rotulo: str, margem: str = "6px 0") -> str:
     )
 
 
+def selo_prazo_texto(texto: str) -> str:
+    """Etiqueta âmbar com o texto do prazo já pronto (com data)."""
+    return (
+        "<div style='display:inline-block;margin:6px 0 0;padding:3px 8px;border-radius:6px;"
+        f"background:{estagiarios.AMBAR_FUNDO};color:{estagiarios.AMBAR_TEXTO};font-size:13px'>"
+        f"<b>{esc(texto)}</b></div>"
+    )
+
+
 CARTAO = "padding:12px 14px;border:1px solid #E2E2E2;border-radius:10px;background:#fff"

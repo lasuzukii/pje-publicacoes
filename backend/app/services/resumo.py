@@ -66,14 +66,28 @@ def assunto_email(n: int, m: int) -> str:
     return base + (f" ({m} com prazo ou audiência)" if m else "")
 
 
-def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any]) -> tuple[str, str, str, str]:
+def _prazo(p: dict[str, Any]) -> dict | None:
+    if "prazo" in p:
+        return p["prazo"]
+    return estagiarios.prazo_info(p.get("texto", ""), p.get("data_disponibilizacao", "2000-01-01"))
+
+
+def texto_prazo(pr: dict) -> str:
+    """"Prazo: 15 dias · até 28/12/2026 (aprox.)" ou "Audiência: 20/01/2027 às 14h"."""
+    if pr["tipo"] == "prazo" and pr.get("data"):
+        data = "/".join(reversed(pr["data"].split("-")))
+        return f"{pr['rotulo']} · até {data}" + (" (aprox.)" if pr.get("estimada") else "")
+    return pr["rotulo"]
+
+
+def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any], app_url: str = "") -> tuple[str, str, str, str]:
     """Devolve (remetente, assunto, texto, html) na voz do estagiário escolhido."""
     e = estagiarios.do_perfil(perfil)
     esc = html.escape
     data_br = "/".join(reversed(resumo["data"].split("-")))
     pubs = resumo["publicacoes"]
-    destaques = [estagiarios.destaque(p["texto"]) for p in pubs]
-    n, m = len(pubs), sum(1 for d in destaques if d)
+    prazos = [_prazo(p) for p in pubs]
+    n, m = len(pubs), sum(1 for pr in prazos if pr)
     assunto = assunto_email(n, m)
     nome = estagiarios.primeiro_nome(perfil.get("nome", ""))
     ola = f"Olá, doutor {nome}!" if nome else "Olá, doutor!"
@@ -84,17 +98,27 @@ def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any]) -> tuple[str, st
                     + (f", {m} com prazo ou audiência." if m else "."))
     linhas = [abertura, ""]
     blocos = []
-    for p, d in zip(pubs, destaques, strict=True):
-        cab = f"{p['tribunal']} · {p['tipo_comunicacao']} · Processo {p['numero_processo_mascara']}"
-        trecho = (p["texto"][:400] + "…") if len(p["texto"]) > 400 else p["texto"]
-        selo_txt = f"{d[1]} · confira no texto" if d else ""
-        linhas += [cab, p["orgao"]] + ([f"[{selo_txt}]"] if d else []) + [trecho, p["link"], ""]
-        selo = layout_email.selo_prazo(d[1]) + "<br>" if d else ""
+    for p, pr in zip(pubs, prazos, strict=True):
+        # só título, prazo, classe e os links (sem trecho do texto, pedido da Laura)
+        cat = estagiarios.CATEGORIAS[p.get("categoria") or estagiarios.categoria(p.get("tipo_comunicacao", ""))]
+        titulo = f"{cat} · {p['tribunal']} · Processo {p['numero_processo_mascara']}"
+        prazo_txt = texto_prazo(pr) if pr else ""
+        classe = p.get("classe") or ""
+        app = f"{app_url.rstrip('/')}/#/publicacao/{p['id']}" if app_url and p.get("id") else ""
+        linhas += [titulo] + ([prazo_txt] if pr else []) + ([f"Classe: {classe}"] if classe else [])
+        linhas += ([f"Abrir no site: {p['link']}"] if p.get("link") else []) + ([f"Abrir no app: {app}"] if app else [])
+        linhas += [""]
+        botoes = " ".join(
+            f"<a href='{esc(url)}' style='display:inline-block;margin:8px 8px 0 0;padding:6px 12px;border-radius:8px;"
+            f"border:1px solid {e.cor};color:{e.cor};text-decoration:none;font-size:13px'>{rotulo}</a>"
+            for rotulo, url in (("Abrir no site", p.get("link") or ""), ("Abrir no app", app)) if url
+        )
         blocos.append(
-            f"<div style='margin:0 0 14px;{layout_email.CARTAO}'>"
-            f"<b style='color:{e.cor}'>{esc(cab)}</b><br><small style='color:#666'>{esc(p['orgao'])}</small><br>"
-            f"{selo}<p style='white-space:pre-wrap;margin:8px 0'>{esc(trecho)}</p>"
-            + (f"<a href='{esc(p['link'])}' style='color:{e.cor}'>Abrir no PJe</a>" if p["link"] else "")
+            f"<div style='margin:0 0 12px;{layout_email.CARTAO}'>"
+            f"<b style='color:{e.cor}'>{esc(titulo)}</b>"
+            + (f"<br>{layout_email.selo_prazo_texto(prazo_txt)}" if pr else "")
+            + (f"<div style='color:#555;font-size:13px;margin-top:6px'>{esc(classe)}</div>" if classe else "")
+            + (f"<div>{botoes}</div>" if botoes else "")
             + "</div>"
         )
     linhas += [f"Respeitosamente, {e.nome}", "",
@@ -125,7 +149,7 @@ def enviar_resumo(
 ) -> bool:
     if not (cfg.smtp_ativo and perfil["email"] and perfil["receber_email"]):
         return False
-    remetente, assunto, texto, corpo_html = corpo_email(perfil, resumo)
+    remetente, assunto, texto, corpo_html = corpo_email(perfil, resumo, cfg.app_url)
     enviador(cfg, perfil["email"], assunto, texto, corpo_html, remetente=remetente, imagens=imagens_email(perfil))
     agora = relogio.agora_iso()
     repo.marcar_resumo_enviado(conn, perfil["id"], resumo["data"], agora)
