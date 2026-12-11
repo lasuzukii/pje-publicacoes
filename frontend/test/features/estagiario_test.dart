@@ -119,7 +119,13 @@ void main() {
         expect(perfis.first.estagiario.nome, 'Ana');
         final contexto = tester.element(find.byType(Scaffold).first);
         expect(Theme.of(contexto).colorScheme.primary, CorEstagiario.vinho.cor);
-        expect(find.text('Seu estagiário: Ana'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('perfil-cartao-estagiario')),
+            matching: find.text('Ana'),
+          ),
+          findsOneWidget,
+        );
       },
     );
 
