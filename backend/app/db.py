@@ -111,6 +111,21 @@ CREATE TABLE IF NOT EXISTS anexos (     -- fotos e documentos do comentário de 
 );
 CREATE INDEX IF NOT EXISTS idx_anexos_pub ON anexos(perfil_id, publicacao_id);
 
+CREATE TABLE IF NOT EXISTS anotacoes (   -- anotações do advogado numa publicação (várias, cada uma com anexos)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    perfil_id INTEGER NOT NULL,
+    publicacao_id INTEGER NOT NULL,
+    texto TEXT NOT NULL DEFAULT '',
+    autor_id TEXT,                      -- id da conta que anotou, ex. "u_12" (null até existir login)
+    autor_nome TEXT,
+    criado_em TEXT NOT NULL,
+    editado_em TEXT,
+    FOREIGN KEY (perfil_id, publicacao_id) REFERENCES perfil_publicacao(perfil_id, publicacao_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_anotacoes_pub ON anotacoes(perfil_id, publicacao_id);
+
+CREATE TABLE IF NOT EXISTS migracoes (nome TEXT PRIMARY KEY, feita_em TEXT NOT NULL);  -- passos que rodam uma vez só
+
 CREATE TABLE IF NOT EXISTS execucoes_perfil (   -- resumo automático já rodou para o perfil neste dia
     perfil_id INTEGER NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,
     data TEXT NOT NULL,
@@ -191,6 +206,11 @@ def _migrar(conn: sqlite3.Connection) -> None:
             f"DELETE FROM pastas WHERE nome IN ({marcas})"
             " AND perfil_id IN (SELECT id FROM perfis WHERE pastas_padrao = 1)", nomes)
         conn.execute("UPDATE perfis SET pastas_padrao = 2 WHERE pastas_padrao = 1")
+    col_anexos = {r["name"] for r in conn.execute("PRAGMA table_info(anexos)")}
+    if "anotacao_id" not in col_anexos:
+        conn.execute("ALTER TABLE anexos ADD COLUMN anotacao_id INTEGER REFERENCES anotacoes(id) ON DELETE CASCADE")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_anexos_anotacao ON anexos(anotacao_id)")
+    _uma_vez(conn, "nota_vira_anotacao", _nota_vira_anotacao)
     if "estagiario" in colunas:  # versão com personagens fixos: converte e remove o campo antigo
         for antigo, (nome, icone, cor) in MIGRACAO.items():
             conn.execute(
@@ -198,6 +218,33 @@ def _migrar(conn: sqlite3.Connection) -> None:
                 (nome, icone, cor, antigo),
             )
         conn.execute("ALTER TABLE perfis DROP COLUMN estagiario")
+
+
+def _uma_vez(conn: sqlite3.Connection, nome: str, passo) -> None:
+    if conn.execute("SELECT 1 FROM migracoes WHERE nome=?", (nome,)).fetchone():
+        return
+    passo(conn)
+    conn.execute("INSERT INTO migracoes (nome, feita_em) VALUES (?, datetime('now'))", (nome,))
+
+
+def _nota_vira_anotacao(conn: sqlite3.Connection) -> None:
+    """A nota única de antes vira a 1ª anotação (sem autor), levando os anexos que a publicação já tinha."""
+    pares = conn.execute(
+        "SELECT perfil_id, publicacao_id, nota, COALESCE(encontrada_em, datetime('now')) AS quando"
+        " FROM perfil_publicacao WHERE COALESCE(nota, '') != ''"
+        " UNION SELECT DISTINCT a.perfil_id, a.publicacao_id, '', MIN(a.criado_em) FROM anexos a"
+        " WHERE a.anotacao_id IS NULL AND NOT EXISTS (SELECT 1 FROM perfil_publicacao pp WHERE pp.perfil_id=a.perfil_id"
+        " AND pp.publicacao_id=a.publicacao_id AND COALESCE(pp.nota, '') != '') GROUP BY a.perfil_id, a.publicacao_id"
+    ).fetchall()
+    for r in pares:
+        cur = conn.execute(
+            "INSERT INTO anotacoes (perfil_id, publicacao_id, texto, criado_em) VALUES (?,?,?,?)",
+            (r["perfil_id"], r["publicacao_id"], r["nota"], r["quando"]),
+        )
+        conn.execute(
+            "UPDATE anexos SET anotacao_id=? WHERE perfil_id=? AND publicacao_id=? AND anotacao_id IS NULL",
+            (cur.lastrowid, r["perfil_id"], r["publicacao_id"]),
+        )
 
 
 @contextmanager

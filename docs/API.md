@@ -293,6 +293,32 @@ pelo instalador com `http://<IP>`; sem `APP_URL`, o botão não aparece). Sem tr
 Fica guardado no servidor depois da 1ª vez. Quando não der: `404` com `codigo` `original_indisponivel` (o app usa só o
 PDF que ele mesmo gera). Funciona só pelo servidor (o PJe só atende IP brasileiro).
 
+### Anotações (várias por publicação)
+`Publicacao` ganha `anotacoes`, da mais nova para a mais antiga:
+```json
+"anotacoes": [ { "id": 3, "texto": "Ligar para o cliente", "autor": { "id": "u_12", "nome": "Dra. Maria" },
+                 "criado_em": "2026-12-11T15:02:03-03:00", "editado_em": null,
+                 "anexos": [ { "id": 7, "nome": "foto.jpg", "tipo": "image/jpeg", "tamanho": 183422,
+                               "criado_em": "...", "anotacao_id": 3 } ] } ]
+```
+- `autor` é `null` até existir login (o id da conta é texto, ex. `"u_12"`).
+- `Publicacao.anexos` continua com **todos** os anexos (para ZIP e PDF); cada `Anexo` traz `anotacao_id` (ou `null`).
+- `nota` continua, só para compatibilidade: é o texto das anotações juntas (mais antiga → mais nova, separadas por
+  linha em branco), atualizado pelo servidor a cada mudança.
+- Migração (uma vez): a nota antiga vira a 1ª anotação, sem autor, com os anexos que a publicação já tinha; publicação
+  com anexos e sem nota ganha uma anotação vazia com esses anexos.
+- Na busca ao vivo, `anotacoes` vem `[]`.
+
+| Método | Rota | Corpo | Resposta |
+|---|---|---|---|
+| POST | `/api/perfis/{id}/publicacoes/{pub_id}/anotacoes` | `{ "texto": "até 10000" }` (pode ser vazio) | `201 Anotacao` (guarda a publicação no perfil se veio da busca ao vivo) |
+| PATCH | `/api/perfis/{id}/publicacoes/{pub_id}/anotacoes/{anot_id}` | `{ "texto": "..." }` | `Anotacao` (preenche `editado_em`) |
+| DELETE | `/api/perfis/{id}/publicacoes/{pub_id}/anotacoes/{anot_id}` | — | `204` (apaga os anexos dela) |
+
+Anexos de uma anotação: as mesmas rotas de anexos, com o campo opcional `anotacao_id` no multipart do POST
+(anotação de outra publicação ou inexistente → 404). `GET /api/perfis/{id}/publicacoes` aceita `autor_id`
+(só publicações com alguma anotação dessa conta) e `q` também acha o texto de qualquer anotação.
+
 ### Busca na anotação
 Em `GET /api/perfis/{id}/publicacoes`, `q` também acha a anotação (`nota`) do perfil: o item entra se o texto da
 publicação bate (como antes) **ou** se a nota tem todas as palavras digitadas (sem diferenciar acento e maiúsculas).

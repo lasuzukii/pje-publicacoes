@@ -430,3 +430,52 @@ def test_texto_comum():
     assert sem_acento("Intimação ÉDITAL") == "intimacao edital" and sem_acento(None) == ""
     assert so_digitos("5000725-31.2022.8.21.0111") == "50007253120228210111"
     assert email_valido("a@b.com") and not email_valido("a b@c.com") and not email_valido("a@b")
+
+
+def test_anotacoes(client, perfil):
+    base = f"/api/perfis/{perfil['id']}/publicacoes/900001"
+    r = client.post(f"{base}/anotacoes", json={"texto": "  Ligar para o cliente  "})
+    assert r.status_code == 201
+    a1 = r.json()
+    assert a1["texto"] == "Ligar para o cliente" and a1["autor"] is None and a1["editado_em"] is None
+    a2 = client.post(f"{base}/anotacoes", json={"texto": "Protocolar petição"}).json()
+    an = client.post(f"{base}/anexos", files={"arquivo": ("f.pdf", b"%PDF", "application/pdf")},
+                     data={"anotacao_id": str(a2["id"])}).json()
+    assert an["anotacao_id"] == a2["id"]
+    pub = client.get(base).json()
+    assert [a["id"] for a in pub["anotacoes"]] == [a2["id"], a1["id"]]  # mais nova primeiro
+    assert pub["anotacoes"][0]["anexos"][0]["id"] == an["id"] and pub["anexos"][0]["id"] == an["id"]
+    assert pub["nota"] == "Ligar para o cliente\n\nProtocolar petição"  # compatibilidade
+    e = client.patch(f"{base}/anotacoes/{a1['id']}", json={"texto": "Ligar amanhã"}).json()
+    assert e["texto"] == "Ligar amanhã" and e["editado_em"]
+    lista = f"/api/perfis/{perfil['id']}/publicacoes"
+    assert [i["id"] for i in client.get(lista, params={"q": "protocolar"}).json()["itens"]] == [900001]
+    assert client.get(lista, params={"autor_id": "u_1"}).json()["total"] == 0
+    assert client.delete(f"{base}/anotacoes/{a2['id']}").status_code == 204
+    pub = client.get(base).json()
+    assert [a["id"] for a in pub["anotacoes"]] == [a1["id"]] and pub["anexos"] == [] and pub["nota"] == "Ligar amanhã"
+    assert client.patch(f"{base}/anotacoes/9999", json={"texto": "x"}).status_code == 404
+    assert client.post(f"{base}/anexos", files={"arquivo": ("f.pdf", b"%PDF", "application/pdf")},
+                       data={"anotacao_id": "9999"}).status_code == 404
+
+
+def test_migracao_nota_vira_anotacao(client, perfil):
+    import sqlite3
+
+    from app.db import iniciar_banco
+
+    db = client.app.state.config.db_path
+    base = f"/api/perfis/{perfil['id']}/publicacoes"
+    client.patch(f"{base}/900001", json={"nota": "nota antiga"})
+    client.post(f"{base}/900001/anexos", files={"arquivo": ("a.pdf", b"%PDF", "application/pdf")})
+    client.post(f"{base}/900003/anexos", files={"arquivo": ("b.pdf", b"%PDF", "application/pdf")})
+    c = sqlite3.connect(db)
+    c.execute("DELETE FROM migracoes")
+    c.commit()
+    c.close()
+    iniciar_banco(db)
+    iniciar_banco(db)  # roda uma vez só
+    p1 = client.get(f"{base}/900001").json()
+    assert [(a["texto"], a["autor"], len(a["anexos"])) for a in p1["anotacoes"]] == [("nota antiga", None, 1)]
+    p3 = client.get(f"{base}/900003").json()
+    assert [(a["texto"], len(a["anexos"])) for a in p3["anotacoes"]] == [("", 1)]

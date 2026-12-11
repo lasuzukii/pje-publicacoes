@@ -17,10 +17,11 @@ def obter_anexo(conn: sqlite3.Connection, perfil_id: int, pub_id: int, anexo_id:
 
 
 def criar_anexo(conn: sqlite3.Connection, perfil_id: int, pub_id: int, nome: str, tipo: str, tamanho: int,
-                arquivo: str, agora: str) -> int:
+                arquivo: str, agora: str, anotacao_id: int | None = None) -> int:
     cur = conn.execute(
-        "INSERT INTO anexos (perfil_id, publicacao_id, nome, tipo, tamanho, arquivo, criado_em) VALUES (?,?,?,?,?,?,?)",
-        (perfil_id, pub_id, nome, tipo, tamanho, arquivo, agora),
+        "INSERT INTO anexos (perfil_id, publicacao_id, nome, tipo, tamanho, arquivo, criado_em, anotacao_id)"
+        " VALUES (?,?,?,?,?,?,?,?)",
+        (perfil_id, pub_id, nome, tipo, tamanho, arquivo, agora, anotacao_id),
     )
     conn.commit()
     return int(cur.lastrowid)  # type: ignore[arg-type]

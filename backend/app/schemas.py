@@ -125,3 +125,12 @@ class EncaminharEntrada(BaseModel):
 class PastasDaPublicacao(BaseModel):
     pastas: list[int] = Field(default_factory=list, max_length=50)
 
+
+
+class AnotacaoEntrada(BaseModel):
+    texto: str = Field(default="", max_length=10000)
+
+    @field_validator("texto")
+    @classmethod
+    def _texto(cls, v: str) -> str:
+        return v.strip()

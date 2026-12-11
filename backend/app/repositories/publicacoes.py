@@ -10,6 +10,7 @@ from typing import Any
 from ..db import VERSAO_PRAZO
 from ..services.estagiarios import categoria, prazo_info
 from ..texto import corrigir_caixa, sem_acento, so_digitos
+from .anotacoes import anotacoes_de
 
 
 def salvar_publicacoes(conn: sqlite3.Connection, itens: Iterable[dict[str, Any]]) -> None:
@@ -133,14 +134,16 @@ def _com_anexos(conn: sqlite3.Connection, perfil_id: int, itens: list[dict[str, 
     marcas = ",".join("?" * len(itens))
     por_pub: dict[int, list[dict[str, Any]]] = {}
     for r in conn.execute(
-        f"SELECT id, publicacao_id, nome, tipo, tamanho, criado_em FROM anexos WHERE perfil_id=?"
+        f"SELECT id, publicacao_id, anotacao_id, nome, tipo, tamanho, criado_em FROM anexos WHERE perfil_id=?"
         f" AND publicacao_id IN ({marcas}) ORDER BY id",
         (perfil_id, *[i["id"] for i in itens]),
     ):
         d = dict(r)
         por_pub.setdefault(d.pop("publicacao_id"), []).append(d)
+    anotacoes = anotacoes_de(conn, perfil_id, [i["id"] for i in itens])
     for i in itens:
         i["anexos"] = por_pub.get(i["id"], [])
+        i["anotacoes"] = anotacoes.get(i["id"], [])
     return itens
 
 
@@ -166,7 +169,8 @@ def anotar_salvas(conn: sqlite3.Connection, perfil_id: int | None, itens: list[d
         e = estados.get(i["id"])
         pastas = pastas_por_pub.get(i["id"], []) if e is not None else []
         saida.append({**i, "lida": bool(e and e["lida"]), "favorita": bool(e and e["favorita"]),
-                      "nota": (e["nota"] if e else "") or "", "salva": e is not None, "pastas": pastas, "anexos": [],
+                      "nota": (e["nota"] if e else "") or "", "salva": e is not None, "pastas": pastas,
+                      "anexos": [], "anotacoes": [],
                       "prazo": prazo_info(i["texto"], i["data_disponibilizacao"]),
                       "categoria": categoria(i["tipo_comunicacao"])})
     return saida
@@ -205,6 +209,7 @@ def buscar_publicacoes(
     pasta_id: int | None = None,
     sem_pasta: bool = False,
     categorias: list[str] | None = None,
+    autor_id: str | None = None,
     ordem: str = "data_desc",
     hoje: str | None = None,
     pagina: int = 1,
@@ -217,8 +222,11 @@ def buscar_publicacoes(
         # acha no texto da publicação (índice FTS) ou na anotação do perfil (todas as palavras)
         palavras = re.findall(r"\w+", sem_acento(q))
         na_nota = " AND ".join(f"sem_acento(pp.nota) LIKE :nota{i}" for i in range(len(palavras))) or "0"
+        na_anot = " AND ".join(f"sem_acento(an.texto) LIKE :nota{i}" for i in range(len(palavras))) or "0"
         where.append(
-            f"(pub.rowid IN (SELECT rowid FROM publicacoes_fts WHERE publicacoes_fts MATCH :q) OR ({na_nota}))"
+            f"(pub.rowid IN (SELECT rowid FROM publicacoes_fts WHERE publicacoes_fts MATCH :q) OR ({na_nota})"
+            " OR EXISTS (SELECT 1 FROM anotacoes an WHERE an.perfil_id = pp.perfil_id"
+            f" AND an.publicacao_id = pub.id AND {na_anot}))"
         )
         args["q"] = consulta
         args.update({f"nota{i}": f"%{p}%" for i, p in enumerate(palavras)})
@@ -244,6 +252,12 @@ def buscar_publicacoes(
         where.append(
             "pp.favorita = 1 AND pub.id NOT IN (SELECT publicacao_id FROM pasta_publicacao WHERE perfil_id = :perfil)"
         )
+    if autor_id is not None:
+        where.append(
+            "EXISTS (SELECT 1 FROM anotacoes au WHERE au.perfil_id = pp.perfil_id AND au.publicacao_id = pub.id"
+            " AND au.autor_id = :autor)"
+        )
+        args["autor"] = autor_id
     if categorias:
         nomes = [f":cat{i}" for i in range(len(categorias))]
         where.append(f"pub.categoria IN ({','.join(nomes)})")

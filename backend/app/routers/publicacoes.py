@@ -40,6 +40,7 @@ def publicacoes(
     pasta_id: int | None = None,
     sem_pasta: bool = False,
     categoria: str = "",
+    autor_id: str | None = None,
     ordem: Literal["data_desc", "data_asc", "prazo"] = "data_desc",
     pagina: int = Query(1, ge=1),
     itens_por_pagina: int = Query(20, ge=1, le=100),
@@ -52,7 +53,7 @@ def publicacoes(
     return repo.buscar_publicacoes(
         conn, perfil_id, q=q, inicio=inicio.isoformat() if inicio else None, fim=fim.isoformat() if fim else None,
         tribunal=tribunal, somente_nao_lidas=somente_nao_lidas, somente_favoritas=somente_favoritas,
-        pasta_id=pasta_id, sem_pasta=sem_pasta, categorias=ler_categorias(categoria), ordem=ordem,
+        pasta_id=pasta_id, sem_pasta=sem_pasta, categorias=ler_categorias(categoria), autor_id=autor_id, ordem=ordem,
         hoje=estado.relogio.hoje().isoformat(),
         pagina=pagina, itens_por_pagina=itens_por_pagina,
     )

@@ -6,7 +6,7 @@ import re
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
 from fastapi.responses import FileResponse
 
 from .. import repositories as repo
@@ -30,9 +30,11 @@ def _nome_seguro(nome: str) -> str:
 
 
 @router.post("/{perfil_id}/publicacoes/{pub_id}/anexos", status_code=201)
-async def enviar_anexo(perfil_id: int, pub_id: int, arquivo: UploadFile = File(...), conn=Depends(get_conn),
-                       estado=Depends(get_estado)):
+async def enviar_anexo(perfil_id: int, pub_id: int, arquivo: UploadFile = File(...),
+                       anotacao_id: int | None = Form(None), conn=Depends(get_conn), estado=Depends(get_estado)):
     pub = publicacao_ou_404(conn, perfil_id, pub_id)
+    if anotacao_id is not None and repo.obter_anotacao(conn, perfil_id, pub_id, anotacao_id) is None:
+        raise nao_encontrado("Anotação")
     nome = _nome_seguro(arquivo.filename or "")
     ext = Path(nome).suffix.lower()
     if ext not in EXTENSOES:
@@ -54,12 +56,14 @@ async def enviar_anexo(perfil_id: int, pub_id: int, arquivo: UploadFile = File(.
     arquivo_disco.write_bytes(dados)
     tipo = mimetypes.guess_type(nome)[0] or "application/octet-stream"
     try:
-        anexo_id = repo.criar_anexo(conn, perfil_id, pub_id, nome, tipo, len(dados), nome_disco, agora)
+        anexo_id = repo.criar_anexo(conn, perfil_id, pub_id, nome, tipo, len(dados), nome_disco, agora,
+                                    anotacao_id)
     except Exception:
         arquivo_disco.unlink(missing_ok=True)  # não deixa arquivo órfão se o banco falhar
         raise
     a = repo.obter_anexo(conn, perfil_id, pub_id, anexo_id)
-    return {"id": a["id"], "nome": a["nome"], "tipo": a["tipo"], "tamanho": a["tamanho"], "criado_em": a["criado_em"]}
+    return {"id": a["id"], "nome": a["nome"], "tipo": a["tipo"], "tamanho": a["tamanho"], "criado_em": a["criado_em"],
+            "anotacao_id": a["anotacao_id"]}
 
 
 @router.get("/{perfil_id}/publicacoes/{pub_id}/anexos/{anexo_id}")
