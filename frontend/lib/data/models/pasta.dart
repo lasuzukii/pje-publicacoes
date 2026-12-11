@@ -26,28 +26,28 @@ class Pasta {
   }
 
   factory Pasta.fromJson(Map<String, dynamic> j) => Pasta(
-    id: j['id'] as int,
-    nome: j['nome'] as String? ?? '',
-    cor: j['cor'] as String? ?? '',
-    total: j['total'] as int? ?? 0,
-    criadoEm: lerDataHora(j['criado_em']),
-  );
+        id: j['id'] as int,
+        nome: j['nome'] as String? ?? '',
+        cor: j['cor'] as String? ?? '',
+        total: j['total'] as int? ?? 0,
+        criadoEm: lerDataHora(j['criado_em']),
+      );
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'nome': nome,
-    'cor': cor,
-    'total': total,
-    'criado_em': criadoEm?.toIso8601String(),
-  };
+        'id': id,
+        'nome': nome,
+        'cor': cor,
+        'total': total,
+        'criado_em': criadoEm?.toIso8601String(),
+      };
 
   Pasta copyWith({String? nome, String? cor, int? total}) => Pasta(
-    id: id,
-    nome: nome ?? this.nome,
-    cor: cor ?? this.cor,
-    total: total ?? this.total,
-    criadoEm: criadoEm,
-  );
+        id: id,
+        nome: nome ?? this.nome,
+        cor: cor ?? this.cor,
+        total: total ?? this.total,
+        criadoEm: criadoEm,
+      );
 
   /// Cores sugeridas ao criar uma pasta.
   static const cores = [

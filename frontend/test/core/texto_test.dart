@@ -10,10 +10,7 @@ void main() {
   });
 
   test('máscara de processo CNJ', () {
-    expect(
-      mascaraProcesso('00012345620268260100'),
-      '0001234-56.2026.8.26.0100',
-    );
+    expect(mascaraProcesso('00012345620268260100'), '0001234-56.2026.8.26.0100');
     expect(mascaraProcesso('123'), '123');
   });
 

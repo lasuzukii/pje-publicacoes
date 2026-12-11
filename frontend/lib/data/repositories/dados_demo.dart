@@ -115,9 +115,7 @@ Uint8List pdfDeExemplo(String linha) {
   for (final p in posicoes) {
     b.write('${p.toString().padLeft(10, '0')} 00000 n \n');
   }
-  b.write(
-    'trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\n'
-    'startxref\n$xref\n%%EOF\n',
-  );
+  b.write('trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\n'
+      'startxref\n$xref\n%%EOF\n');
   return Uint8List.fromList(b.toString().codeUnits);
 }

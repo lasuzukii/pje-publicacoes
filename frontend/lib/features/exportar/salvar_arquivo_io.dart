@@ -26,11 +26,9 @@ Future<String?> salvarArquivo(Uint8List bytes, String nome, String tipo) async {
     await File(caminho).writeAsBytes(bytes);
     return caminho;
   }
-  final r = await SharePlus.instance.share(
-    ShareParams(
-      files: [XFile.fromData(bytes, mimeType: tipo, name: nome)],
-      fileNameOverrides: [nome],
-    ),
-  );
+  final r = await SharePlus.instance.share(ShareParams(
+    files: [XFile.fromData(bytes, mimeType: tipo, name: nome)],
+    fileNameOverrides: [nome],
+  ));
   return r.status == ShareResultStatus.dismissed ? null : nome;
 }

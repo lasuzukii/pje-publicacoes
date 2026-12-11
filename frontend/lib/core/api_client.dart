@@ -17,8 +17,8 @@ class ApiClient {
     required this.chave,
     http.Client? cliente,
     this.tempoLimite = const Duration(seconds: 60),
-  }) : servidor = normalizarServidor(servidor),
-       _cliente = cliente ?? http.Client();
+  })  : servidor = normalizarServidor(servidor),
+        _cliente = cliente ?? http.Client();
 
   final String servidor;
   final String chave;
@@ -64,24 +64,16 @@ class ApiClient {
     );
   }
 
-  Future<dynamic> get(
-    String caminho, {
-    Map<String, Object?>? parametros,
-    Duration? tempoLimite,
-  }) => _enviar('GET', caminho, parametros: parametros, tempo: tempoLimite);
+  Future<dynamic> get(String caminho,
+          {Map<String, Object?>? parametros, Duration? tempoLimite}) =>
+      _enviar('GET', caminho, parametros: parametros, tempo: tempoLimite);
 
-  Future<dynamic> post(
-    String caminho, {
-    Map<String, Object?>? parametros,
-    Object? corpo,
-    Duration? tempoLimite,
-  }) => _enviar(
-    'POST',
-    caminho,
-    parametros: parametros,
-    corpo: corpo,
-    tempo: tempoLimite,
-  );
+  Future<dynamic> post(String caminho,
+          {Map<String, Object?>? parametros,
+          Object? corpo,
+          Duration? tempoLimite}) =>
+      _enviar('POST', caminho,
+          parametros: parametros, corpo: corpo, tempo: tempoLimite);
 
   Future<dynamic> put(String caminho, {Object? corpo}) =>
       _enviar('PUT', caminho, corpo: corpo);
@@ -112,29 +104,18 @@ class ApiClient {
   }
 
   /// Envia um arquivo (multipart, campo [campo]) e devolve o JSON da resposta.
-  Future<dynamic> enviarArquivo(
-    String caminho, {
-    required String campo,
-    required String nome,
-    required List<int> bytes,
-    String tipo = 'application/octet-stream',
-    Duration? tempoLimite,
-  }) async {
+  Future<dynamic> enviarArquivo(String caminho,
+      {required String campo,
+      required String nome,
+      required List<int> bytes,
+      String tipo = 'application/octet-stream',
+      Duration? tempoLimite}) async {
     final req = http.MultipartRequest('POST', montarUri(caminho))
       ..headers['Accept'] = 'application/json'
       ..headers['X-API-Key'] = chave
-      ..files.add(
-        http.MultipartFile.fromBytes(
-          campo,
-          bytes,
-          filename: nome,
-          contentType: _tipoMidia(tipo),
-        ),
-      );
-    final resp = await _executar(
-      req,
-      tempoLimite ?? const Duration(minutes: 2),
-    );
+      ..files.add(http.MultipartFile.fromBytes(campo, bytes,
+          filename: nome, contentType: _tipoMidia(tipo)));
+    final resp = await _executar(req, tempoLimite ?? const Duration(minutes: 2));
     return _lerJson(resp);
   }
 
@@ -142,10 +123,7 @@ class ApiClient {
   Future<Uint8List> baixar(String caminho, {Duration? tempoLimite}) async {
     final req = http.Request('GET', montarUri(caminho))
       ..headers['X-API-Key'] = chave;
-    final resp = await _executar(
-      req,
-      tempoLimite ?? const Duration(minutes: 2),
-    );
+    final resp = await _executar(req, tempoLimite ?? const Duration(minutes: 2));
     if (resp.statusCode >= 200 && resp.statusCode < 300) return resp.bodyBytes;
     _lerJson(resp);
     return resp.bodyBytes;
@@ -166,9 +144,7 @@ class ApiClient {
           .timeout(tempo ?? tempoLimite);
     } on TimeoutException {
       throw const ApiException(
-        CodigosErro.tempoEsgotado,
-        MensagensErro.tempoEsgotado,
-      );
+          CodigosErro.tempoEsgotado, MensagensErro.tempoEsgotado);
     } on ApiException {
       rethrow;
     } catch (_) {
@@ -194,10 +170,8 @@ class ApiClient {
     if (resp.statusCode >= 200 && resp.statusCode < 300) {
       if (!jsonValido) {
         throw ApiException(
-          CodigosErro.respostaInvalida,
-          MensagensErro.respostaInvalida,
-          status: resp.statusCode,
-        );
+            CodigosErro.respostaInvalida, MensagensErro.respostaInvalida,
+            status: resp.statusCode);
       }
       return json;
     }
@@ -221,45 +195,33 @@ class ApiClient {
 
     switch (status) {
       case 401:
-        return ApiException(
-          CodigosErro.chaveInvalida,
-          MensagensErro.chaveInvalida,
-          status: status,
-        );
+        return ApiException(CodigosErro.chaveInvalida, MensagensErro.chaveInvalida,
+            status: status);
       case 404:
-        return ApiException(
-          codigo ?? CodigosErro.naoEncontrado,
-          MensagensErro.naoEncontrado,
-          status: status,
-        );
+        return ApiException(codigo ?? CodigosErro.naoEncontrado,
+            MensagensErro.naoEncontrado,
+            status: status);
       case 422:
         return ApiException(
-          codigo ?? CodigosErro.parametrosInvalidos,
-          detalheLista
-              ? MensagensErro.dadosInvalidos
-              : (mensagem ?? MensagensErro.dadosInvalidos),
-          status: status,
-        );
+            codigo ?? CodigosErro.parametrosInvalidos,
+            detalheLista
+                ? MensagensErro.dadosInvalidos
+                : (mensagem ?? MensagensErro.dadosInvalidos),
+            status: status);
       case 503 when codigo == CodigosErro.pjeLimite || codigo == null:
-        return ApiException(
-          CodigosErro.pjeLimite,
-          MensagensErro.pjeLimite,
-          status: status,
-        );
+        return ApiException(CodigosErro.pjeLimite, MensagensErro.pjeLimite,
+            status: status);
       case 502:
         if (codigo == null && mensagem == null) {
           // nginx sem backend devolve 502 em HTML.
-          return ApiException(
-            CodigosErro.semConexao,
-            'O servidor não respondeu. Tente em instantes.',
-            status: status,
-          );
+          return ApiException(CodigosErro.semConexao,
+              'O servidor não respondeu. Tente em instantes.',
+              status: status);
         }
         return ApiException(
-          codigo ?? CodigosErro.pjeIndisponivel,
-          mensagem ?? MensagensErro.pjeIndisponivel,
-          status: status,
-        );
+            codigo ?? CodigosErro.pjeIndisponivel,
+            mensagem ?? MensagensErro.pjeIndisponivel,
+            status: status);
     }
     return ApiException(
       codigo ?? CodigosErro.erroServidor,

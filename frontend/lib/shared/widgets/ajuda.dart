@@ -16,11 +16,11 @@ class BotaoAjuda extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IconButton(
-    key: Key(chave),
-    tooltip: 'Ajuda',
-    icon: const Icon(Icons.help_outline),
-    onPressed: () => mostrarAjuda(context, falas),
-  );
+        key: Key(chave),
+        tooltip: 'Ajuda',
+        icon: const Icon(Icons.help_outline),
+        onPressed: () => mostrarAjuda(context, falas),
+      );
 }
 
 Future<void> mostrarAjuda(BuildContext context, List<String> falas) {
