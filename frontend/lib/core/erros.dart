@@ -18,6 +18,18 @@ class ApiException implements Exception {
       codigo == CodigosErro.tempoEsgotado ||
       codigo == CodigosErro.semInternet;
 
+  /// Sem conexão e sem dados guardados para responder.
+  static const precisaInternet = ApiException(
+    CodigosErro.semInternet,
+    MensagensErro.precisaInternet,
+  );
+
+  /// Servidor fora do alcance.
+  static const servidorForaDoAr = ApiException(
+    CodigosErro.semConexao,
+    MensagensErro.semConexao,
+  );
+
   @override
   String toString() => 'ApiException($codigo, $mensagem)';
 }

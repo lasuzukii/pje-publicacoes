@@ -1,3 +1,5 @@
+import '../../core/formatos.dart';
+
 /// Ordem das listas (`ordem` em `/publicacoes` e `/busca`).
 enum OrdemPublicacoes {
   dataDesc('data_desc', 'Mais recentes primeiro'),
@@ -213,3 +215,14 @@ class TermoBusca {
     return TermoBusca(nome: t);
   }
 }
+
+/// Texto curto com o que foi pedido na busca ao vivo.
+String descreverBusca(FiltroBusca f) => [
+      if (f.nome.isNotEmpty) f.nome,
+      if (f.oab.isNotEmpty) 'OAB ${f.oab}/${f.uf}',
+      if (f.parte.isNotEmpty) 'Parte: ${f.parte}',
+      if (f.processo.isNotEmpty) 'Processo ${f.processo}',
+      if (f.tribunal.isNotEmpty) f.tribunal,
+      f.inicio == null ? 'Últimos 30 dias' : periodo(f.inicio, f.fim),
+      if (f.texto.isNotEmpty) '"${f.texto}"',
+    ].join(' · ');

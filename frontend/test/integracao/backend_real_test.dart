@@ -123,7 +123,7 @@ void main() {
     expect(naPasta.favorita, isTrue);
     final daPasta = await repo.listarPublicacoes(id, FiltroPublicacoes(pastaId: pasta.id));
     expect(daPasta.itens.single.id, primeira.id);
-    expect((await repo.listarPastas(id)).single.total, 1);
+    expect((await repo.listarPastas(id)).singleWhere((x) => x.id == pasta.id).total, 1);
     await repo.excluirPasta(id, pasta.id);
     expect((await repo.obterPublicacao(id, primeira.id)).favorita, isTrue,
         reason: 'apagar pasta não tira das salvas');

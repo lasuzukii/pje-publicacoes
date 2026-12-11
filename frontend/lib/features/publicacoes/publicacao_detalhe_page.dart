@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -21,7 +20,12 @@ import '../../shared/widgets/publicacao_card.dart';
 import '../../shared/widgets/salvar.dart';
 import '../exportar/exportador_pdf.dart';
 import '../sessao/sessao_controller.dart';
+import 'anexos.dart';
+import 'detalhe_widgets.dart';
 import 'encaminhar.dart';
+
+export 'anexos.dart'
+    show ArquivoEscolhido, escolherArquivoParaAnexar, tipoDoArquivo;
 
 /// Abre o detalhe. [aoAlterar] recebe a publicação sempre que ela mudar
 /// (lida, favorita, nota, salva), para a lista de origem se atualizar.
@@ -41,57 +45,6 @@ Future<void> abrirDetalhe(
       builder: (_) =>
           PublicacaoDetalhePage(publicacao: p, aoAlterar: aoAlterar),
     ),
-  );
-}
-
-/// Arquivo escolhido para anexar.
-typedef ArquivoEscolhido = ({String nome, Uint8List bytes, String tipo});
-
-/// Abre o seletor de arquivos (trocado nos testes).
-Future<ArquivoEscolhido?> Function() escolherArquivoParaAnexar =
-    _escolherArquivo;
-
-const _tiposAnexo = {
-  'jpg': 'image/jpeg',
-  'jpeg': 'image/jpeg',
-  'png': 'image/png',
-  'webp': 'image/webp',
-  'heic': 'image/heic',
-  'gif': 'image/gif',
-  'pdf': 'application/pdf',
-  'doc': 'application/msword',
-  'docx':
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'xls': 'application/vnd.ms-excel',
-  'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'odt': 'application/vnd.oasis.opendocument.text',
-  'txt': 'text/plain',
-};
-
-String tipoDoArquivo(String nome) {
-  final i = nome.lastIndexOf('.');
-  return _tiposAnexo[i < 0 ? '' : nome.substring(i + 1).toLowerCase()] ??
-      'application/octet-stream';
-}
-
-Future<ArquivoEscolhido?> _escolherArquivo() async {
-  final f = await openFile(
-    acceptedTypeGroups: const [
-      XTypeGroup(
-        label: 'Fotos',
-        extensions: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'gif'],
-      ),
-      XTypeGroup(
-        label: 'Documentos',
-        extensions: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'odt', 'txt'],
-      ),
-    ],
-  );
-  if (f == null) return null;
-  return (
-    nome: f.name,
-    bytes: await f.readAsBytes(),
-    tipo: tipoDoArquivo(f.name),
   );
 }
 
@@ -403,7 +356,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
             ),
         ],
       ),
-      bottomNavigationBar: _BarraAcoes(
+      bottomNavigationBar: BarraAcoesDetalhe(
         aoCompartilhar: _compartilhar,
         aoAbrir: p.link.isEmpty ? null : _abrirNoPje,
         aoSalvar: temPerfil ? _salvar : null,
@@ -418,13 +371,13 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
               spacing: 6,
               runSpacing: 6,
               children: [
-                _Etiqueta(
+                EtiquetaDetalhe(
                   p.tribunal,
                   fundo: cores.primaryContainer,
                   frente: cores.onPrimaryContainer,
                 ),
-                _Etiqueta(dataCurta(p.dataDisponibilizacao)),
-                if (p.salva) _Etiqueta(p.lida ? 'Lida' : 'Não lida'),
+                EtiquetaDetalhe(dataCurta(p.dataDisponibilizacao)),
+                if (p.salva) EtiquetaDetalhe(p.lida ? 'Lida' : 'Não lida'),
                 for (final x in _pastas.where((x) => p.pastas.contains(x.id)))
                   EtiquetaPasta(x),
               ],
@@ -558,10 +511,10 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
               style: tema.textTheme.bodyLarge?.copyWith(height: 1.55),
             ),
             const SizedBox(height: 12),
-            _Info('Órgão', p.orgao),
-            _Info('Classe', p.classe),
+            InfoDetalhe('Órgão', p.orgao),
+            InfoDetalhe('Classe', p.classe),
             if (p.advogados.isNotEmpty)
-              _Info(
+              InfoDetalhe(
                 'Advogados',
                 [
                   for (final a in p.advogados)
@@ -614,7 +567,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
               ),
               const SizedBox(height: 10),
               for (final a in p.anexos)
-                _LinhaAnexo(
+                LinhaAnexo(
                   anexo: a,
                   aoAbrir: () => _abrirAnexo(a),
                   aoExcluir: () => _excluirAnexo(a),
@@ -644,220 +597,3 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
 }
 
 enum _EstadoNota { parada, digitando, salvando, salva, erro }
-
-/// Ações sempre à mão, no rodapé: compartilhar (carta), abrir no site e salvar.
-class _BarraAcoes extends StatelessWidget {
-  const _BarraAcoes({
-    required this.aoCompartilhar,
-    required this.aoAbrir,
-    required this.aoSalvar,
-    required this.salva,
-  });
-  final VoidCallback aoCompartilhar;
-  final VoidCallback? aoAbrir;
-  final VoidCallback? aoSalvar;
-  final bool salva;
-
-  @override
-  Widget build(BuildContext context) {
-    final fixas = CoresFixas.de(context);
-    final cores = Theme.of(context).colorScheme;
-    return Material(
-      color: fixas.cartao,
-      child: SafeArea(
-        top: false,
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: fixas.borda)),
-          ),
-          padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
-          child: Row(
-            children: [
-              // Carta sem legenda: compartilhar PDF ou link.
-              SizedBox(
-                width: 64,
-                child: IconButton(
-                  key: const Key('detalhe-compartilhar'),
-                  tooltip: 'Compartilhar',
-                  iconSize: 26,
-                  constraints: const BoxConstraints(
-                    minWidth: 56,
-                    minHeight: 56,
-                  ),
-                  icon: const Icon(Icons.mail_outline),
-                  onPressed: aoCompartilhar,
-                ),
-              ),
-              if (aoAbrir != null)
-                _Acao(
-                  chave: 'detalhe-abrir',
-                  icone: Icons.open_in_new,
-                  rotulo: 'Abrir no site',
-                  aoTocar: aoAbrir!,
-                ),
-              if (aoSalvar != null)
-                _Acao(
-                  chave: 'detalhe-salvar',
-                  icone: salva ? Icons.bookmark : Icons.bookmark_add_outlined,
-                  rotulo: salva ? 'Salva' : 'Salvar',
-                  aoTocar: aoSalvar!,
-                  cor: cores.primary,
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Acao extends StatelessWidget {
-  const _Acao({
-    required this.chave,
-    required this.icone,
-    required this.rotulo,
-    required this.aoTocar,
-    this.cor,
-  });
-  final String chave;
-  final IconData icone;
-  final String rotulo;
-  final VoidCallback aoTocar;
-  final Color? cor;
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    final c = cor ?? tema.colorScheme.onSurface;
-    return Expanded(
-      child: InkWell(
-        key: Key(chave),
-        onTap: aoTocar,
-        borderRadius: BorderRadius.circular(12),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icone, color: c, size: 22),
-                const SizedBox(height: 2),
-                Text(
-                  rotulo,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: tema.textTheme.labelSmall?.copyWith(
-                    color: c,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Um anexo da anotação: toque para baixar/abrir; lixeira para tirar.
-class _LinhaAnexo extends StatelessWidget {
-  const _LinhaAnexo({
-    required this.anexo,
-    required this.aoAbrir,
-    required this.aoExcluir,
-  });
-  final Anexo anexo;
-  final VoidCallback aoAbrir;
-  final VoidCallback aoExcluir;
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    final fixas = CoresFixas.de(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Material(
-        color: fixas.cartao,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: fixas.borda),
-        ),
-        child: ListTile(
-          key: ValueKey('anexo-${anexo.id}'),
-          dense: true,
-          leading: Icon(
-            anexo.imagem ? Icons.image_outlined : Icons.description_outlined,
-            color: tema.colorScheme.primary,
-          ),
-          title: Text(anexo.nome, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(anexo.tamanhoLegivel),
-          onTap: aoAbrir,
-          trailing: IconButton(
-            key: ValueKey('anexo-excluir-${anexo.id}'),
-            tooltip: 'Tirar anexo',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: aoExcluir,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Etiqueta extends StatelessWidget {
-  const _Etiqueta(this.texto, {this.fundo, this.frente});
-  final String texto;
-  final Color? fundo;
-  final Color? frente;
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: fundo ?? tema.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        texto,
-        style: tema.textTheme.labelMedium?.copyWith(
-          fontWeight: FontWeight.w600,
-          color: frente ?? tema.colorScheme.onSurface,
-        ),
-      ),
-    );
-  }
-}
-
-class _Info extends StatelessWidget {
-  const _Info(this.rotulo, this.valor);
-  final String rotulo;
-  final String valor;
-
-  @override
-  Widget build(BuildContext context) {
-    if (valor.isEmpty) return const SizedBox.shrink();
-    final tema = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 92,
-            child: Text(
-              rotulo,
-              style: tema.textTheme.labelMedium?.copyWith(
-                color: tema.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          Expanded(child: Text(valor, style: tema.textTheme.bodyMedium)),
-        ],
-      ),
-    );
-  }
-}

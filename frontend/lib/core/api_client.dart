@@ -149,7 +149,7 @@ class ApiClient {
       rethrow;
     } catch (_) {
       // http.ClientException, SocketException, erros de CORS no navegador...
-      throw const ApiException(CodigosErro.semConexao, MensagensErro.semConexao);
+      throw ApiException.servidorForaDoAr;
     }
   }
 
