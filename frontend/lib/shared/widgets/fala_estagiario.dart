@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/estagiarios.dart';
+import '../../core/voz.dart';
 import '../../features/sessao/sessao_controller.dart';
 
 /// Fala do estagiário: um balão de mensagem saindo da foto dele, como numa
@@ -79,7 +80,7 @@ class FalaEstagiario extends StatelessWidget {
                 children: [
                   if (titulo != null)
                     Text(
-                      titulo!,
+                      Voz.tratar(titulo!),
                       style:
                           (grande
                                   ? tema.textTheme.titleLarge
@@ -91,7 +92,7 @@ class FalaEstagiario extends StatelessWidget {
                     ),
                   if (texto.isNotEmpty)
                     Text(
-                      texto,
+                      Voz.tratar(texto),
                       key: chaveTexto,
                       style:
                           (grande

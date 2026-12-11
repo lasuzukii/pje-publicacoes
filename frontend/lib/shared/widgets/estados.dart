@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/erros.dart';
+import '../../core/voz.dart';
 import '../../features/sessao/sessao_controller.dart';
 import 'fala_estagiario.dart';
 
@@ -11,17 +12,20 @@ class Carregando extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const CircularProgressIndicator(),
-            if (mensagem != null) ...[
-              const SizedBox(height: 16),
-              Text(mensagem!, textAlign: TextAlign.center),
-            ],
-          ]),
-        ),
-      );
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const CircularProgressIndicator(),
+          if (mensagem != null) ...[
+            const SizedBox(height: 16),
+            Text(Voz.tratar(mensagem!), textAlign: TextAlign.center),
+          ],
+        ],
+      ),
+    ),
+  );
 }
 
 /// Tela de estado vazio com ícone, título, explicação e ação opcional.
@@ -47,13 +51,16 @@ class EstadoVazio extends StatelessWidget {
         padding: const EdgeInsets.all(32),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icone, size: 40, color: tema.colorScheme.outline),
-            const SizedBox(height: 12),
-            // O estagiário conta o que aconteceu, num balão.
-            FalaEstagiario(titulo: titulo, texto: texto ?? ''),
-            if (acao != null) ...[const SizedBox(height: 20), acao!],
-          ]),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icone, size: 40, color: tema.colorScheme.outline),
+              const SizedBox(height: 12),
+              // O estagiário conta o que aconteceu, num balão.
+              FalaEstagiario(titulo: titulo, texto: texto ?? ''),
+              if (acao != null) ...[const SizedBox(height: 20), acao!],
+            ],
+          ),
         ),
       ),
     );
@@ -109,20 +116,22 @@ class LarguraLimitada extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: largura),
-          child: child,
-        ),
-      );
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: largura),
+      child: child,
+    ),
+  );
 }
 
 void mostrarAviso(BuildContext context, String texto, {bool erro = false}) {
   final m = ScaffoldMessenger.of(context);
   m.hideCurrentSnackBar();
-  m.showSnackBar(SnackBar(
-    content: Text(texto),
-    behavior: SnackBarBehavior.floating,
-    backgroundColor: erro ? Theme.of(context).colorScheme.error : null,
-  ));
+  m.showSnackBar(
+    SnackBar(
+      content: Text(Voz.tratar(texto)),
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: erro ? Theme.of(context).colorScheme.error : null,
+    ),
+  );
 }

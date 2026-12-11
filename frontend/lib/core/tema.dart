@@ -47,14 +47,17 @@ class CoresFixas extends ThemeExtension<CoresFixas> {
       Theme.of(context).extension<CoresFixas>() ?? claro;
 
   @override
-  CoresFixas copyWith(
-          {Color? prazoFundo, Color? prazoTexto, Color? cartao, Color? borda}) =>
-      CoresFixas(
-        prazoFundo: prazoFundo ?? this.prazoFundo,
-        prazoTexto: prazoTexto ?? this.prazoTexto,
-        cartao: cartao ?? this.cartao,
-        borda: borda ?? this.borda,
-      );
+  CoresFixas copyWith({
+    Color? prazoFundo,
+    Color? prazoTexto,
+    Color? cartao,
+    Color? borda,
+  }) => CoresFixas(
+    prazoFundo: prazoFundo ?? this.prazoFundo,
+    prazoTexto: prazoTexto ?? this.prazoTexto,
+    cartao: cartao ?? this.cartao,
+    borda: borda ?? this.borda,
+  );
 
   @override
   CoresFixas lerp(CoresFixas? other, double t) {
@@ -72,10 +75,7 @@ TextStyle? _titulo(TextStyle? s) => s?.copyWith(fontWeight: FontWeight.w700);
 
 ThemeData _tema(Estagiario e, Brightness b) {
   final claro = b == Brightness.light;
-  var cores = ColorScheme.fromSeed(
-    seedColor: e.cor,
-    brightness: b,
-  );
+  var cores = ColorScheme.fromSeed(seedColor: e.cor, brightness: b);
   if (claro) {
     cores = cores.copyWith(
       primary: e.cor,
@@ -90,8 +90,11 @@ ThemeData _tema(Estagiario e, Brightness b) {
     );
   }
   final fixas = claro ? CoresFixas.claro : CoresFixas.escuro;
-  final base =
-      ThemeData(colorScheme: cores, useMaterial3: true, fontFamily: fonteApp);
+  final base = ThemeData(
+    colorScheme: cores,
+    useMaterial3: true,
+    fontFamily: fonteApp,
+  );
   final t = base.textTheme;
   return base.copyWith(
     visualDensity: VisualDensity.standard,
@@ -130,6 +133,11 @@ ThemeData _tema(Estagiario e, Brightness b) {
       border: const OutlineInputBorder(),
       filled: true,
       fillColor: fixas.cartao,
+      // Exemplo bem mais claro que o texto digitado, para não parecer preenchido.
+      hintStyle: TextStyle(
+        color: cores.onSurfaceVariant.withValues(alpha: 0.5),
+        fontStyle: FontStyle.italic,
+      ),
     ),
   );
 }

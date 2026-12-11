@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +11,7 @@ import '../../shared/widgets/escolha_estagiario.dart';
 import '../../core/formatos.dart';
 import '../../core/prazos.dart';
 import '../../core/voz.dart';
+import '../../data/models/perfil.dart';
 import '../../data/models/publicacao.dart';
 import '../../data/models/respostas.dart';
 import '../../shared/painel_detalhe.dart';
@@ -22,6 +25,7 @@ import '../exportar/exportador_pdf.dart';
 import '../../shared/selecao.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
 import '../sessao/sessao_controller.dart';
+import '../../shared/widgets/acao_topo.dart';
 
 /// Tela inicial: "Resumo de hoje".
 class ResumoPage extends StatefulWidget {
@@ -59,8 +63,22 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
     }
   }
 
+  StreamSubscription<Publicacao>? _alteracoes;
+
+  @override
+  void initState() {
+    super.initState();
+    // Mudou em outra aba (lida, salva, anotação): troca o cartão aqui também.
+    _alteracoes = _sessao.alteracoes.listen((p) {
+      if (mounted && (_resumo?.publicacoes.any((x) => x.id == p.id) ?? false)) {
+        _publicacaoAlterada(p);
+      }
+    });
+  }
+
   @override
   void dispose() {
+    _alteracoes?.cancel();
     _selecao.dispose();
     super.dispose();
   }
@@ -98,10 +116,19 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
   Future<void> _marcarTodas() async {
     final sessao = _sessao;
     try {
-      final n = await sessao.repo
-          .marcarTodasLidas(sessao.perfil.id, data: _resumo?.data);
+      final n = await sessao.repo.marcarTodasLidas(
+        sessao.perfil.id,
+        data: _resumo?.data,
+      );
       if (mounted) {
-        mostrarAviso(context, plural(n, 'publicação marcada como lida', 'publicações marcadas como lidas'));
+        mostrarAviso(
+          context,
+          plural(
+            n,
+            'publicação marcada como lida',
+            'publicações marcadas como lidas',
+          ),
+        );
       }
       await sessao.dadosAlterados();
     } on ApiException catch (e) {
@@ -129,7 +156,10 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
     ExportadorPdf.de(context).lista(
       context,
       titulo: 'Resumo de ${dataCurta(r.data)}',
-      subtitulo: [perfil.nome, if (perfil.oab.isNotEmpty) 'OAB ${perfil.oab}'].join(' · '),
+      subtitulo: [
+        perfil.nome,
+        if (perfil.oab.isNotEmpty) 'OAB ${perfil.oab}',
+      ].join(' · '),
       publicacoes: r.publicacoes,
     );
   }
@@ -138,15 +168,17 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
     final r = _resumo;
     if (r == null) return;
     final pubs = [for (final x in r.publicacoes) x.id == p.id ? p : x];
-    setState(() => _resumo = Resumo(
-          perfilId: r.perfilId,
-          data: r.data,
-          total: r.total,
-          novas: pubs.where((x) => !x.lida).length,
-          geradoEm: r.geradoEm,
-          enviadoEmailEm: r.enviadoEmailEm,
-          publicacoes: pubs,
-        ));
+    setState(
+      () => _resumo = Resumo(
+        perfilId: r.perfilId,
+        data: r.data,
+        total: r.total,
+        novas: pubs.where((x) => !x.lida).length,
+        geradoEm: r.geradoEm,
+        enviadoEmailEm: r.enviadoEmailEm,
+        publicacoes: pubs,
+      ),
+    );
   }
 
   @override
@@ -160,6 +192,15 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
         title: Text(_data == null ? 'Hoje' : 'Resumo do dia'),
         actions: [
           const BotaoAjuda(falas: Ajudas.hoje),
+          // No computador não há "puxar para baixo": botão Atualizar.
+          if (telaLarga(context))
+            AcaoTopo(
+              key: const Key('resumo-atualizar-topo'),
+              icone: Icons.refresh,
+              rotulo: 'Atualizar',
+              dica: 'Procurar publicações novas',
+              aoTocar: _carregando ? null : _atualizar,
+            ),
           BotaoSelecionar(selecao: _selecao),
           PopupMenuButton<String>(
             tooltip: 'Mais opções',
@@ -182,9 +223,11 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
               PopupMenuItem(
                 value: 'email',
                 enabled: perfil.email.isNotEmpty && r != null && !offline,
-                child: Text(perfil.email.isEmpty
-                    ? 'Enviar por e-mail (cadastre um e-mail no perfil)'
-                    : 'Enviar resumo por e-mail'),
+                child: Text(
+                  perfil.email.isEmpty
+                      ? 'Enviar por e-mail (cadastre um e-mail no perfil)'
+                      : 'Enviar resumo por e-mail',
+                ),
               ),
             ],
           ),
@@ -205,7 +248,9 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
 
   Widget _corpo(Resumo? r) {
     if (_carregando && r == null) {
-      return const Carregando(mensagem: 'Um instante, doutor. Separando o resumo...');
+      return const Carregando(
+        mensagem: 'Um instante, doutor. Separando o resumo...',
+      );
     }
     if (_erro != null && r == null) {
       return EstadoErro(erro: _erro!, aoTentarDeNovo: recarregar);
@@ -237,21 +282,36 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
                   titulo: _data == null
                       ? 'Nada novo no Diário hoje'
                       : 'Nada saiu no Diário neste dia',
-                  texto: 'Quando sair algo com seu nome ou OAB, eu separo aqui. '
-                      'O resumo fica pronto toda manhã.',
+                  texto:
+                      _data == null && achadasNoCadastro(_sessao.perfil, r) > 0
+                      ? 'As que achei nos últimos 30 dias estão na aba '
+                            'Buscar. Daqui para frente, separo aqui o que sair '
+                            'a cada dia.'
+                      : 'Quando sair algo com seu nome ou OAB, eu separo '
+                            'aqui. O resumo fica pronto toda manhã.',
                 ),
               )
             else
               for (final p in r.publicacoes)
-                PublicacaoCard(
+                // Builder: o contexto do cartão fica dentro do painel ao lado,
+                // para o cartão aberto aparecer destacado no computador.
+                Builder(
                   key: ValueKey('resumo-${p.id}'),
-                  publicacao: p,
-                  selecionado: estaAberta(context, p),
-                  marcada: _selecao.ativa ? _selecao.contem(p) : null,
-                  aoMarcar: () => _selecao.alternar(p),
-                  aoTocar: () =>
-                      abrirDetalhe(context, p, aoAlterar: _publicacaoAlterada),
-                  acao: BotaoSalvar(publicacao: p, aoMudar: _publicacaoAlterada),
+                  builder: (context) => PublicacaoCard(
+                    publicacao: p,
+                    selecionado: estaAberta(context, p),
+                    marcada: _selecao.ativa ? _selecao.contem(p) : null,
+                    aoMarcar: () => _selecao.alternar(p),
+                    aoTocar: () => abrirDetalhe(
+                      context,
+                      p,
+                      aoAlterar: _publicacaoAlterada,
+                    ),
+                    acao: BotaoSalvar(
+                      publicacao: p,
+                      aoMudar: _publicacaoAlterada,
+                    ),
+                  ),
                 ),
           ],
         ),
@@ -259,6 +319,17 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
     );
     return ListaComDetalhe(lista: lista);
   }
+}
+
+/// No dia em que o perfil foi criado, quantas publicações o cadastro já
+/// trouxe (para Hoje não parecer vazio). Fora desse dia, 0.
+int achadasNoCadastro(Perfil perfil, Resumo resumo) {
+  final criado = perfil.criadoEm;
+  if (criado == null || resumo.total > 0) return 0;
+  final c = criado.toLocal();
+  final d = resumo.data;
+  final mesmoDia = c.year == d.year && c.month == d.month && c.day == d.day;
+  return mesmoDia ? perfil.total : 0;
 }
 
 class _Cabecalho extends StatelessWidget {
@@ -285,56 +356,72 @@ class _Cabecalho extends StatelessWidget {
     final cinza = tema.colorScheme.onSurfaceVariant;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 64, bottom: 4),
-          child: Text(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 64, bottom: 4),
+            child: Text(
               '${estagiario.nome}, ${estagiario.seuEstagiario} · '
               '${dataLonga(resumo.data)}',
-              style: tema.textTheme.bodySmall?.copyWith(color: cinza)),
-        ),
-        FalaEstagiario(
-          foto: const FotoEstagiarioEditavel(tamanho: 48),
-          tamanhoFoto: 48,
-          grande: true,
-          titulo: Voz.saudacao(
-              context.watch<SessaoController>().perfil.primeiroNome),
-          texto: Voz.resumo(
-            total: resumo.total,
-            novas: resumo.novas,
-            comDestaque: comDestaque,
-            outroDia: outroDia,
-          ),
-          chaveTexto: const Key('resumo-frase'),
-        ),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          OutlinedButton.icon(
-            key: const Key('resumo-dia'),
-            onPressed: aoEscolherDia,
-            icon: const Icon(Icons.calendar_month_outlined, size: 18),
-            label: Text(outroDia
-                ? dataCurta(resumo.data)
-                : 'Hoje, ${DateFormat("d 'de' MMM", localeApp).format(resumo.data)}'),
-          ),
-          if (outroDia)
-            TextButton.icon(
-              onPressed: aoVoltarParaHoje,
-              icon: const Icon(Icons.today, size: 18),
-              label: const Text('Voltar para hoje'),
+              style: tema.textTheme.bodySmall?.copyWith(color: cinza),
             ),
-        ]),
-        if (resumo.geradoEm != null || enviado != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            [
-              if (resumo.geradoEm != null) 'Resumo das ${hora(resumo.geradoEm!)}',
-              if (enviado != null) 'enviado por e-mail às ${hora(enviado)}',
-            ].join(' · '),
-            style: tema.textTheme.bodySmall?.copyWith(color: cinza),
           ),
+          FalaEstagiario(
+            foto: const FotoEstagiarioEditavel(tamanho: 48),
+            tamanhoFoto: 48,
+            grande: true,
+            titulo: Voz.saudacao(
+              context.watch<SessaoController>().perfil.primeiroNome,
+            ),
+            texto: Voz.resumo(
+              total: resumo.total,
+              novas: resumo.novas,
+              comDestaque: comDestaque,
+              outroDia: outroDia,
+              achadasNoCadastro: achadasNoCadastro(
+                context.watch<SessaoController>().perfil,
+                resumo,
+              ),
+            ),
+            chaveTexto: const Key('resumo-frase'),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                key: const Key('resumo-dia'),
+                onPressed: aoEscolherDia,
+                icon: const Icon(Icons.calendar_month_outlined, size: 18),
+                label: Text(
+                  outroDia
+                      ? dataCurta(resumo.data)
+                      : 'Hoje, ${DateFormat("d 'de' MMM", localeApp).format(resumo.data)}',
+                ),
+              ),
+              if (outroDia)
+                TextButton.icon(
+                  onPressed: aoVoltarParaHoje,
+                  icon: const Icon(Icons.today, size: 18),
+                  label: const Text('Voltar para hoje'),
+                ),
+            ],
+          ),
+          if (resumo.geradoEm != null || enviado != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              [
+                if (resumo.geradoEm != null)
+                  'Resumo das ${hora(resumo.geradoEm!)}',
+                if (enviado != null) 'enviado por e-mail às ${hora(enviado)}',
+              ].join(' · '),
+              style: tema.textTheme.bodySmall?.copyWith(color: cinza),
+            ),
+          ],
         ],
-      ]),
+      ),
     );
   }
 }

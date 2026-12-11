@@ -96,6 +96,33 @@ Future<void> compartilharTexto(
     );
     if (r.status != ShareResultStatus.unavailable) return;
   } catch (_) {}
-  await Clipboard.setData(ClipboardData(text: texto));
-  if (context.mounted) mostrarAviso(context, avisoCopia);
+  try {
+    await Clipboard.setData(ClipboardData(text: texto));
+    if (context.mounted) mostrarAviso(context, avisoCopia);
+  } catch (_) {
+    // Sem permissão para copiar (navegador): mostra o texto para copiar à mão.
+    if (context.mounted) await mostrarTextoParaCopiar(context, texto);
+  }
 }
+
+/// Caixa com o texto selecionável, para quando a cópia automática falha.
+Future<void> mostrarTextoParaCopiar(BuildContext context, String texto) =>
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('copiar-manual'),
+        title: const Text('Copie o texto'),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: SingleChildScrollView(
+            child: SelectableText(texto, key: const Key('copiar-manual-texto')),
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Fechar'),
+          ),
+        ],
+      ),
+    );

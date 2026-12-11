@@ -26,6 +26,10 @@ abstract interface class EstadoConexao implements Listenable {
   /// Alterações feitas sem internet esperando para ir ao servidor.
   int get pendentes;
 
+  /// Alterações da fila que o servidor recusou (contagem desde que o app
+  /// abriu). O app avisa a pessoa quando muda.
+  int get recusadas;
+
   /// Testa a conexão; se voltou, envia as alterações pendentes.
   Future<bool> tentarReconectar();
 }
@@ -74,6 +78,9 @@ class CachePjeRepository extends ChangeNotifier
   DateTime? get salvoEm => _salvoEm;
   @override
   int get pendentes => _pendentes.length;
+  int _recusadas = 0;
+  @override
+  int get recusadas => _recusadas;
 
   // ------------------------------------------------------------ armazenamento
 
@@ -173,6 +180,7 @@ class CachePjeRepository extends ChangeNotifier
     return p.copyWith(
       naoLidas: pubs.values.where((x) => !x.lida).length,
       total: p.total < pubs.length ? pubs.length : p.total,
+      salvas: pubs.values.where((x) => x.favorita).length,
     );
   }
 
@@ -250,7 +258,10 @@ class CachePjeRepository extends ChangeNotifier
             _mudarOffline(true);
             return;
           }
-          // Publicação/perfil não existe mais no servidor: descarta.
+          // Servidor com problema: tenta de novo mais tarde.
+          if ((e.status ?? 0) >= 500) return;
+          // Recusada (publicação apagada, dado inválido): descarta e avisa.
+          _recusadas++;
         }
         _pendentes.removeAt(0);
         await _gravarPendentes();
@@ -278,7 +289,7 @@ class CachePjeRepository extends ChangeNotifier
 
   /// Guarda no aparelho as publicações do perfil (até [maxPaginas] × 100),
   /// para a busca offline ter o histórico recente. Erros são ignorados.
-  Future<void> preCarregar(int perfilId, {int maxPaginas = 5}) async {
+  Future<void> preCarregar(int perfilId, {int maxPaginas = 10}) async {
     final limite = soData(_agora())
         .subtract(const Duration(days: diasGuardados - 1));
     try {
@@ -291,11 +302,16 @@ class CachePjeRepository extends ChangeNotifier
         );
         if (!pag.temMais || _offline) break;
       }
-      await listarPublicacoes(
-        perfilId,
-        const FiltroPublicacoes(somenteFavoritas: true),
-        itensPorPagina: 100,
-      );
+      // As salvas ficam todas, de qualquer data.
+      for (var pagina = 1; pagina <= 50; pagina++) {
+        final pag = await listarPublicacoes(
+          perfilId,
+          const FiltroPublicacoes(somenteFavoritas: true),
+          pagina: pagina,
+          itensPorPagina: 100,
+        );
+        if (!pag.temMais || _offline) break;
+      }
       await listarPastas(perfilId);
     } catch (_) {}
   }

@@ -12,6 +12,7 @@ import '../../shared/widgets/salvar.dart';
 import '../publicacoes/encaminhar.dart';
 import '../sessao/sessao_controller.dart';
 import 'exportador_pdf.dart';
+import '../../shared/widgets/acao_topo.dart';
 
 /// Botão da barra de cima para entrar/sair do modo de seleção.
 class BotaoSelecionar extends StatelessWidget {
@@ -20,15 +21,16 @@ class BotaoSelecionar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: selecao,
-        builder: (context, _) => IconButton(
-          key: const Key('selecionar'),
-          tooltip: selecao.ativa ? 'Cancelar seleção' : 'Selecionar várias',
-          isSelected: selecao.ativa,
-          icon: const Icon(Icons.checklist),
-          onPressed: selecao.ativa ? selecao.sair : selecao.entrar,
-        ),
-      );
+    listenable: selecao,
+    builder: (context, _) => AcaoTopo(
+      key: const Key('selecionar'),
+      dica: selecao.ativa ? 'Cancelar seleção' : 'Selecionar várias',
+      rotulo: selecao.ativa ? 'Cancelar' : 'Selecionar',
+      selecionado: selecao.ativa,
+      icone: Icons.checklist,
+      aoTocar: selecao.ativa ? selecao.sair : selecao.entrar,
+    ),
+  );
 }
 
 /// Barra que aparece embaixo no modo de seleção, com as ações em lote:
@@ -55,27 +57,29 @@ class BarraSelecao extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: selecao,
-        builder: (context, _) {
-          if (!selecao.ativa) return const SizedBox.shrink();
-          final tema = Theme.of(context);
-          final n = selecao.total;
-          final temPerfil =
-              context.watch<SessaoController>().perfilOuNulo != null;
-          final lista = todas?.call() ?? const <Publicacao>[];
-          return PopScope(
-            canPop: false,
-            onPopInvokedWithResult: (_, _) => selecao.sair(),
-            child: Material(
-              key: const Key('barra-selecao'),
-              elevation: 6,
-              color: tema.colorScheme.surfaceContainerHigh,
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 4, 8, 6),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Row(children: [
+    listenable: selecao,
+    builder: (context, _) {
+      if (!selecao.ativa) return const SizedBox.shrink();
+      final tema = Theme.of(context);
+      final n = selecao.total;
+      final temPerfil = context.watch<SessaoController>().perfilOuNulo != null;
+      final lista = todas?.call() ?? const <Publicacao>[];
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (_, _) => selecao.sair(),
+        child: Material(
+          key: const Key('barra-selecao'),
+          elevation: 6,
+          color: tema.colorScheme.surfaceContainerHigh,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 4, 8, 6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
                       IconButton(
                         tooltip: 'Cancelar seleção',
                         icon: const Icon(Icons.close),
@@ -94,17 +98,23 @@ class BarraSelecao extends StatelessWidget {
                         TextButton(
                           key: const Key('selecao-todas'),
                           onPressed: () => selecao.alternarTodas(lista),
-                          child: Text(lista.every(selecao.contem)
-                              ? 'Desmarcar todas'
-                              : 'Marcar todas'),
+                          child: Text(
+                            lista.every(selecao.contem)
+                                ? 'Desmarcar todas'
+                                : 'Marcar todas',
+                          ),
                         ),
-                    ]),
-                    Row(children: [
+                    ],
+                  ),
+                  Row(
+                    children: [
                       _Acao(
                         chave: 'lote-zip',
                         icone: Icons.folder_zip_outlined,
                         rotulo: 'ZIP',
-                        aoTocar: n == 0 || !temPerfil ? null : () => _zip(context),
+                        aoTocar: n == 0 || !temPerfil
+                            ? null
+                            : () => _zip(context),
                       ),
                       _Acao(
                         chave: 'lote-pdf',
@@ -116,8 +126,9 @@ class BarraSelecao extends StatelessWidget {
                         chave: 'lote-pasta',
                         icone: Icons.create_new_folder_outlined,
                         rotulo: 'Pôr em pasta',
-                        aoTocar:
-                            n == 0 || !temPerfil ? null : () => _pasta(context),
+                        aoTocar: n == 0 || !temPerfil
+                            ? null
+                            : () => _pasta(context),
                       ),
                       _Acao(
                         chave: 'lote-compartilhar',
@@ -125,14 +136,16 @@ class BarraSelecao extends StatelessWidget {
                         rotulo: 'Compartilhar',
                         aoTocar: n == 0 ? null : () => _compartilhar(context),
                       ),
-                    ]),
-                  ]),
-                ),
+                    ],
+                  ),
+                ],
               ),
             ),
-          );
-        },
+          ),
+        ),
       );
+    },
+  );
 
   String get _subtitulo => plural(selecao.total, 'publicação', 'publicações');
 
@@ -154,19 +167,20 @@ class BarraSelecao extends StatelessWidget {
     return ExportadorPdf.de(context).lista(
       context,
       titulo: titulo,
-      subtitulo: [s.perfilOuNulo?.nome ?? '', _subtitulo]
-          .where((x) => x.isNotEmpty)
-          .join(' · '),
+      subtitulo: [
+        s.perfilOuNulo?.nome ?? '',
+        _subtitulo,
+      ].where((x) => x.isNotEmpty).join(' · '),
       publicacoes: selecao.publicacoes,
     );
   }
 
   Future<void> _compartilhar(BuildContext context) => compartilharTexto(
-        context,
-        selecao.publicacoes.map(textoDoLink).join('\n\n'),
-        assunto: '$titulo · ${Constantes.nomeApp}',
-        avisoCopia: 'Copiei os títulos e os links, chefe.',
-      );
+    context,
+    selecao.publicacoes.map(textoDoLink).join('\n\n'),
+    assunto: '$titulo · ${Constantes.nomeApp}',
+    avisoCopia: 'Copiei os títulos e os links, chefe.',
+  );
 
   Future<void> _pasta(BuildContext context) async {
     final s = context.read<SessaoController>();
@@ -192,6 +206,7 @@ class BarraSelecao extends StatelessWidget {
     if (novas.isEmpty) return;
     selecao.atualizar(novas);
     s.salvasAlteradas();
+    novas.forEach(s.publicacaoAlterada);
     aoAlterar?.call(novas);
     if (!context.mounted) return;
     final nomes = [
@@ -199,9 +214,10 @@ class BarraSelecao extends StatelessWidget {
         if (escolhidas.contains(x.id)) x.nome,
     ].join(', ');
     mostrarAviso(
-        context,
-        '${plural(novas.length, 'publicação guardada', 'publicações guardadas')} '
-        'em $nomes, doutor.');
+      context,
+      '${plural(novas.length, 'publicação guardada', 'publicações guardadas')} '
+      'em $nomes, doutor.',
+    );
   }
 }
 
@@ -229,18 +245,21 @@ class _Acao extends StatelessWidget {
         onTap: aoTocar,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icone, color: cor),
-            const SizedBox(height: 2),
-            Text(rotulo,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icone, color: cor),
+              const SizedBox(height: 2),
+              Text(
+                rotulo,
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context)
-                    .textTheme
-                    .labelSmall
-                    ?.copyWith(color: cor)),
-          ]),
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: cor),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -270,35 +289,44 @@ class _EscolherPastasState extends State<_EscolherPastas> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-                'Pôr ${plural(widget.total, 'publicação', 'publicações')} em',
-                style: tema.textTheme.titleLarge),
+              'Pôr ${plural(widget.total, 'publicação', 'publicações')} em',
+              style: tema.textTheme.titleLarge,
+            ),
             const SizedBox(height: 4),
-            Text('Elas continuam nas pastas onde já estão.',
-                style: tema.textTheme.bodySmall),
+            Text(
+              'Elas continuam nas pastas onde já estão.',
+              style: tema.textTheme.bodySmall,
+            ),
             const SizedBox(height: 12),
             if (widget.pastas.isEmpty)
               const Text('Nenhuma pasta ainda. Crie uma na aba Salvas.')
             else
               Flexible(
                 child: SingleChildScrollView(
-                  child: Wrap(spacing: 8, runSpacing: 8, children: [
-                    for (final x in widget.pastas)
-                      FilterChip(
-                        key: Key('lote-pasta-${x.id}'),
-                        avatar: _sel.contains(x.id) ? null : CorPasta(x),
-                        label: Text(x.nome),
-                        selected: _sel.contains(x.id),
-                        onSelected: (v) => setState(
-                            () => v ? _sel.add(x.id) : _sel.remove(x.id)),
-                      ),
-                  ]),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final x in widget.pastas)
+                        FilterChip(
+                          key: Key('lote-pasta-${x.id}'),
+                          avatar: _sel.contains(x.id) ? null : CorPasta(x),
+                          label: Text(x.nome),
+                          selected: _sel.contains(x.id),
+                          onSelected: (v) => setState(
+                            () => v ? _sel.add(x.id) : _sel.remove(x.id),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             const SizedBox(height: 16),
             FilledButton(
               key: const Key('lote-pasta-confirmar'),
-              onPressed:
-                  _sel.isEmpty ? null : () => Navigator.pop(context, _sel),
+              onPressed: _sel.isEmpty
+                  ? null
+                  : () => Navigator.pop(context, _sel),
               child: const Text('Guardar'),
             ),
           ],
