@@ -165,7 +165,7 @@ class _PerfilPageState extends State<PerfilPage> {
                 ),
                 Text(
                   perfil.email.isNotEmpty && perfil.receberEmail
-                      ? 'Resumo diário por e-mail: ligado'
+                      ? 'Resumo diário por e-mail: todo dia às ${perfil.resumoHora}'
                       : 'Resumo diário por e-mail: desligado',
                   style: tema.textTheme.bodySmall,
                 ),

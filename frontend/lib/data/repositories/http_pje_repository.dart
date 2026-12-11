@@ -161,6 +161,7 @@ class HttpPjeRepository implements PjeRepository {
           corpo: {
             'para': para,
             'mensagem': mensagem,
+            'incluir_nota': true,
             'incluir_anexos': incluirAnexos,
           },
           tempoLimite: _tempoLongo);

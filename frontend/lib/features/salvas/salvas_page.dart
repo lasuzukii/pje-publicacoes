@@ -221,9 +221,12 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
                   onSelected: (v) => switch (v) {
                     'renomear' => _renomear(x),
                     'cor' => _mudarCor(x),
+                    'zip' => baixarZip(
+                        context, x.nome, FiltroPublicacoes(pastaId: x.id)),
                     _ => _apagar(x),
                   },
                   itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'zip', child: Text('Baixar ZIP')),
                     PopupMenuItem(value: 'renomear', child: Text('Renomear')),
                     PopupMenuItem(value: 'cor', child: Text('Mudar cor')),
                     PopupMenuItem(value: 'apagar', child: Text('Apagar pasta')),

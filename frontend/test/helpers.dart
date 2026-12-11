@@ -38,6 +38,7 @@ Future<SessaoController> montarApp(
   bool esperar = true,
   ArmazenamentoLocal? armazenamento,
   List<(String, int)>? pdfsGerados,
+  List<(String, List<int>)>? arquivosGerados,
 }) async {
   definirTamanho(tester, tamanho);
   SharedPreferences.setMockInitialValues(
@@ -56,6 +57,9 @@ Future<SessaoController> montarApp(
       sessao: sessao,
       exportador: ExportadorPdf(salvar: (bytes, nome) async {
         pdfsGerados?.add((nome, bytes.length));
+        return nome;
+      }, salvarArquivo: (bytes, nome, tipo) async {
+        arquivosGerados?.add((nome, bytes));
         return nome;
       }),
     ),

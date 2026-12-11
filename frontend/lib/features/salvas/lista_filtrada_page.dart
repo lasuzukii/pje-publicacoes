@@ -50,19 +50,8 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
   Future<void> _pdf() async {
     final s = _sessao;
     final exportador = ExportadorPdf.de(context);
-    final todas = <Publicacao>[];
-    try {
-      for (var pagina = 1; pagina <= 5; pagina++) {
-        final pag = await s.repo.listarPublicacoes(s.perfil.id, widget.filtro,
-            pagina: pagina, itensPorPagina: 100);
-        todas.addAll(pag.itens);
-        if (!pag.temMais) break;
-      }
-    } on ApiException catch (e) {
-      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
-      return;
-    }
-    if (!mounted) return;
+    final todas = await carregarTodas(context, widget.filtro);
+    if (todas == null || !mounted) return;
     await exportador.lista(context,
         titulo: widget.titulo, subtitulo: s.perfil.nome, publicacoes: todas);
   }
@@ -75,6 +64,12 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
           tooltip: 'Baixar PDF desta lista',
           icon: const Icon(Icons.picture_as_pdf_outlined),
           onPressed: _pdf,
+        ),
+        IconButton(
+          key: const Key('lista-zip'),
+          tooltip: 'Baixar ZIP (PDFs e anexos)',
+          icon: const Icon(Icons.folder_zip_outlined),
+          onPressed: () => baixarZip(context, widget.titulo, widget.filtro),
         ),
       ]),
       body: ListenableBuilder(
@@ -103,4 +98,42 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
       ),
     );
   }
+}
+
+/// Todas as publicações do filtro (até 500). Null se deu erro (já avisado).
+Future<List<Publicacao>?> carregarTodas(
+    BuildContext context, FiltroPublicacoes filtro) async {
+  final s = context.read<SessaoController>();
+  final todas = <Publicacao>[];
+  try {
+    for (var pagina = 1; pagina <= 5; pagina++) {
+      final pag = await s.repo.listarPublicacoes(s.perfil.id, filtro,
+          pagina: pagina, itensPorPagina: 100);
+      todas.addAll(pag.itens);
+      if (!pag.temMais) break;
+    }
+  } on ApiException catch (e) {
+    if (context.mounted) mostrarAviso(context, e.mensagem, erro: true);
+    return null;
+  }
+  return todas;
+}
+
+/// Baixa um ZIP da pasta/lista: PDF da lista, PDF de cada uma e os anexos.
+Future<void> baixarZip(
+    BuildContext context, String titulo, FiltroPublicacoes filtro) async {
+  final s = context.read<SessaoController>();
+  final exportador = ExportadorPdf.de(context);
+  final todas = await carregarTodas(context, filtro);
+  if (todas == null || !context.mounted) return;
+  if (todas.isEmpty) {
+    mostrarAviso(context, 'Não há publicações aqui para pôr no ZIP, chefe.');
+    return;
+  }
+  final perfilId = s.perfil.id;
+  await exportador.zip(context,
+      titulo: titulo,
+      subtitulo: s.perfil.nome,
+      publicacoes: todas,
+      baixarAnexo: (p, a) => s.repo.baixarAnexo(perfilId, p.id, a.id));
 }

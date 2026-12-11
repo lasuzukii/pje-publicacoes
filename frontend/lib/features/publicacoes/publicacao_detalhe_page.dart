@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -19,6 +20,7 @@ import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/salvar.dart';
 import '../exportar/exportador_pdf.dart';
 import '../sessao/sessao_controller.dart';
+import 'encaminhar.dart';
 
 /// Abre o detalhe. [aoAlterar] recebe a publicação sempre que ela mudar
 /// (lida, favorita, nota, salva), para a lista de origem se atualizar.
@@ -33,6 +35,39 @@ Future<void> abrirDetalhe(BuildContext context, Publicacao p,
   await Navigator.of(context).push(MaterialPageRoute(
     builder: (_) => PublicacaoDetalhePage(publicacao: p, aoAlterar: aoAlterar),
   ));
+}
+
+/// Arquivo escolhido para anexar.
+typedef ArquivoEscolhido = ({String nome, Uint8List bytes, String tipo});
+
+/// Abre o seletor de arquivos (trocado nos testes).
+Future<ArquivoEscolhido?> Function() escolherArquivoParaAnexar = _escolherArquivo;
+
+const _tiposAnexo = {
+  'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png',
+  'webp': 'image/webp', 'heic': 'image/heic', 'gif': 'image/gif',
+  'pdf': 'application/pdf', 'doc': 'application/msword',
+  'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'xls': 'application/vnd.ms-excel',
+  'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'odt': 'application/vnd.oasis.opendocument.text', 'txt': 'text/plain',
+};
+
+String tipoDoArquivo(String nome) {
+  final i = nome.lastIndexOf('.');
+  return _tiposAnexo[i < 0 ? '' : nome.substring(i + 1).toLowerCase()] ??
+      'application/octet-stream';
+}
+
+Future<ArquivoEscolhido?> _escolherArquivo() async {
+  final f = await openFile(acceptedTypeGroups: const [
+    XTypeGroup(label: 'Fotos', extensions: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'gif']),
+    XTypeGroup(
+        label: 'Documentos',
+        extensions: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'odt', 'txt']),
+  ]);
+  if (f == null) return null;
+  return (nome: f.name, bytes: await f.readAsBytes(), tipo: tipoDoArquivo(f.name));
 }
 
 class PublicacaoDetalhePage extends StatefulWidget {
@@ -172,6 +207,82 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
 
   void _baixarPdf() => ExportadorPdf.de(context).publicacao(context, _p);
 
+  bool _anexando = false;
+  static const _maxAnexo = 10 * 1024 * 1024;
+
+  Future<void> _anexar() async {
+    final id = _perfilId;
+    if (id == null) return;
+    final ArquivoEscolhido? f;
+    try {
+      f = await escolherArquivoParaAnexar();
+    } catch (_) {
+      if (mounted) mostrarAviso(context, 'Não consegui abrir o arquivo, chefe.', erro: true);
+      return;
+    }
+    if (f == null || !mounted) return;
+    if (f.bytes.length > _maxAnexo) {
+      mostrarAviso(context, 'Esse arquivo passa de 10 MB, chefe. Escolha um menor.',
+          erro: true);
+      return;
+    }
+    setState(() => _anexando = true);
+    try {
+      await _sessao.repo.anexar(id, _p.id, nome: f.nome, bytes: f.bytes, tipo: f.tipo);
+      final nova = await _sessao.repo.obterPublicacao(id, _p.id);
+      if (!mounted) return;
+      _aplicar(nova);
+      mostrarAviso(context, 'Anexei "${f.nome}", chefe.');
+    } on ApiException catch (e) {
+      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
+    } finally {
+      if (mounted) setState(() => _anexando = false);
+    }
+  }
+
+  Future<void> _abrirAnexo(Anexo a) async {
+    final id = _perfilId;
+    if (id == null) return;
+    final exportador = ExportadorPdf.de(context);
+    mostrarAviso(context, 'Baixando "${a.nome}"...');
+    try {
+      final bytes = await _sessao.repo.baixarAnexo(id, _p.id, a.id);
+      if (!mounted) return;
+      await exportador.arquivo(context, bytes, a.nome, tipo: a.tipo);
+    } on ApiException catch (e) {
+      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
+    }
+  }
+
+  Future<void> _excluirAnexo(Anexo a) async {
+    final id = _perfilId;
+    if (id == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Tirar "${a.nome}"?'),
+        content: const Text('O arquivo sai desta anotação.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(
+              key: const Key('anexo-confirmar-excluir'),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Tirar')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await _sessao.repo.excluirAnexo(id, _p.id, a.id);
+      if (!mounted) return;
+      _aplicar(_p.copyWith(anexos: [for (final x in _p.anexos) if (x.id != a.id) x]));
+    } on ApiException catch (e) {
+      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
+    }
+  }
+
+  void _encaminhar() => abrirEncaminhar(context, _p, temPerfil: _perfilId != null);
+
   Future<void> _copiarProcesso() async {
     await Clipboard.setData(ClipboardData(text: _p.processo));
     if (mounted) mostrarAviso(context, 'Número do processo copiado, chefe.');
@@ -182,7 +293,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     final ok = uri != null &&
         await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      mostrarAviso(context, 'Não consegui abrir o link do PJe, chefe.',
+      mostrarAviso(context, 'Não consegui abrir o site, chefe.',
           erro: true);
     }
   }
@@ -227,13 +338,14 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                   value: 'copiar', child: Text('Copiar nº do processo')),
               const PopupMenuItem(value: 'pdf', child: Text('Baixar PDF')),
               if (p.link.isNotEmpty)
-                const PopupMenuItem(value: 'abrir', child: Text('Abrir no PJe')),
+                const PopupMenuItem(value: 'abrir', child: Text('Abrir no site')),
             ],
           ),
         ],
       ),
       bottomNavigationBar: _BarraAcoes(
-        aoCopiar: _copiarProcesso,
+        aoEncaminhar: _encaminhar,
+        aoPdf: _baixarPdf,
         aoAbrir: p.link.isEmpty ? null : _abrirNoPje,
         aoSalvar: temPerfil ? _salvar : null,
         salva: p.favorita,
@@ -291,6 +403,15 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                               style: tema.textTheme.titleMedium?.copyWith(
                                   color: fixas.prazoTexto,
                                   fontWeight: FontWeight.w700)),
+                          if (prazoDe(p) case final pr? when pr.estimada) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                                'Vence por volta de ${dataCurta(pr.data)} '
+                                '(aprox., sem contar feriados).',
+                                key: const Key('detalhe-prazo-data'),
+                                style: tema.textTheme.bodyMedium
+                                    ?.copyWith(color: fixas.prazoTexto)),
+                          ],
                           const SizedBox(height: 2),
                           Text(Voz.confiraNoTexto,
                               style: tema.textTheme.bodySmall
@@ -383,6 +504,26 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                         ? cores.error
                         : cores.onSurfaceVariant),
               ),
+              const SizedBox(height: 10),
+              for (final a in p.anexos)
+                _LinhaAnexo(
+                  anexo: a,
+                  aoAbrir: () => _abrirAnexo(a),
+                  aoExcluir: () => _excluirAnexo(a),
+                ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('detalhe-anexar'),
+                  onPressed: _anexando ? null : _anexar,
+                  icon: _anexando
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.attach_file),
+                  label: Text(_anexando ? 'Anexando...' : 'Anexar foto ou documento'),
+                ),
+              ),
             ],
           ],
         ),
@@ -393,14 +534,16 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
 
 enum _EstadoNota { parada, digitando, salvando, salva, erro }
 
-/// Ações sempre à mão, no rodapé.
+/// Ações sempre à mão, no rodapé: encaminhar, PDF, abrir no site e salvar.
 class _BarraAcoes extends StatelessWidget {
   const _BarraAcoes(
-      {required this.aoCopiar,
+      {required this.aoEncaminhar,
+      required this.aoPdf,
       required this.aoAbrir,
       required this.aoSalvar,
       required this.salva});
-  final VoidCallback aoCopiar;
+  final VoidCallback aoEncaminhar;
+  final VoidCallback aoPdf;
   final VoidCallback? aoAbrir;
   final VoidCallback? aoSalvar;
   final bool salva;
@@ -408,7 +551,7 @@ class _BarraAcoes extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fixas = CoresFixas.de(context);
-    const altura = Size.fromHeight(48);
+    final cores = Theme.of(context).colorScheme;
     return Material(
       color: fixas.cartao,
       child: SafeArea(
@@ -416,41 +559,105 @@ class _BarraAcoes extends StatelessWidget {
         child: Container(
           decoration:
               BoxDecoration(border: Border(top: BorderSide(color: fixas.borda))),
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
           child: Row(children: [
-            Expanded(
-              child: OutlinedButton(
-                key: const Key('detalhe-copiar'),
-                style: OutlinedButton.styleFrom(minimumSize: altura),
-                onPressed: aoCopiar,
-                child: const Text('Copiar nº', maxLines: 1),
+            _Acao(chave: 'detalhe-encaminhar', icone: Icons.forward_outlined,
+                rotulo: 'Encaminhar', aoTocar: aoEncaminhar),
+            _Acao(chave: 'detalhe-pdf-barra', icone: Icons.picture_as_pdf_outlined,
+                rotulo: 'PDF', aoTocar: aoPdf),
+            if (aoAbrir != null)
+              _Acao(chave: 'detalhe-abrir', icone: Icons.open_in_new,
+                  rotulo: 'Abrir no site', aoTocar: aoAbrir!),
+            if (aoSalvar != null)
+              _Acao(
+                chave: 'detalhe-salvar',
+                icone: salva ? Icons.bookmark : Icons.bookmark_add_outlined,
+                rotulo: salva ? 'Salva' : 'Salvar',
+                aoTocar: aoSalvar!,
+                cor: cores.primary,
               ),
-            ),
-            if (aoAbrir != null) ...[
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton(
-                  key: const Key('detalhe-abrir'),
-                  style: OutlinedButton.styleFrom(minimumSize: altura),
-                  onPressed: aoAbrir,
-                  child: const Text('Abrir no PJe', maxLines: 1),
-                ),
-              ),
-            ],
-            if (aoSalvar != null) ...[
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.icon(
-                  key: const Key('detalhe-salvar'),
-                  style: FilledButton.styleFrom(minimumSize: altura),
-                  onPressed: aoSalvar,
-                  icon: Icon(salva ? Icons.bookmark : Icons.bookmark_add_outlined,
-                      size: 20),
-                  label: Text(salva ? 'Salva' : 'Salvar', maxLines: 1),
-                ),
-              ),
-            ],
           ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _Acao extends StatelessWidget {
+  const _Acao(
+      {required this.chave,
+      required this.icone,
+      required this.rotulo,
+      required this.aoTocar,
+      this.cor});
+  final String chave;
+  final IconData icone;
+  final String rotulo;
+  final VoidCallback aoTocar;
+  final Color? cor;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final c = cor ?? tema.colorScheme.onSurface;
+    return Expanded(
+      child: InkWell(
+        key: Key(chave),
+        onTap: aoTocar,
+        borderRadius: BorderRadius.circular(12),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icone, color: c, size: 22),
+              const SizedBox(height: 2),
+              Text(rotulo,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tema.textTheme.labelSmall
+                      ?.copyWith(color: c, fontWeight: FontWeight.w600)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Um anexo da anotação: toque para baixar/abrir; lixeira para tirar.
+class _LinhaAnexo extends StatelessWidget {
+  const _LinhaAnexo(
+      {required this.anexo, required this.aoAbrir, required this.aoExcluir});
+  final Anexo anexo;
+  final VoidCallback aoAbrir;
+  final VoidCallback aoExcluir;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final fixas = CoresFixas.de(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+        color: fixas.cartao,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: fixas.borda)),
+        child: ListTile(
+          key: ValueKey('anexo-${anexo.id}'),
+          dense: true,
+          leading: Icon(anexo.imagem ? Icons.image_outlined : Icons.description_outlined,
+              color: tema.colorScheme.primary),
+          title: Text(anexo.nome, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(anexo.tamanhoLegivel),
+          onTap: aoAbrir,
+          trailing: IconButton(
+            key: ValueKey('anexo-excluir-${anexo.id}'),
+            tooltip: 'Tirar anexo',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: aoExcluir,
+          ),
         ),
       ),
     );

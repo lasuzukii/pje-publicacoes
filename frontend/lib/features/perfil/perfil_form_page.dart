@@ -30,12 +30,29 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
   late final _email = TextEditingController(text: widget.existente?.email);
   late String _uf = widget.existente?.oabUf ?? '';
   late bool _receberEmail = widget.existente?.receberEmail ?? true;
+  late String _hora = widget.existente?.resumoHora ?? Perfil.horaPadrao;
   late Estagiario _estagiario =
       widget.existente?.estagiario ?? Estagiario.padrao;
   bool _salvando = false;
   String? _erro;
 
   bool get _editando => widget.existente != null;
+
+  Future<void> _escolherHora() async {
+    final partes = _hora.split(':');
+    final escolhida = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: int.parse(partes[0]), minute: int.parse(partes[1])),
+      helpText: 'Horário do e-mail diário',
+      builder: (ctx, filho) => MediaQuery(
+        data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
+        child: filho!,
+      ),
+    );
+    if (escolhida == null || !mounted) return;
+    setState(() => _hora =
+        '${escolhida.hour.toString().padLeft(2, '0')}:${escolhida.minute.toString().padLeft(2, '0')}');
+  }
 
   @override
   void dispose() {
@@ -52,6 +69,7 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
         email: _email.text.trim(),
         receberEmail: _receberEmail,
         estagiario: _estagiario,
+        resumoHora: _hora,
       );
 
   Future<void> _salvar() async {
@@ -208,6 +226,17 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
                     value: _receberEmail,
                     onChanged: (v) => setState(() => _receberEmail = v),
                   ),
+                  if (_receberEmail)
+                    ListTile(
+                      key: const Key('perfil-hora'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.schedule),
+                      title: Text('Horário do e-mail: $_hora'),
+                      subtitle: const Text('Todo dia nesse horário mando tudo o que '
+                          'saiu desde o último e-mail.'),
+                      trailing: const Icon(Icons.edit_outlined),
+                      onTap: _escolherHora,
+                    ),
                   const SizedBox(height: 16),
                   Text('Seu estagiário', style: tema.textTheme.titleLarge),
                   const SizedBox(height: 4),

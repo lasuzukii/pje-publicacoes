@@ -76,7 +76,7 @@ jobs:
       - run: flutter --version
       - run: flutter config --enable-windows-desktop
       - run: flutter pub get
-      - run: flutter build windows --release
+      - run: flutter build windows --release --build-number=${{ github.run_number }}
       - name: Versão
         id: versao
         shell: bash
@@ -106,11 +106,11 @@ jobs:
         if: "!startsWith(github.ref, 'refs/tags/v')"
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: teste
-          name: Versão de teste (última compilação)
+          tag_name: ${{ github.event.pull_request.number && format('teste-pr-{0}', github.event.pull_request.number) || 'teste' }}
+          name: ${{ github.event.pull_request.number && format('Versão de teste da PR {0} (build {1})', github.event.pull_request.number, github.run_number) || format('Versão de teste (build {0})', github.run_number) }}
           prerelease: true
           target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
-          body: Compilação automática mais recente (main ou PR). Não é a versão oficial.
+          body: Compilação automática ${{ github.event.pull_request.number && format('da PR {0}', github.event.pull_request.number) || 'do main' }}, build ${{ github.run_number }}, commit ${{ github.event.pull_request.head.sha || github.sha }}. Não é a versão oficial.
           files: |
             DignissimoEstagiario-Setup-*.exe
             DignissimoEstagiario-*-windows-portatil.zip
@@ -144,7 +144,7 @@ jobs:
       - name: Chave de assinatura fixa (atualizações instalam por cima)
         run: mkdir -p ~/.android && cp ../deploy/android/debug.keystore ~/.android/debug.keystore
       - run: flutter pub get
-      - run: flutter build apk --release
+      - run: flutter build apk --release --build-number=${{ github.run_number }}
       - name: Conferir assinatura
         run: |
           APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
@@ -162,11 +162,11 @@ jobs:
         if: "!startsWith(github.ref, 'refs/tags/v')"
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: teste
-          name: Versão de teste (última compilação)
+          tag_name: ${{ github.event.pull_request.number && format('teste-pr-{0}', github.event.pull_request.number) || 'teste' }}
+          name: ${{ github.event.pull_request.number && format('Versão de teste da PR {0} (build {1})', github.event.pull_request.number, github.run_number) || format('Versão de teste (build {0})', github.run_number) }}
           prerelease: true
           target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
-          body: Compilação automática mais recente (main ou PR). Não é a versão oficial.
+          body: Compilação automática ${{ github.event.pull_request.number && format('da PR {0}', github.event.pull_request.number) || 'do main' }}, build ${{ github.run_number }}, commit ${{ github.event.pull_request.head.sha || github.sha }}. Não é a versão oficial.
           files: DignissimoEstagiario-*.apk
       - name: Publicar Release (tags v*)
         if: startsWith(github.ref, 'refs/tags/v')
