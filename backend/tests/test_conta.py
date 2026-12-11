@@ -156,3 +156,95 @@ def test_verificador_cognito_confere_assinatura_publico_e_tipo(monkeypatch):
             verificar(assinar(ruim))
     with pytest.raises(TokenInvalido):
         verificar(assinar(base, outra))
+
+
+def _escritorio_maria_joao(c):
+    """Maria (dona, com publicações) e João (membro, perfil sem publicações) no mesmo escritório."""
+    pm = _perfil(c, MARIA, "Maria Souza", "123456")
+    r = c.post("/api/perfis", params={"sincronizar": "false"},
+               json={"nome": "João Lima", "oab_numero": "654321", "oab_uf": "SP"}, headers=JOAO)
+    pj = r.json()
+    codigo = c.post("/api/conta/convites", json={"email": "joao@ex.com"}, headers=MARIA).json()["codigo"]
+    joao = c.post("/api/conta/convites/aceitar", json={"codigo": codigo}, headers=JOAO).json()
+    maria = c.get("/api/conta", headers=MARIA).json()
+    return pm, pj, maria, joao
+
+
+def test_pesquisar_no_escritorio_filtra_por_advogado(app_factory):
+    with TestClient(app_factory()) as c:
+        pm, pj, maria, joao = _escritorio_maria_joao(c)
+        base = f"/api/perfis/{pj['id']}/publicacoes"
+        assert c.get(base, headers=JOAO).json()["total"] == 0  # o perfil dele continua só dele
+        total_maria = c.get(f"/api/perfis/{pm['id']}/publicacoes", headers=MARIA).json()["total"]
+        assert total_maria > 0
+        todas = c.get(base, params={"escritorio": "true", "itens_por_pagina": 100}, headers=JOAO).json()
+        assert todas["total"] == total_maria
+        item = todas["itens"][0]
+        assert item["perfis_escritorio"] == [pm["id"]] and item["salva"] is False and item["lida"] is False
+        assert c.get(base, params={"advogados": str(pj["id"])}, headers=JOAO).json()["total"] == 0
+        assert c.get(base, params={"advogados": str(pm["id"])}, headers=JOAO).json()["total"] == total_maria
+        # perfil de fora do escritório no filtro não traz nada
+        fora = _perfil(c, ANA, "Ana Reis", "777777")
+        assert c.get(base, params={"advogados": str(fora["id"])}, headers=JOAO).json()["total"] == 0
+        assert c.get(base, params={"advogados": "x"}, headers=JOAO).status_code == 422
+        # a publicação da colega abre pelo perfil dele (só leitura das marcas)
+        r = c.get(f"{base}/{item['id']}", headers=JOAO)
+        assert r.status_code == 200 and r.json()["perfis_escritorio"] == [pm["id"]]
+        # a OAB da colega não pode virar a dele
+        r = c.put("/api/conta", json={"perfil_id": pm["id"]}, headers=JOAO)
+        assert r.status_code == 422
+
+
+def test_anotacao_com_mencao_vai_para_o_perfil_da_colega_e_notifica(app_factory):
+    with TestClient(app_factory()) as c:
+        pm, pj, maria, joao = _escritorio_maria_joao(c)
+        pub = c.get(f"/api/perfis/{pm['id']}/publicacoes", headers=MARIA).json()["itens"][0]["id"]
+        assert c.get("/api/conta", headers=MARIA).json()["notificacoes_nao_lidas"] == 0
+        r = c.post(f"/api/perfis/{pj['id']}/publicacoes/{pub}/anotacoes",
+                   json={"texto": "@Maria Souza confere o prazo?", "mencoes": [maria["id"], joao["id"], "u_999"]},
+                   headers=JOAO)
+        assert r.status_code == 201, r.text
+        anot = r.json()
+        assert anot["perfil_id"] == pm["id"] and anot["autor"]["id"] == joao["id"]
+        # não entrou na lista do João; a Maria vê a anotação na publicação dela
+        assert c.get(f"/api/perfis/{pj['id']}/publicacoes", headers=JOAO).json()["total"] == 0
+        d = c.get(f"/api/perfis/{pm['id']}/publicacoes/{pub}", headers=MARIA).json()
+        assert [a["id"] for a in d["anotacoes"]] == [anot["id"]]
+        # e o João vê pela publicação aberta do perfil dele
+        d = c.get(f"/api/perfis/{pj['id']}/publicacoes/{pub}", headers=JOAO).json()
+        assert [a["id"] for a in d["anotacoes"]] == [anot["id"]]
+        # busca por texto da anotação no escritório
+        r = c.get(f"/api/perfis/{pj['id']}/publicacoes", params={"escritorio": "true", "q": "confere prazo"},
+                  headers=JOAO)
+        assert [i["id"] for i in r.json()["itens"]] == [pub]
+        # notificação só para a Maria (o próprio autor e ids de fora são ignorados)
+        assert c.get("/api/conta", headers=JOAO).json()["notificacoes_nao_lidas"] == 0
+        n = c.get("/api/conta/notificacoes", headers=MARIA).json()
+        assert n["nao_lidas"] == 1 and n["total"] == 1
+        aviso = n["itens"][0]
+        assert aviso["tipo"] == "mencao" and aviso["autor"]["nome"] == "Joao Lima" and aviso["lida"] is False
+        assert aviso["publicacao_id"] == pub and aviso["perfil_id"] == pm["id"] and "confere" in aviso["texto"]
+        assert aviso["titulo"]
+        # editar mantendo a menção não avisa de novo
+        r = c.patch(f"/api/perfis/{pj['id']}/publicacoes/{pub}/anotacoes/{anot['id']}",
+                    json={"texto": "@Maria Souza confere o prazo, por favor?", "mencoes": [maria["id"]]},
+                    headers=JOAO)
+        assert r.status_code == 200 and r.json()["perfil_id"] == pm["id"]
+        assert c.get("/api/conta/notificacoes", headers=MARIA).json()["total"] == 1
+        # anexo na anotação da colega fica no perfil dela e baixa pelos dois
+        r = c.post(f"/api/perfis/{pj['id']}/publicacoes/{pub}/anexos", data={"anotacao_id": str(anot["id"])},
+                   files={"arquivo": ("nota.txt", b"oi", "text/plain")}, headers=JOAO)
+        assert r.status_code == 201, r.text
+        anexo = r.json()
+        assert anexo["perfil_id"] == pm["id"]
+        assert c.get(f"/api/perfis/{pj['id']}/publicacoes/{pub}/anexos/{anexo['id']}", headers=JOAO).content == b"oi"
+        assert c.get(f"/api/perfis/{pm['id']}/publicacoes/{pub}/anexos/{anexo['id']}", headers=MARIA).content == b"oi"
+        # marcar como lida
+        assert c.post(f"/api/conta/notificacoes/{aviso['id']}/lida", headers=JOAO).status_code == 404
+        assert c.post(f"/api/conta/notificacoes/{aviso['id']}/lida", headers=MARIA).status_code == 200
+        assert c.get("/api/conta", headers=MARIA).json()["notificacoes_nao_lidas"] == 0
+        assert c.post("/api/conta/notificacoes/lidas", headers=MARIA).json() == {"atualizadas": 0}
+        # apagar a anotação apaga o aviso
+        assert c.delete(f"/api/perfis/{pj['id']}/publicacoes/{pub}/anotacoes/{anot['id']}",
+                        headers=JOAO).status_code == 204
+        assert c.get("/api/conta/notificacoes", headers=MARIA).json()["total"] == 0

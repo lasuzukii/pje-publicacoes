@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field, field_validator
 
 from .. import repositories as repo
@@ -60,6 +60,7 @@ class CodigoEntrada(BaseModel):
 @router.get("")
 def obter(ator: Ator = Depends(_pessoa), conn=Depends(get_conn)):
     conta = repo.montar_conta(conn, ator.usuario)  # type: ignore[arg-type]
+    conta["notificacoes_nao_lidas"] = repo.contar_nao_lidas(conn, ator.usuario["id"])  # type: ignore[index]
     conta["convites_recebidos"] = repo.convites_para_email(conn, ator.usuario["email"]) \
         if ator.usuario["email"] else []  # type: ignore[index]
     return conta
@@ -71,6 +72,10 @@ def atualizar(dados: ContaEntrada, ator: Ator = Depends(_pessoa), conn=Depends(g
     if mudar_perfil and dados.perfil_id is not None and \
             not repo.perfil_do_escritorio(conn, dados.perfil_id, ator.escritorio_id):
         raise nao_encontrado("Perfil")
+    if mudar_perfil and dados.perfil_id is not None and conn.execute(
+            "SELECT 1 FROM usuarios WHERE perfil_id=? AND id<>?",
+            (dados.perfil_id, ator.usuario["id"])).fetchone():  # type: ignore[index]
+        raise invalido("Esse perfil já é de outra pessoa do escritório.")
     nome = " ".join(dados.nome.split()) if dados.nome else None
     repo.atualizar_usuario(conn, ator.usuario["id"], nome=nome, perfil_id=dados.perfil_id,  # type: ignore[index]
                            mudar_perfil=mudar_perfil)
@@ -169,3 +174,27 @@ def remover(membro_id: str, ator: Ator = Depends(_pessoa), conn=Depends(get_conn
         raise invalido("Quem administra o escritório não pode sair dele.")
     repo.remover_membro(conn, alvo["id"], estado.relogio.agora_iso())
     return Response(status_code=204)
+
+
+# ------------------------------------------------------------------ notificações (menções com @)
+
+@router.get("/notificacoes")
+def notificacoes(pagina: int = Query(1, ge=1), itens_por_pagina: int = Query(30, ge=1, le=100),
+                 ator: Ator = Depends(_pessoa), conn=Depends(get_conn)):
+    return repo.listar_notificacoes(conn, ator.usuario["id"], pagina, itens_por_pagina)  # type: ignore[index]
+
+
+@router.post("/notificacoes/lidas")
+def marcar_todas_lidas(ator: Ator = Depends(_pessoa), conn=Depends(get_conn), estado=Depends(get_estado)):
+    n = repo.marcar_notificacoes_lidas(conn, ator.usuario["id"], estado.relogio.agora_iso())  # type: ignore[index]
+    return {"atualizadas": n}
+
+
+@router.post("/notificacoes/{notificacao_id}/lida")
+def marcar_lida(notificacao_id: int, ator: Ator = Depends(_pessoa), conn=Depends(get_conn),
+                estado=Depends(get_estado)):
+    uid = ator.usuario["id"]  # type: ignore[index]
+    if not repo.notificacao_existe(conn, uid, notificacao_id):
+        raise nao_encontrado("Notificação")
+    repo.marcar_notificacoes_lidas(conn, uid, estado.relogio.agora_iso(), notificacao_id)
+    return {"atualizadas": 1}

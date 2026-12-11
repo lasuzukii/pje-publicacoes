@@ -10,7 +10,7 @@ from typing import Any
 from ..db import VERSAO_PRAZO
 from ..services.estagiarios import categoria, prazo_info
 from ..texto import corrigir_caixa, sem_acento, so_digitos
-from .anotacoes import anotacoes_de
+from .anotacoes import anotacoes_de, perfis_do_escritorio
 
 
 def salvar_publicacoes(conn: sqlite3.Connection, itens: Iterable[dict[str, Any]]) -> None:
@@ -129,21 +129,34 @@ def obter_publicacao(conn: sqlite3.Connection, perfil_id: int, pub_id: int) -> d
 
 
 def _com_anexos(conn: sqlite3.Connection, perfil_id: int, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Completa com anotações e anexos de todos os perfis do escritório (as anotações são compartilhadas) e com
+    `perfis_escritorio` (quais perfis do escritório têm a publicação)."""
     if not itens:
         return itens
+    perfis = perfis_do_escritorio(conn, perfil_id)
+    marcas_perfis = ",".join("?" * len(perfis))
     marcas = ",".join("?" * len(itens))
+    ids = [i["id"] for i in itens]
     por_pub: dict[int, list[dict[str, Any]]] = {}
     for r in conn.execute(
-        f"SELECT id, publicacao_id, anotacao_id, nome, tipo, tamanho, criado_em FROM anexos WHERE perfil_id=?"
-        f" AND publicacao_id IN ({marcas}) ORDER BY id",
-        (perfil_id, *[i["id"] for i in itens]),
+        f"SELECT id, publicacao_id, anotacao_id, perfil_id, nome, tipo, tamanho, criado_em FROM anexos"
+        f" WHERE perfil_id IN ({marcas_perfis}) AND publicacao_id IN ({marcas}) ORDER BY id",
+        (*perfis, *ids),
     ):
         d = dict(r)
         por_pub.setdefault(d.pop("publicacao_id"), []).append(d)
-    anotacoes = anotacoes_de(conn, perfil_id, [i["id"] for i in itens])
+    donos: dict[int, list[int]] = {}
+    for r in conn.execute(
+        f"SELECT publicacao_id, perfil_id FROM perfil_publicacao WHERE perfil_id IN ({marcas_perfis})"
+        f" AND publicacao_id IN ({marcas}) ORDER BY perfil_id",
+        (*perfis, *ids),
+    ):
+        donos.setdefault(r[0], []).append(r[1])
+    anotacoes = anotacoes_de(conn, perfis, ids)
     for i in itens:
         i["anexos"] = por_pub.get(i["id"], [])
         i["anotacoes"] = anotacoes.get(i["id"], [])
+        i["perfis_escritorio"] = donos.get(i["id"], [])
     return itens
 
 
@@ -170,7 +183,7 @@ def anotar_salvas(conn: sqlite3.Connection, perfil_id: int | None, itens: list[d
         pastas = pastas_por_pub.get(i["id"], []) if e is not None else []
         saida.append({**i, "lida": bool(e and e["lida"]), "favorita": bool(e and e["favorita"]),
                       "nota": (e["nota"] if e else "") or "", "salva": e is not None, "pastas": pastas,
-                      "anexos": [], "anotacoes": [],
+                      "anexos": [], "anotacoes": [], "perfis_escritorio": [],
                       "prazo": prazo_info(i["texto"], i["data_disponibilizacao"]),
                       "categoria": categoria(i["tipo_comunicacao"])})
     return saida
@@ -210,22 +223,36 @@ def buscar_publicacoes(
     sem_pasta: bool = False,
     categorias: list[str] | None = None,
     autor_id: str | None = None,
+    escritorio: bool = False,
+    advogados: list[int] | None = None,
     ordem: str = "data_desc",
     hoje: str | None = None,
     pagina: int = 1,
     itens_por_pagina: int = 20,
 ) -> dict[str, Any]:
-    where = ["pp.perfil_id = :perfil"]
+    """Publicações do perfil. Com [escritorio], as de todos os perfis do escritório (ou só dos [advogados]),
+    com lida/salva/pastas do perfil [perfil_id] (de quem está olhando)."""
     args: dict[str, Any] = {"perfil": perfil_id}
+    todos = perfis_do_escritorio(conn, perfil_id)
+    anot_perfis = ",".join(f":e{n}" for n in range(len(todos)))
+    args.update({f"e{n}": v for n, v in enumerate(todos)})
+    if escritorio or advogados:
+        alvo = [a for a in (advogados or todos) if a in todos] or [-1]
+        args.update({f"a{n}": v for n, v in enumerate(alvo)})
+        where = ["EXISTS (SELECT 1 FROM perfil_publicacao px WHERE px.publicacao_id = pub.id AND px.perfil_id IN ("
+                 + ",".join(f":a{n}" for n in range(len(alvo))) + "))"]
+    else:
+        where = ["pp.perfil_id = :perfil"]
     consulta = montar_consulta_fts(q)
     if consulta:
-        # acha no texto da publicação (índice FTS) ou na anotação do perfil (todas as palavras)
+        # acha no texto da publicação (índice FTS) ou nas anotações do escritório (todas as palavras)
         palavras = re.findall(r"\w+", sem_acento(q))
-        na_nota = " AND ".join(f"sem_acento(pp.nota) LIKE :nota{i}" for i in range(len(palavras))) or "0"
+        na_nota = " AND ".join(f"sem_acento(COALESCE(pp.nota, '')) LIKE :nota{i}"
+                               for i in range(len(palavras))) or "0"
         na_anot = " AND ".join(f"sem_acento(an.texto) LIKE :nota{i}" for i in range(len(palavras))) or "0"
         where.append(
             f"(pub.rowid IN (SELECT rowid FROM publicacoes_fts WHERE publicacoes_fts MATCH :q) OR ({na_nota})"
-            " OR EXISTS (SELECT 1 FROM anotacoes an WHERE an.perfil_id = pp.perfil_id"
+            f" OR EXISTS (SELECT 1 FROM anotacoes an WHERE an.perfil_id IN ({anot_perfis})"
             f" AND an.publicacao_id = pub.id AND {na_anot}))"
         )
         args["q"] = consulta
@@ -240,7 +267,7 @@ def buscar_publicacoes(
         where.append("pub.tribunal = :tribunal")
         args["tribunal"] = tribunal.upper()
     if somente_nao_lidas:
-        where.append("pp.lida = 0")
+        where.append("COALESCE(pp.lida, 0) = 0")
     if somente_favoritas:
         where.append("pp.favorita = 1")
     if pasta_id is not None:
@@ -254,7 +281,7 @@ def buscar_publicacoes(
         )
     if autor_id is not None:
         where.append(
-            "EXISTS (SELECT 1 FROM anotacoes au WHERE au.perfil_id = pp.perfil_id AND au.publicacao_id = pub.id"
+            f"EXISTS (SELECT 1 FROM anotacoes au WHERE au.perfil_id IN ({anot_perfis}) AND au.publicacao_id = pub.id"
             " AND au.autor_id = :autor)"
         )
         args["autor"] = autor_id
@@ -269,7 +296,8 @@ def buscar_publicacoes(
         "data_asc": "pub.data_disponibilizacao ASC, pub.id ASC",
         "prazo": "pub.prazo_data ASC, pub.data_disponibilizacao DESC, pub.id DESC",
     }.get(ordem, "pub.data_disponibilizacao DESC, pub.id DESC")
-    base = _PUB_SQL.replace("LEFT JOIN", "JOIN") + " WHERE " + " AND ".join(where)
+    base = (_PUB_SQL if escritorio or advogados else _PUB_SQL.replace("LEFT JOIN", "JOIN")) \
+        + " WHERE " + " AND ".join(where)
     total = conn.execute(f"SELECT COUNT(*) FROM ({base})", args).fetchone()[0]
     args["lim"] = itens_por_pagina
     args["off"] = (pagina - 1) * itens_por_pagina

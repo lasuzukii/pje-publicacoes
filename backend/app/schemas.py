@@ -129,6 +129,8 @@ class PastasDaPublicacao(BaseModel):
 
 class AnotacaoEntrada(BaseModel):
     texto: str = Field(default="", max_length=10000)
+    # colegas do escritório mencionados com @ (ids de Conta, ex. "u_12"): cada um recebe uma notificação
+    mencoes: list[str] = Field(default_factory=list, max_length=30)
 
     @field_validator("texto")
     @classmethod

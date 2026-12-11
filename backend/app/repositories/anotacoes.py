@@ -7,17 +7,30 @@ from typing import Any
 
 def _anexo(r: sqlite3.Row) -> dict[str, Any]:
     return {"id": r["id"], "nome": r["nome"], "tipo": r["tipo"], "tamanho": r["tamanho"], "criado_em": r["criado_em"],
-            "anotacao_id": r["anotacao_id"]}
+            "anotacao_id": r["anotacao_id"], "perfil_id": r["perfil_id"]}
 
 
-def anotacoes_de(conn: sqlite3.Connection, perfil_id: int, pub_ids: list[int]) -> dict[int, list[dict[str, Any]]]:
-    """{publicacao_id: [Anotacao]}, da mais nova para a mais antiga."""
+def perfis_do_escritorio(conn: sqlite3.Connection, perfil_id: int) -> list[int]:
+    """Perfis que dividem anotações com este: os do mesmo escritório (ele primeiro). Sem escritório, só ele."""
+    esc = conn.execute("SELECT escritorio_id FROM perfis WHERE id=?", (perfil_id,)).fetchone()
+    if esc is None or esc[0] is None:
+        return [perfil_id]
+    outros = [r[0] for r in conn.execute(
+        "SELECT id FROM perfis WHERE escritorio_id=? AND id<>? ORDER BY id", (esc[0], perfil_id))]
+    return [perfil_id, *outros]
+
+
+def anotacoes_de(conn: sqlite3.Connection, perfil_ids: int | list[int], pub_ids: list[int]
+                 ) -> dict[int, list[dict[str, Any]]]:
+    """{publicacao_id: [Anotacao]} de todos os [perfil_ids], da mais nova para a mais antiga."""
     if not pub_ids:
         return {}
+    perfis = [perfil_ids] if isinstance(perfil_ids, int) else perfil_ids
     marcas = ",".join("?" * len(pub_ids))
     linhas = conn.execute(
-        f"SELECT * FROM anotacoes WHERE perfil_id=? AND publicacao_id IN ({marcas}) ORDER BY criado_em DESC, id DESC",
-        (perfil_id, *pub_ids),
+        f"SELECT * FROM anotacoes WHERE perfil_id IN ({','.join('?' * len(perfis))})"
+        f" AND publicacao_id IN ({marcas}) ORDER BY criado_em DESC, id DESC",
+        (*perfis, *pub_ids),
     ).fetchall()
     anexos: dict[int, list[dict[str, Any]]] = {}
     if linhas:
@@ -35,12 +48,16 @@ def anotacoes_de(conn: sqlite3.Connection, perfil_id: int, pub_ids: list[int]) -
 def _anotacao(r: sqlite3.Row, anexos: list[dict[str, Any]]) -> dict[str, Any]:
     autor = {"id": r["autor_id"], "nome": r["autor_nome"] or ""} if r["autor_id"] is not None else None
     return {"id": r["id"], "texto": r["texto"], "autor": autor, "criado_em": r["criado_em"],
-            "editado_em": r["editado_em"], "anexos": anexos}
+            "editado_em": r["editado_em"], "anexos": anexos, "perfil_id": r["perfil_id"]}
 
 
-def obter_anotacao(conn: sqlite3.Connection, perfil_id: int, pub_id: int, anot_id: int) -> dict[str, Any] | None:
+def obter_anotacao(conn: sqlite3.Connection, perfil_id: int, pub_id: int, anot_id: int,
+                   escritorio: bool = False) -> dict[str, Any] | None:
+    """Anotação desta publicação no perfil (com [escritorio], em qualquer perfil do mesmo escritório)."""
+    perfis = perfis_do_escritorio(conn, perfil_id) if escritorio else [perfil_id]
     r = conn.execute(
-        "SELECT * FROM anotacoes WHERE id=? AND perfil_id=? AND publicacao_id=?", (anot_id, perfil_id, pub_id)
+        f"SELECT * FROM anotacoes WHERE id=? AND publicacao_id=? AND perfil_id IN ({','.join('?' * len(perfis))})",
+        (anot_id, pub_id, *perfis),
     ).fetchone()
     if r is None:
         return None

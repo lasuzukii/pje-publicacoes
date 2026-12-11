@@ -41,6 +41,8 @@ def publicacoes(
     sem_pasta: bool = False,
     categoria: str = "",
     autor_id: str | None = None,
+    escritorio: bool = False,
+    advogados: str = "",
     ordem: Literal["data_desc", "data_asc", "prazo"] = "data_desc",
     pagina: int = Query(1, ge=1),
     itens_por_pagina: int = Query(20, ge=1, le=100),
@@ -50,10 +52,14 @@ def publicacoes(
     perfil_ou_404(conn, perfil_id)
     if inicio and fim and inicio > fim:
         raise invalido("A data inicial é depois da data final.")
+    ids_adv = [x.strip() for x in advogados.split(",") if x.strip()]
+    if any(not x.isdigit() for x in ids_adv):
+        raise invalido("advogados: use ids de perfil separados por vírgula.")
     return repo.buscar_publicacoes(
         conn, perfil_id, q=q, inicio=inicio.isoformat() if inicio else None, fim=fim.isoformat() if fim else None,
         tribunal=tribunal, somente_nao_lidas=somente_nao_lidas, somente_favoritas=somente_favoritas,
         pasta_id=pasta_id, sem_pasta=sem_pasta, categorias=ler_categorias(categoria), autor_id=autor_id, ordem=ordem,
+        escritorio=escritorio, advogados=[int(x) for x in ids_adv] or None,
         hoje=estado.relogio.hoje().isoformat(),
         pagina=pagina, itens_por_pagina=itens_por_pagina,
     )
