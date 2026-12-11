@@ -132,9 +132,9 @@ Cores (texto branco sobre a cor principal passa de 4,5:1):
 
 E-mail diário: remetente "`<Nome>`, seu estagiário" (ou "sua estagiária"); assunto "Chefe, N publicações hoje (M com prazo ou audiência)"
 (sem a parte entre parênteses quando M = 0; "Chefe, nada novo hoje" quando N = 0); cabeçalho na cor principal
-com o "perfil" do estagiário: foto à esquerda (PNG redondo de 72 px, anexo inline `cid:`: o desenho sobre um círculo
-no fundo claro da cor escolhida; e-mail não mostra SVG) e, à direita, o nome em destaque, "Seu estagiário"
-("Sua estagiária" nos desenhos femininos) e, menor, "Digníssimo Estagiário · Resumo de <data>";
+com o "perfil" do estagiário: foto à esquerda (PNG redondo de 40 px, anexo inline `cid:`: o desenho sobre um círculo
+no fundo claro da cor escolhida; e-mail não mostra SVG) e, à direita, numa linha só, o nome em destaque e
+"Seu estagiário" ("Sua estagiária" nos desenhos femininos); embaixo, menor, "Digníssimo Estagiário · Resumo de <data>";
 fecho "Respeitosamente, `<Nome>`". Destaques de prazo/audiência em âmbar (`#8A5A00` sobre `#FFF4DC`), sempre com
 "confira no texto". Rodapé: os prazos são encontrados automaticamente no texto; confira a publicação original.
 
