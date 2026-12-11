@@ -130,6 +130,15 @@ server {
         proxy_read_timeout 300s;
     }
 
+    # arquivos que dizem ao navegador qual versão do app usar: sempre confere com o servidor,
+    # para a atualização aparecer sem precisar limpar o cache
+    location ~* ^/(index\.html|flutter_service_worker\.js|flutter_bootstrap\.js|flutter\.js|main\.dart\.js|version\.json|manifest\.json)$ {
+        root /opt/pje-app/web;
+        add_header Cache-Control "no-cache" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy same-origin always;
+    }
+
     location / {
         root /opt/pje-app/web;
         try_files $uri $uri/ /index.html;
