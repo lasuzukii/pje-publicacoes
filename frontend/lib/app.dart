@@ -30,13 +30,24 @@ class PjeApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: sessao),
         Provider.value(value: exportador),
       ],
-      child: Selector<SessaoController, Estagiario>(
-        selector: (_, s) => s.estagiario,
-        builder: (context, estagiario, _) => MaterialApp(
+      child: Selector<SessaoController, (Estagiario, ThemeMode, double)>(
+        selector: (_, s) => (s.estagiario, s.modoTema, s.tamanhoLetra),
+        builder: (context, v, _) => MaterialApp(
           title: Constantes.nomeApp,
           debugShowCheckedModeBanner: false,
-          theme: temaClaro(estagiario),
-          darkTheme: temaEscuro(estagiario),
+          theme: temaClaro(v.$1),
+          darkTheme: temaEscuro(v.$1),
+          themeMode: v.$2,
+          // Tamanho da letra escolhido no Perfil, por cima do do sistema.
+          builder: (context, filho) {
+            final mq = MediaQuery.of(context);
+            return MediaQuery(
+              data: mq.copyWith(
+                textScaler: TextScaler.linear(mq.textScaler.scale(1) * v.$3),
+              ),
+              child: filho!,
+            );
+          },
           locale: const Locale('pt', 'BR'),
           supportedLocales: const [Locale('pt', 'BR')],
           localizationsDelegates: const [

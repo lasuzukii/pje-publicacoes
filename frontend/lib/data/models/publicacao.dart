@@ -16,7 +16,7 @@ class Destinatario {
   };
 
   factory Destinatario.fromJson(Map<String, dynamic> j) => Destinatario(
-    nome: j['nome'] as String? ?? '',
+    nome: corrigirCaixa(j['nome'] as String? ?? ''),
     polo: j['polo'] as String? ?? '',
   );
 
@@ -37,7 +37,7 @@ class AdvogadoPublicacao {
 
   factory AdvogadoPublicacao.fromJson(Map<String, dynamic> j) =>
       AdvogadoPublicacao(
-        nome: j['nome'] as String? ?? '',
+        nome: corrigirCaixa(j['nome'] as String? ?? ''),
         numeroOab: j['numero_oab'] as String? ?? '',
         ufOab: j['uf_oab'] as String? ?? '',
       );
@@ -205,14 +205,14 @@ class Publicacao {
     id: j['id'] as int,
     dataDisponibilizacao: lerDataApi(j['data_disponibilizacao'] as String),
     tribunal: j['tribunal'] as String? ?? '',
-    tipoComunicacao: j['tipo_comunicacao'] as String? ?? '',
-    orgao: j['orgao'] as String? ?? '',
+    tipoComunicacao: corrigirCaixa(j['tipo_comunicacao'] as String? ?? ''),
+    orgao: corrigirCaixa(j['orgao'] as String? ?? ''),
     numeroProcesso: j['numero_processo'] as String? ?? '',
     numeroProcessoMascara: j['numero_processo_mascara'] as String? ?? '',
-    classe: j['classe'] as String? ?? '',
-    tipoDocumento: j['tipo_documento'] as String? ?? '',
+    classe: corrigirCaixa(j['classe'] as String? ?? ''),
+    tipoDocumento: corrigirCaixa(j['tipo_documento'] as String? ?? ''),
     link: j['link'] as String? ?? '',
-    texto: j['texto'] as String? ?? '',
+    texto: corrigirCaixa(j['texto'] as String? ?? ''),
     textoHtml: j['texto_html'] as String? ?? '',
     destinatarios: [
       for (final d in (j['destinatarios'] as List? ?? const []))

@@ -2,6 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/tema.dart';
+import '../../core/texto_formatado.dart';
 import '../../data/models/publicacao.dart';
 
 /// Ações sempre à mão, no rodapé, cada uma numa área igual e centralizada:
@@ -198,22 +199,153 @@ class InfoDetalhe extends StatelessWidget {
   Widget build(BuildContext context) {
     if (valor.isEmpty) return const SizedBox.shrink();
     final tema = Theme.of(context);
+    // Título em cima e valor embaixo: no celular o valor usa a largura toda.
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 92,
-            child: Text(
-              rotulo,
-              style: tema.textTheme.labelMedium?.copyWith(
-                color: tema.colorScheme.onSurfaceVariant,
-              ),
+          Text(
+            rotulo,
+            style: tema.textTheme.labelLarge?.copyWith(
+              color: tema.colorScheme.primary,
+              fontWeight: FontWeight.w700,
             ),
           ),
-          Expanded(child: Text(valor, style: tema.textTheme.bodyMedium)),
+          const SizedBox(height: 2),
+          SelectableText(valor, style: tema.textTheme.bodyLarge),
         ],
+      ),
+    );
+  }
+}
+
+/// Texto da publicação com a formatação do original: parágrafos, negrito,
+/// itálico, alinhamento, recuo e listas. Dá para selecionar e copiar.
+class TextoPublicacao extends StatelessWidget {
+  const TextoPublicacao(this.publicacao, {super.key});
+  final Publicacao publicacao;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final estilo = tema.textTheme.bodyLarge?.copyWith(height: 1.55);
+    final tamanho = estilo?.fontSize ?? 16;
+    final blocos = publicacao.texto.isEmpty && publicacao.textoHtml.isEmpty
+        ? [
+            const Bloco([Trecho('(sem texto)')]),
+          ]
+        : blocosDaPublicacao(publicacao.textoHtml, publicacao.texto);
+    return SelectionArea(
+      child: Column(
+        key: const Key('detalhe-texto'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final b in blocos)
+            if (b.vazio && b.marcador == null)
+              SizedBox(height: tamanho * .6)
+            else
+              Padding(
+                padding: EdgeInsets.only(
+                  left: b.margem * tamanho,
+                  bottom: b.titulo ? tamanho * .4 : tamanho * .7,
+                ),
+                child: _bloco(b, estilo, tamanho),
+              ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bloco(Bloco b, TextStyle? estilo, double tamanho) {
+    final recuo = b.recuo > 0 ? '\u2003' * b.recuo.round() : '';
+    final texto = Text.rich(
+      TextSpan(
+        style: b.titulo
+            ? estilo?.copyWith(fontWeight: FontWeight.w700)
+            : estilo,
+        children: [
+          if (recuo.isNotEmpty) TextSpan(text: recuo),
+          for (final t in b.trechos)
+            TextSpan(
+              text: t.texto,
+              style: TextStyle(
+                fontWeight: t.negrito ? FontWeight.w700 : null,
+                fontStyle: t.italico ? FontStyle.italic : null,
+                decoration: t.sublinhado ? TextDecoration.underline : null,
+              ),
+            ),
+        ],
+      ),
+      textAlign: switch (b.alinhamento) {
+        Alinhamento.centro => TextAlign.center,
+        Alinhamento.direita => TextAlign.right,
+        Alinhamento.justificado => TextAlign.justify,
+        Alinhamento.esquerda => TextAlign.start,
+      },
+    );
+    final m = b.marcador;
+    if (m == null) return texto;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: tamanho * 1.6,
+          child: Text(m, style: estilo),
+        ),
+        Expanded(child: texto),
+      ],
+    );
+  }
+}
+
+/// Aba que abre e fecha no fim da publicação (partes, advogados, detalhes).
+/// Começa fechada: processos com dezenas de partes não empurram o resto.
+class SecaoExpansivel extends StatelessWidget {
+  const SecaoExpansivel({
+    super.key,
+    required this.titulo,
+    required this.filhos,
+    this.icone,
+  });
+
+  final String titulo;
+  final List<Widget> filhos;
+  final IconData? icone;
+
+  @override
+  Widget build(BuildContext context) {
+    if (filhos.isEmpty) return const SizedBox.shrink();
+    final tema = Theme.of(context);
+    return Card(
+      elevation: 0,
+      margin: const EdgeInsets.only(top: 8),
+      color: CoresFixas.de(context).cartao,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: CoresFixas.de(context).borda),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        key: ValueKey('secao-$titulo'),
+        leading: icone == null
+            ? null
+            : Icon(icone, color: tema.colorScheme.primary),
+        // Na cor do estagiário, como os outros títulos da publicação.
+        title: Text(
+          titulo,
+          style: tema.textTheme.titleSmall?.copyWith(
+            color: tema.colorScheme.primary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        iconColor: tema.colorScheme.primary,
+        collapsedIconColor: tema.colorScheme.primary,
+        shape: const Border(),
+        collapsedShape: const Border(),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+        children: filhos,
       ),
     );
   }

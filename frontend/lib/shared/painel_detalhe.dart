@@ -2,10 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models/publicacao.dart';
 import '../features/publicacoes/publicacao_detalhe_page.dart';
+import 'widgets/divisao_arrastavel.dart';
 import 'widgets/estados.dart';
 
 /// A partir desta largura, lista e detalhe ficam lado a lado.
-const larguraListaDetalhe = 1100.0;
+/// (Com o menu lateral, a janela precisa de uns 940 px, o que cabe em
+/// notebooks e no navegador com zoom.)
+const larguraListaDetalhe = 860.0;
 
 /// Publicação aberta no painel ao lado da lista (computador).
 class PainelDetalhe extends ChangeNotifier {
@@ -58,7 +61,7 @@ class PainelDetalhe extends ChangeNotifier {
 
 class _PainelEscopo extends InheritedNotifier<PainelDetalhe> {
   const _PainelEscopo({required PainelDetalhe painel, required super.child})
-      : super(notifier: painel);
+    : super(notifier: painel);
 }
 
 /// Em telas largas: lista à esquerda e a publicação tocada à direita.
@@ -86,15 +89,15 @@ class _ListaComDetalheState extends State<ListaComDetalhe> {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, c) {
-      if (c.maxWidth < larguraListaDetalhe) return widget.lista;
-      return _PainelEscopo(
-        painel: _painel,
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SizedBox(width: 500, child: widget.lista),
-          const VerticalDivider(width: 1),
-          Expanded(
-            child: ListenableBuilder(
+    return LayoutBuilder(
+      builder: (context, c) {
+        if (c.maxWidth < larguraListaDetalhe) return widget.lista;
+        return _PainelEscopo(
+          painel: _painel,
+          child: DivisaoArrastavel(
+            nome: 'lista-detalhe',
+            esquerda: widget.lista,
+            direita: ListenableBuilder(
               listenable: _painel,
               builder: (context, _) {
                 final p = _painel.aberta;
@@ -115,9 +118,9 @@ class _ListaComDetalheState extends State<ListaComDetalhe> {
               },
             ),
           ),
-        ]),
-      );
-    });
+        );
+      },
+    );
   }
 }
 

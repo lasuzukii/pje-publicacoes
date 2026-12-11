@@ -134,7 +134,6 @@ class _PerfilPageState extends State<PerfilPage> {
         actions: const [BotaoAjuda(falas: Ajudas.perfil)],
       ),
       body: LarguraLimitada(
-        largura: 720,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -283,6 +282,7 @@ class _PerfilPageState extends State<PerfilPage> {
               onTap: () => _abrirForm(),
             ),
             const Divider(),
+            const _Aparencia(),
             ListTile(
               leading: const Icon(Icons.settings_outlined),
               title: const Text('Configuração do servidor'),
@@ -310,6 +310,94 @@ class _PerfilPageState extends State<PerfilPage> {
                 '${Constantes.nomeApp} · versão ${Constantes.versaoApp}',
                 style: tema.textTheme.bodySmall,
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Modo claro/escuro e tamanho da letra (valem para este aparelho).
+class _Aparencia extends StatelessWidget {
+  const _Aparencia();
+
+  static const _tamanhos = [
+    (0.9, 'Pequena'),
+    (1.0, 'Normal'),
+    (1.15, 'Grande'),
+    (1.3, 'Maior'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final sessao = context.watch<SessaoController>();
+    final tema = Theme.of(context);
+    final atual = sessao.tamanhoLetra;
+    final letra = _tamanhos
+        .map((t) => t.$1)
+        .reduce((a, b) => (a - atual).abs() <= (b - atual).abs() ? a : b);
+    return Card(
+      key: const Key('perfil-aparencia'),
+      margin: const EdgeInsets.symmetric(vertical: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Aparência',
+              style: tema.textTheme.titleMedium?.copyWith(
+                color: tema.colorScheme.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 12),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SegmentedButton<ThemeMode>(
+                key: const Key('perfil-tema'),
+                segments: const [
+                  ButtonSegment(
+                    value: ThemeMode.system,
+                    label: Text('Automático'),
+                    icon: Icon(Icons.brightness_auto_outlined),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.light,
+                    label: Text('Claro'),
+                    icon: Icon(Icons.light_mode_outlined),
+                  ),
+                  ButtonSegment(
+                    value: ThemeMode.dark,
+                    label: Text('Escuro'),
+                    icon: Icon(Icons.dark_mode_outlined),
+                  ),
+                ],
+                selected: {sessao.modoTema},
+                onSelectionChanged: (v) => sessao.escolherModoTema(v.first),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text('Tamanho da letra', style: tema.textTheme.bodyMedium),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SegmentedButton<double>(
+                key: const Key('perfil-letra'),
+                showSelectedIcon: false,
+                segments: [
+                  for (final (v, nome) in _tamanhos)
+                    ButtonSegment(value: v, label: Text(nome)),
+                ],
+                selected: {letra},
+                onSelectionChanged: (v) => sessao.escolherTamanhoLetra(v.first),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Vale só para este aparelho.',
+              style: tema.textTheme.bodySmall,
             ),
           ],
         ),

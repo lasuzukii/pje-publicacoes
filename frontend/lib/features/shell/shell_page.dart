@@ -34,7 +34,8 @@ class _ShellPageState extends State<ShellPage> {
   static const _paginas = [
     ResumoPage(),
     PublicacoesPage(),
-    SalvasPage(),
+    // As pastas abrem dentro da aba: o menu continua à esquerda (ou embaixo).
+    _AbaComNavegacao(child: SalvasPage()),
     BuscaPage(),
     PerfilPage(),
   ];
@@ -272,4 +273,27 @@ class _FaixaOfflineState extends State<_FaixaOffline> {
       ),
     );
   }
+}
+
+/// Aba com navegação própria: as telas abertas a partir dela ficam dentro da
+/// aba, com o menu do app visível. O "voltar" do sistema volta dentro da aba.
+class _AbaComNavegacao extends StatefulWidget {
+  const _AbaComNavegacao({required this.child});
+  final Widget child;
+
+  @override
+  State<_AbaComNavegacao> createState() => _AbaComNavegacaoState();
+}
+
+class _AbaComNavegacaoState extends State<_AbaComNavegacao> {
+  final _navegador = GlobalKey<NavigatorState>();
+
+  @override
+  Widget build(BuildContext context) => NavigatorPopHandler(
+    onPopWithResult: (_) => _navegador.currentState?.maybePop(),
+    child: Navigator(
+      key: _navegador,
+      onGenerateRoute: (_) => MaterialPageRoute(builder: (_) => widget.child),
+    ),
+  );
 }

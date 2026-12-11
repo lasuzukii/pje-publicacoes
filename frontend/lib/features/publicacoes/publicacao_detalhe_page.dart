@@ -387,7 +387,8 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
         salva: p.favorita,
       ),
       body: LarguraLimitada(
-        largura: 760,
+        // Ocupa o painel todo; sozinha na tela larga, fica legível.
+        largura: widget.embutido ? double.infinity : 1100,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           children: [
@@ -417,29 +418,6 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                 p.classe,
                 style: tema.textTheme.titleSmall?.copyWith(
                   color: cores.onSurfaceVariant,
-                ),
-              ),
-            for (final d in p.destinatarios)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: nomeProprio(d.nome),
-                        style: tema.textTheme.bodyLarge?.copyWith(
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      if (d.poloDescricao.isNotEmpty)
-                        TextSpan(
-                          text: ' · ${d.poloDescricao.toLowerCase()}',
-                          style: tema.textTheme.bodyMedium?.copyWith(
-                            color: cores.onSurfaceVariant,
-                          ),
-                        ),
-                    ],
-                  ),
                 ),
               ),
             if (destaque != null) ...[
@@ -509,14 +487,22 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                         Text(
                           'Processo',
                           style: tema.textTheme.labelMedium?.copyWith(
-                            color: cores.onSurfaceVariant,
+                            color: cores.primary,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        SelectableText(
-                          p.processo,
-                          style: tema.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: SelectableText(
+                            p.processo,
+                            maxLines: 1,
+                            style: tema.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
                         ),
                       ],
@@ -534,34 +520,19 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
             Text(
               'Texto da publicação',
               style: tema.textTheme.labelLarge?.copyWith(
-                color: cores.onSurfaceVariant,
+                color: cores.primary,
+                fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 6),
-            SelectableText(
-              p.texto.isEmpty ? '(sem texto)' : p.texto,
-              style: tema.textTheme.bodyLarge?.copyWith(height: 1.55),
-            ),
-            const SizedBox(height: 12),
-            InfoDetalhe('Órgão', p.orgao),
-            InfoDetalhe('Classe', p.classe),
-            if (p.advogados.isNotEmpty)
-              InfoDetalhe(
-                'Advogados',
-                [
-                  for (final a in p.advogados)
-                    [
-                      nomeProprio(a.nome),
-                      if (a.oab.isNotEmpty) a.oab,
-                    ].join(' · '),
-                ].join('\n'),
-              ),
+            TextoPublicacao(p),
             if (p.salva) ...[
               const SizedBox(height: 18),
               Text(
                 'Minha anotação',
                 style: tema.textTheme.labelLarge?.copyWith(
-                  color: cores.onSurfaceVariant,
+                  color: cores.primary,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 6),
@@ -630,6 +601,79 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                   ),
                 ),
             ],
+            // No fim, as abas que abrem: partes, advogados e detalhes.
+            const SizedBox(height: 14),
+            // Um bloco por polo: o nome aparece sozinho, sem "polo ativo".
+            for (final (polo, titulo, icone) in const [
+              ('A', 'Polo ativo', Icons.person_outline),
+              ('P', 'Polo passivo', Icons.person_off_outlined),
+              ('', 'Outras partes', Icons.groups_outlined),
+            ])
+              if (p.destinatarios
+                      .where(
+                        (d) => polo.isEmpty
+                            ? d.polo != 'A' && d.polo != 'P'
+                            : d.polo == polo,
+                      )
+                      .toList()
+                  case final partes when partes.isNotEmpty)
+                SecaoExpansivel(
+                  key: Key('secao-polo-${polo.isEmpty ? 'outros' : polo}'),
+                  titulo: '$titulo (${partes.length})',
+                  icone: icone,
+                  filhos: [
+                    for (final d in partes)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: SelectableText(
+                          nomeProprio(d.nome),
+                          style: tema.textTheme.bodyLarge,
+                        ),
+                      ),
+                  ],
+                ),
+            SecaoExpansivel(
+              key: const Key('secao-advogados'),
+              titulo: 'Advogados (${p.advogados.length})',
+              icone: Icons.gavel_outlined,
+              filhos: [
+                for (final a in p.advogados)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SelectableText(
+                          nomeProprio(a.nome),
+                          style: tema.textTheme.bodyLarge,
+                        ),
+                        if (a.oab.isNotEmpty)
+                          Text(
+                            a.oab,
+                            style: tema.textTheme.bodySmall?.copyWith(
+                              color: cores.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            SecaoExpansivel(
+              key: const Key('secao-detalhes'),
+              titulo: 'Mais detalhes',
+              icone: Icons.info_outline,
+              filhos: [
+                InfoDetalhe('Tribunal', p.tribunal),
+                InfoDetalhe('Órgão', p.orgao),
+                InfoDetalhe('Classe', p.classe),
+                InfoDetalhe('Tipo', p.titulo),
+                InfoDetalhe(
+                  'Disponibilizada',
+                  dataCurta(p.dataDisponibilizacao),
+                ),
+              ],
+            ),
           ],
         ),
       ),

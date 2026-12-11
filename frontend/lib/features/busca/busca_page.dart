@@ -21,6 +21,7 @@ import '../../shared/selecao.dart';
 import '../exportar/acoes_selecao.dart';
 import '../exportar/exportador_pdf.dart';
 import '../../shared/widgets/acao_topo.dart';
+import '../../shared/widgets/divisao_arrastavel.dart';
 import '../sessao/sessao_controller.dart';
 
 /// Aba "Geral": busca ao vivo no Comunica PJe, feita pelo servidor.
@@ -289,7 +290,7 @@ class _BuscaPageState extends State<BuscaPage> {
             )
           : LayoutBuilder(
               builder: (context, c) {
-                final largo = c.maxWidth >= 1000;
+                final largo = c.maxWidth >= larguraListaDetalhe;
                 return ListenableBuilder(
                   listenable: _lista,
                   builder: (context, _) {
@@ -311,20 +312,13 @@ class _BuscaPageState extends State<BuscaPage> {
                           ],
                         );
                       }
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 400,
-                            child: SingleChildScrollView(
-                              child: _formulario(context),
-                            ),
-                          ),
-                          const VerticalDivider(width: 1),
-                          Expanded(
-                            child: _resultado(context, cabecalhoForm: false),
-                          ),
-                        ],
+                      return DivisaoArrastavel(
+                        nome: 'geral-formulario',
+                        fracaoInicial: .34,
+                        esquerda: SingleChildScrollView(
+                          child: _formulario(context),
+                        ),
+                        direita: _resultado(context, cabecalhoForm: false),
                       );
                     }
                     return LarguraLimitada(

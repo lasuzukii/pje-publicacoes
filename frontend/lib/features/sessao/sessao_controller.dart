@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:flutter/foundation.dart';
 
 import '../../core/api_client.dart';
@@ -122,6 +123,31 @@ class SessaoController extends ChangeNotifier {
   bool get modoDemo => _modoDemo;
 
   String get servidor => _config.servidor ?? '';
+
+  /// Aparência escolhida neste aparelho: claro, escuro ou o do sistema.
+  ThemeMode get modoTema => switch (_config.tema) {
+    'claro' => ThemeMode.light,
+    'escuro' => ThemeMode.dark,
+    _ => ThemeMode.system,
+  };
+
+  Future<void> escolherModoTema(ThemeMode m) async {
+    await _config.salvarTema(switch (m) {
+      ThemeMode.light => 'claro',
+      ThemeMode.dark => 'escuro',
+      ThemeMode.system => 'sistema',
+    });
+    notifyListeners();
+  }
+
+  /// Tamanho da letra neste aparelho (1 = o do sistema).
+  double get tamanhoLetra => _config.tamanhoLetra;
+
+  Future<void> escolherTamanhoLetra(double v) async {
+    await _config.salvarTamanhoLetra(v);
+    notifyListeners();
+  }
+
   String get chave => _config.chave;
 
   List<Perfil> _perfis = const [];

@@ -110,7 +110,12 @@ class EstadoErro extends StatelessWidget {
 
 /// Limita a largura do conteúdo em telas grandes e centraliza.
 class LarguraLimitada extends StatelessWidget {
-  const LarguraLimitada({super.key, required this.child, this.largura = 960});
+  // Sem limite por padrão: no computador a página ocupa toda a largura.
+  const LarguraLimitada({
+    super.key,
+    required this.child,
+    this.largura = double.infinity,
+  });
   final Widget child;
   final double largura;
 

@@ -7,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../../core/constantes.dart';
 import '../../core/formatos.dart';
 import '../../core/prazos.dart';
+import '../../core/texto_formatado.dart';
 import '../../core/texto.dart';
 import '../../data/models/publicacao.dart';
 
@@ -39,8 +40,13 @@ class PdfPublicacoes {
     return '${limpo.isEmpty ? 'publicacoes' : limpo}.pdf';
   }
 
-  pw.ThemeData get _tema =>
-      pw.ThemeData.withFont(base: _normal, bold: _negrito);
+  pw.ThemeData get _tema => pw.ThemeData.withFont(
+    base: _normal,
+    bold: _negrito,
+    // Sem Nunito itálica no app: o itálico sai na fonte normal, sem erro.
+    italic: _normal,
+    boldItalic: _negrito,
+  );
 
   pw.Widget _rodape(pw.Context ctx) => pw.Container(
     alignment: pw.Alignment.centerRight,
@@ -52,29 +58,39 @@ class PdfPublicacoes {
     ),
   );
 
-  pw.Widget _linha(String rotulo, String valor) => valor.isEmpty
-      ? pw.SizedBox()
-      : pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
-          child: pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.SizedBox(
-                width: 110,
-                child: pw.Text(
-                  rotulo,
-                  style: const pw.TextStyle(
-                    fontSize: 9,
-                    color: PdfColors.grey700,
-                  ),
+  pw.Widget _linha(String rotulo, String valor) =>
+      valor.isEmpty ? pw.SizedBox() : _linhas(rotulo, [valor]).first;
+
+  /// Uma linha por valor (rótulo só na primeira). Cada linha é um widget
+  /// separado para a lista poder continuar na página seguinte: processos com
+  /// centenas de partes não cabiam numa página e o PDF não saía.
+  List<pw.Widget> _linhas(String rotulo, List<String> valores) => [
+    for (var i = 0; i < valores.length; i++)
+      pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
+        child: pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.SizedBox(
+              width: 110,
+              child: pw.Text(
+                i == 0 ? rotulo : '',
+                style: const pw.TextStyle(
+                  fontSize: 9,
+                  color: PdfColors.grey700,
                 ),
               ),
-              pw.Expanded(
-                child: pw.Text(valor, style: const pw.TextStyle(fontSize: 10)),
+            ),
+            pw.Expanded(
+              child: pw.Text(
+                valores[i],
+                style: const pw.TextStyle(fontSize: 10),
               ),
-            ],
-          ),
-        );
+            ),
+          ],
+        ),
+      ),
+  ];
 
   /// Quadro de prazo ou audiência, como no app.
   List<pw.Widget> _quadroPrazo(Publicacao p) {
@@ -120,6 +136,61 @@ class PdfPublicacoes {
     ];
   }
 
+  /// Texto com a formatação do original (a mesma do app).
+  List<pw.Widget> _texto(Publicacao p) {
+    final blocos = p.texto.isEmpty && p.textoHtml.isEmpty
+        ? [
+            const Bloco([Trecho('(sem texto)')]),
+          ]
+        : blocosDaPublicacao(p.textoHtml, p.texto);
+    const tamanho = 10.0;
+    return [
+      for (final b in blocos)
+        if (b.vazio && b.marcador == null)
+          pw.SizedBox(height: 6)
+        else
+          pw.Padding(
+            padding: pw.EdgeInsets.only(
+              left: b.margem * tamanho,
+              bottom: b.titulo ? 4 : 6,
+            ),
+            child: pw.RichText(
+              // span: o parágrafo continua na página seguinte.
+              overflow: pw.TextOverflow.span,
+              textAlign: switch (b.alinhamento) {
+                Alinhamento.centro => pw.TextAlign.center,
+                Alinhamento.direita => pw.TextAlign.right,
+                Alinhamento.justificado => pw.TextAlign.justify,
+                Alinhamento.esquerda => pw.TextAlign.left,
+              },
+              text: pw.TextSpan(
+                style: pw.TextStyle(
+                  fontSize: tamanho,
+                  lineSpacing: 2,
+                  fontWeight: b.titulo ? pw.FontWeight.bold : null,
+                ),
+                children: [
+                  if (b.marcador != null) pw.TextSpan(text: '${b.marcador}  '),
+                  if (b.recuo > 0)
+                    pw.TextSpan(text: '\u00a0' * (b.recuo * 3).round()),
+                  for (final t in b.trechos)
+                    pw.TextSpan(
+                      text: t.texto,
+                      style: pw.TextStyle(
+                        fontWeight: t.negrito ? pw.FontWeight.bold : null,
+                        fontStyle: t.italico ? pw.FontStyle.italic : null,
+                        decoration: t.sublinhado
+                            ? pw.TextDecoration.underline
+                            : null,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+    ];
+  }
+
   /// Blocos de uma publicação (usado no PDF individual e nas listas).
   List<pw.Widget> _blocos(Publicacao p, {required bool completo}) => [
     pw.Text(
@@ -134,33 +205,15 @@ class PdfPublicacoes {
       ),
     ),
     pw.SizedBox(height: 4),
+    // Prazo e processo no topo, como no app.
     _linha('Processo', p.processo),
+    ..._quadroPrazo(p),
+    pw.SizedBox(height: 4),
     _linha('Tribunal', p.tribunal),
     _linha('Órgão', p.orgao),
     _linha('Classe', p.classe),
     _linha('Tipo', p.titulo),
     _linha('Disponibilizada em', dataCurta(p.dataDisponibilizacao)),
-    _linha(
-      'Partes',
-      p.destinatarios
-          .map(
-            (d) => d.poloDescricao.isEmpty
-                ? nomeProprio(d.nome)
-                : '${nomeProprio(d.nome)} (${d.poloDescricao.toLowerCase()})',
-          )
-          .join('\n'),
-    ),
-    _linha(
-      'Advogados',
-      p.advogados
-          .map(
-            (a) => a.oab.isEmpty
-                ? nomeProprio(a.nome)
-                : '${nomeProprio(a.nome)} — ${a.oab}',
-          )
-          .join('\n'),
-    ),
-    ..._quadroPrazo(p),
     pw.SizedBox(height: 6),
     if (completo)
       pw.Text(
@@ -168,14 +221,7 @@ class PdfPublicacoes {
         style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
       ),
     if (completo) pw.SizedBox(height: 4),
-    for (final par in (p.texto.isEmpty ? '(sem texto)' : p.texto).split(
-      RegExp(r'\n+'),
-    ))
-      pw.Paragraph(
-        text: par.trim(),
-        style: pw.TextStyle(fontSize: 10, lineSpacing: 2),
-        margin: const pw.EdgeInsets.only(bottom: 4),
-      ),
+    ..._texto(p),
     if (p.nota.isNotEmpty) ...[
       pw.SizedBox(height: 4),
       pw.Container(
@@ -197,6 +243,25 @@ class PdfPublicacoes {
         ),
       ),
     ],
+    pw.SizedBox(height: 6),
+    ..._linhas('Polo ativo', [
+      for (final d in p.destinatarios)
+        if (d.polo == 'A') nomeProprio(d.nome),
+    ]),
+    ..._linhas('Polo passivo', [
+      for (final d in p.destinatarios)
+        if (d.polo == 'P') nomeProprio(d.nome),
+    ]),
+    ..._linhas('Outras partes', [
+      for (final d in p.destinatarios)
+        if (d.polo != 'A' && d.polo != 'P') nomeProprio(d.nome),
+    ]),
+    ..._linhas('Advogados', [
+      for (final a in p.advogados)
+        a.oab.isEmpty
+            ? nomeProprio(a.nome)
+            : '${nomeProprio(a.nome)} — ${a.oab}',
+    ]),
   ];
 
   /// PDF de uma publicação com a anotação e os anexos: fotos entram como
