@@ -67,16 +67,20 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # DejaVu Sans (licença livre, ver assets/fontes/LICENCA.txt): acentos no PDF.
+  # Nunito (licença OFL, ver assets/fontes/LICENCA.txt): app e PDF.
   assets:
     - assets/fontes/
     - assets/estagiarios/
 
-  # Source Serif 4 (licença livre, ver assets/fontes/LICENCA.txt): títulos.
+  # Fonte única do app (sem serifa, levemente arredondada).
   fonts:
-    - family: SourceSerif4
+    - family: Nunito
       fonts:
-        - asset: assets/fontes/SourceSerif4.ttf
+        - asset: assets/fontes/Nunito-Regular.ttf
+        - asset: assets/fontes/Nunito-SemiBold.ttf
+          weight: 600
+        - asset: assets/fontes/Nunito-Bold.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

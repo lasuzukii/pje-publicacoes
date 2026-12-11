@@ -10,7 +10,9 @@ ThemeData temaClaro([Estagiario e = Estagiario.padrao]) =>
 ThemeData temaEscuro([Estagiario e = Estagiario.padrao]) =>
     _tema(e, Brightness.dark);
 
-const fonteTitulos = 'SourceSerif4';
+/// Fonte única do app, do PDF e do e-mail: Nunito (sem serifa, levemente
+/// arredondada; licença OFL, ver assets/fontes/LICENCA.txt).
+const fonteApp = 'Nunito';
 
 /// Cores que não mudam com o estagiário.
 @immutable
@@ -66,11 +68,7 @@ class CoresFixas extends ThemeExtension<CoresFixas> {
   }
 }
 
-TextStyle? _serifa(TextStyle? s) => s?.copyWith(
-      fontFamily: fonteTitulos,
-      fontVariations: const [FontVariation.weight(600)],
-      fontWeight: FontWeight.w600,
-    );
+TextStyle? _titulo(TextStyle? s) => s?.copyWith(fontWeight: FontWeight.w700);
 
 ThemeData _tema(Estagiario e, Brightness b) {
   final claro = b == Brightness.light;
@@ -92,23 +90,24 @@ ThemeData _tema(Estagiario e, Brightness b) {
     );
   }
   final fixas = claro ? CoresFixas.claro : CoresFixas.escuro;
-  final base = ThemeData(colorScheme: cores, useMaterial3: true);
+  final base =
+      ThemeData(colorScheme: cores, useMaterial3: true, fontFamily: fonteApp);
   final t = base.textTheme;
   return base.copyWith(
     visualDensity: VisualDensity.standard,
     scaffoldBackgroundColor: cores.surface,
     extensions: [fixas],
     textTheme: t.copyWith(
-      headlineLarge: _serifa(t.headlineLarge),
-      headlineMedium: _serifa(t.headlineMedium),
-      headlineSmall: _serifa(t.headlineSmall),
-      titleLarge: _serifa(t.titleLarge),
+      headlineLarge: _titulo(t.headlineLarge),
+      headlineMedium: _titulo(t.headlineMedium),
+      headlineSmall: _titulo(t.headlineSmall),
+      titleLarge: _titulo(t.titleLarge),
     ),
     appBarTheme: AppBarTheme(
       centerTitle: false,
       backgroundColor: cores.surface,
       scrolledUnderElevation: 1,
-      titleTextStyle: _serifa(t.titleLarge)?.copyWith(color: cores.onSurface),
+      titleTextStyle: _titulo(t.titleLarge)?.copyWith(color: cores.onSurface),
     ),
     cardTheme: CardThemeData(
       color: fixas.cartao,

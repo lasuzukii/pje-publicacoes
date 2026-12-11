@@ -89,7 +89,7 @@ lib/
     publicacoes/                # histórico salvo com busca e filtros + detalhe
     busca/                      # "Buscar no PJe" (busca ao vivo)
     salvas/                     # publicações salvas organizadas em pastas
-    exportar/                   # PDF gerado no app (fonte DejaVu embutida para acentos)
+    exportar/                   # PDF gerado no app (fonte Nunito embutida, a mesma do app)
     shell/                      # navegação (barra inferior no celular, lateral no PC) + faixa offline
   shared/
     lista_paginada.dart         # estado de lista com "Carregar mais"

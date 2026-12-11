@@ -21,8 +21,8 @@ class PdfPublicacoes {
 
   static Future<PdfPublicacoes> carregar() async {
     if (_cache != null) return _cache!;
-    final normal = await rootBundle.load('assets/fontes/DejaVuSans.ttf');
-    final negrito = await rootBundle.load('assets/fontes/DejaVuSans-Bold.ttf');
+    final normal = await rootBundle.load('assets/fontes/Nunito-Regular.ttf');
+    final negrito = await rootBundle.load('assets/fontes/Nunito-Bold.ttf');
     return _cache = PdfPublicacoes._(pw.Font.ttf(normal), pw.Font.ttf(negrito));
   }
 
