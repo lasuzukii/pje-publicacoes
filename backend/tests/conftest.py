@@ -37,7 +37,7 @@ def emails():
 def app_factory(tmp_path, relogio, emails):
     def fabrica(**extra):
         cfg = make_config(tmp_path, **extra)
-        app = criar_app(cfg, FixturesClient(), relogio, lambda c, para, a, t, h: emails.append((para, a, t, h)))
+        app = criar_app(cfg, FixturesClient(), relogio, lambda c, para, a, t, h, **kw: emails.append((para, a, t, h, kw)))
         return app
 
     return fabrica

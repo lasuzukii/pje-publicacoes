@@ -141,8 +141,14 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      - name: Chave de assinatura fixa (atualizações instalam por cima)
+        run: mkdir -p ~/.android && cp ../deploy/android/debug.keystore ~/.android/debug.keystore
       - run: flutter pub get
       - run: flutter build apk --release
+      - name: Conferir assinatura
+        run: |
+          APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
+          $APKSIGNER verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -i "SHA-256"
       - name: Versão
         id: versao
         run: |

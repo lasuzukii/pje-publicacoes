@@ -37,8 +37,12 @@ def test_envio_email_e_validacoes(app_factory, emails):
     with TestClient(app_factory(smtp_host="smtp.x", smtp_remetente="app@x.com"), headers={"X-API-Key": CHAVE}) as c:
         r = c.post(f"/api/perfis/{pid}/resumo/enviar")
         assert r.status_code == 200 and r.json()["enviado_email_em"]
-    para, assunto, texto, html = emails[0]
-    assert para == "m@ex.com" and "2 publicações" in assunto and "Digníssimo" in assunto and "tutela" in texto.lower() and "<b>" in html
+    para, assunto, texto, html, kw = emails[0]
+    assert para == "m@ex.com" and assunto == "Chefe, 2 publicações hoje (1 com prazo ou audiência)"
+    assert kw["remetente"] == "Otávio, seu estagiário" and "Respeitosamente, Otávio" in texto
+    assert kw["imagens"]["foto-estagiario"][:4] == b"\x89PNG" and "cid:foto-estagiario" in html
+    assert "quinta-feira, 10 de dezembro" in html
+    assert "tutela" in texto.lower() and "#1E3A6E" in html
 
 
 def test_resumo_diario_automatico(tmp_path, relogio, emails):
@@ -46,7 +50,7 @@ def test_resumo_diario_automatico(tmp_path, relogio, emails):
     from app.main import criar_app
 
     cfg = make_config(tmp_path, smtp_host="smtp.x", smtp_remetente="app@x.com")
-    env = lambda c, para, a, t, h: emails.append(para)  # noqa: E731
+    env = lambda c, para, a, t, h, **kw: emails.append(para)  # noqa: E731
     app = criar_app(cfg, FixturesClient(), relogio, env)
     with TestClient(app, headers={"X-API-Key": CHAVE}) as c:
         c.post("/api/perfis", json={"nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP", "email": "m@ex.com"})
@@ -84,7 +88,7 @@ def test_falha_de_um_perfil_nao_para_os_outros(tmp_path, relogio, emails):
             return super()._get(params)
 
     conn = conectar(cfg.db_path)
-    res = resumo_srv.rodar_resumo_diario(conn, cfg, Quebrado(), relogio, lambda *a: None)
+    res = resumo_srv.rodar_resumo_diario(conn, cfg, Quebrado(), relogio, lambda *a, **k: None)
     assert res[1].startswith("erro") and res[2] == "ok"
     # com erro, o dia não é marcado como concluído (tenta de novo mais tarde)
     from app import repositories as repo
@@ -100,7 +104,7 @@ def test_email_teste(app_factory, emails):
         assert c.post("/api/email/teste", params={"para": "x"}).status_code == 422
         r = c.post("/api/email/teste", params={"para": "a@b.com"})
         assert r.status_code == 200 and emails[-1][0] == "a@b.com"
-        def falha(*a):
+        def falha(*a, **k):
             raise EmailErro("senha errada")
         c.app.state.enviador = falha
         r = c.post("/api/email/teste", params={"para": "a@b.com"})
@@ -128,3 +132,56 @@ def test_limpeza_apaga_so_buscas_nao_salvas(client, perfil):
     assert conn.execute("SELECT COUNT(*) FROM publicacoes").fetchone()[0] == 5
     url = f"/api/perfis/{perfil['id']}/publicacoes"
     assert client.get(url, params={"q": "urgencia"}).json()["total"] == 1  # índice intacto
+
+
+def test_assunto_e_voz_do_estagiario():
+    from app.services.resumo import assunto_email, corpo_email
+
+    assert assunto_email(0, 0) == "Chefe, nada novo hoje"
+    assert assunto_email(1, 0) == "Chefe, 1 publicação hoje"
+    assert assunto_email(3, 2) == "Chefe, 3 publicações hoje (2 com prazo ou audiência)"
+    pub = {"tribunal": "TJSP", "tipo_comunicacao": "Intimação", "numero_processo_mascara": "1", "orgao": "Vara",
+           "texto": "Designo audiência para 20/01/2027 às 14h.", "link": ""}
+    remetente, assunto, texto, html = corpo_email({"nome": "M", "estagiario": "helena"},
+                                                  {"data": "2026-12-10", "publicacoes": [pub, {**pub, "texto": "Nada."}]})
+    assert remetente == "Helena, sua estagiária" and "Sua estagiária" in html and assunto == "Chefe, 2 publicações hoje (1 com prazo ou audiência)"
+    assert "Audiência: 20/01/2027 às 14h · confira no texto" in texto and "#0F6670" in html and "#FFF4DC" in html
+    remetente, assunto, _, _ = corpo_email({"nome": "M", "estagiario": None}, {"data": "2026-12-10", "publicacoes": []})
+    assert remetente.startswith("Otávio") and assunto == "Chefe, nada novo hoje"
+
+
+def test_destaques():
+    from app.services.estagiarios import destaque
+
+    assert destaque("Designo AUDIÊNCIA de conciliação para 20/01/2027 às 14h. Prazo de 5 dias.") == (
+        "audiencia", "Audiência: 20/01/2027 às 14h")
+    assert destaque("no prazo de 5 (cinco) dias úteis") == ("prazo", "Prazo: 5 dias úteis")
+    assert destaque("prazo de quinze dias") == ("prazo", "Prazo: 15 dias")
+    assert destaque("em 2026 dias") is None and destaque("Penhora deferida") is None
+
+
+def test_mensagem_mime_com_foto_inline(tmp_path, monkeypatch):
+    import smtplib
+    from app.services import email as email_mod
+    from tests.conftest import make_config
+
+    enviadas = []
+
+    class SMTPFalso:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def starttls(self): pass
+        def login(self, u, s): pass
+        def send_message(self, msg): enviadas.append(msg)
+
+    monkeypatch.setattr(smtplib, "SMTP", SMTPFalso)
+    cfg = make_config(tmp_path, smtp_host="smtp.x", smtp_remetente="app@x.com")
+    email_mod.enviar_email(cfg, "a@b.com", "Chefe", "texto", "<img src='cid:foto-estagiario'>",
+                           remetente="Beatriz, sua estagiária", imagens={"foto-estagiario": b"\x89PNGxx"})
+    msg = enviadas[0]
+    assert "Beatriz, sua estagi" in str(msg["From"]) or "=?utf-8?" in str(msg["From"])
+    partes = [p.get_content_type() for p in msg.walk()]
+    assert "image/png" in partes and "text/html" in partes and "text/plain" in partes
+    imagem = next(p for p in msg.walk() if p.get_content_type() == "image/png")
+    assert imagem["Content-ID"] == "<foto-estagiario>"
