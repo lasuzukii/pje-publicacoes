@@ -128,12 +128,15 @@ def test_salvar_do_resultado_ao_vivo(client, perfil):
 
 
 def test_erros_do_pje_viram_codigos(app_factory):
+    import pathlib
+    import tempfile
+
     import httpx
-    from app.pje_client import PjeClient
+
     from app.main import criar_app
-    from tests.conftest import make_config
+    from app.pje_client import PjeClient
     from app.relogio import Relogio
-    import tempfile, pathlib
+    from tests.conftest import make_config
 
     tmp = pathlib.Path(tempfile.mkdtemp())
     cli = PjeClient(base_url="http://x", transport=httpx.MockTransport(lambda r: httpx.Response(429)),
@@ -213,6 +216,7 @@ def test_estagiario_no_perfil(client):
 
 def test_migracao_banco_antigo(tmp_path):
     import sqlite3
+
     from app.db import iniciar_banco
 
     db = str(tmp_path / "velho.db")
@@ -222,7 +226,8 @@ def test_migracao_banco_antigo(tmp_path):
               " estagiario TEXT NOT NULL DEFAULT 'otavio', criado_em TEXT, ultima_sincronizacao TEXT)")
     c.execute("INSERT INTO perfis (nome, estagiario) VALUES ('Antiga', 'helena')")
     c.execute("INSERT INTO perfis (nome) VALUES ('Antigo')")
-    c.commit(); c.close()
+    c.commit()
+    c.close()
     iniciar_banco(db)
     iniciar_banco(db)  # rodar de novo não quebra
     c = sqlite3.connect(db)
@@ -233,6 +238,7 @@ def test_migracao_banco_antigo(tmp_path):
 
 def test_data_final_estimada_cpc():
     from datetime import date
+
     from app.services.estagiarios import data_final_estimada, prazo_info
 
     # disponibilizado qui 10/12/2026 -> publicação sex 11/12 -> conta a partir de seg 14/12
@@ -274,14 +280,16 @@ def test_ordenacao(client, perfil):
 
 def test_migracao_calcula_prazo_de_publicacoes_antigas(tmp_path):
     import sqlite3
-    from app.db import ESQUEMA, iniciar_banco
+
+    from app.db import iniciar_banco
 
     db = str(tmp_path / "v.db")
     c = sqlite3.connect(db)
     c.execute("CREATE TABLE publicacoes (id INTEGER PRIMARY KEY, data_disponibilizacao TEXT NOT NULL, texto TEXT NOT NULL"
               " DEFAULT '', criado_em TEXT)")
     c.execute("INSERT INTO publicacoes (id, data_disponibilizacao, texto) VALUES (1, '2026-12-10', 'prazo de 5 dias')")
-    c.commit(); c.close()
+    c.commit()
+    c.close()
     iniciar_banco(db)
     c = sqlite3.connect(db)
     assert c.execute("SELECT prazo_rotulo, prazo_calculado FROM publicacoes").fetchone() == ("Prazo: 5 dias", 1)

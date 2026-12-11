@@ -1,92 +1,14 @@
-"""Acesso ao banco (SQL). Funções recebem a conexão e devolvem dicts no formato de docs/API.md."""
+"""Publicações, índice de busca e vínculo com o perfil."""
 from __future__ import annotations
 
 import json
 import re
 import sqlite3
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
-from .pje_client import so_digitos
-from .services.estagiarios import prazo_info
-
-# ------------------------------------------------------------------- perfis
-
-_PERFIL_SQL = """
-SELECT p.*,
-  (SELECT COUNT(*) FROM perfil_publicacao pp WHERE pp.perfil_id = p.id) AS total,
-  (SELECT COUNT(*) FROM perfil_publicacao pp WHERE pp.perfil_id = p.id AND pp.lida = 0) AS nao_lidas
-FROM perfis p
-"""
-
-
-def _perfil(row: sqlite3.Row | None) -> dict[str, Any] | None:
-    if row is None:
-        return None
-    d = dict(row)
-    d["receber_email"] = bool(d["receber_email"])
-    return d
-
-
-def marcar_email_enviado(conn: sqlite3.Connection, perfil_id: int, agora: str) -> None:
-    conn.execute("UPDATE perfis SET ultimo_email_em=? WHERE id=?", (agora, perfil_id))
-    conn.commit()
-
-
-def execucao_perfil_feita(conn: sqlite3.Connection, perfil_id: int, data: str) -> bool:
-    return conn.execute(
-        "SELECT 1 FROM execucoes_perfil WHERE perfil_id=? AND data=?", (perfil_id, data)
-    ).fetchone() is not None
-
-
-def registrar_execucao_perfil(conn: sqlite3.Connection, perfil_id: int, data: str, agora: str) -> None:
-    conn.execute("INSERT OR REPLACE INTO execucoes_perfil (perfil_id, data, concluida_em) VALUES (?,?,?)",
-                 (perfil_id, data, agora))
-    conn.commit()
-
-
-def listar_perfis(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    return [_perfil(r) for r in conn.execute(_PERFIL_SQL + " ORDER BY p.nome COLLATE NOCASE")]  # type: ignore[misc]
-
-
-def obter_perfil(conn: sqlite3.Connection, perfil_id: int) -> dict[str, Any] | None:
-    return _perfil(conn.execute(_PERFIL_SQL + " WHERE p.id = ?", (perfil_id,)).fetchone())
-
-
-def criar_perfil(conn: sqlite3.Connection, dados: dict[str, Any], agora: str) -> int:
-    cur = conn.execute(
-        "INSERT INTO perfis (nome, oab_numero, oab_uf, email, receber_email, estagiario_nome, estagiario_icone,"
-        " estagiario_cor, resumo_hora, criado_em) VALUES (?,?,?,?,?,?,?,?,?,?)",
-        (dados["nome"], dados["oab_numero"], dados["oab_uf"], dados["email"], int(dados["receber_email"]),
-         dados.get("estagiario_nome") or "Pedro", dados.get("estagiario_icone") or "penteado",
-         dados.get("estagiario_cor") or "marinho", dados.get("resumo_hora") or "07:00", agora),
-    )
-    conn.commit()
-    return int(cur.lastrowid)  # type: ignore[arg-type]
-
-
-def atualizar_perfil(conn: sqlite3.Connection, perfil_id: int, dados: dict[str, Any]) -> None:
-    conn.execute(
-        "UPDATE perfis SET nome=?, oab_numero=?, oab_uf=?, email=?, receber_email=?,"
-        " estagiario_nome=COALESCE(?, estagiario_nome), estagiario_icone=COALESCE(?, estagiario_icone),"
-        " estagiario_cor=COALESCE(?, estagiario_cor), resumo_hora=COALESCE(?, resumo_hora) WHERE id=?",
-        (dados["nome"], dados["oab_numero"], dados["oab_uf"], dados["email"], int(dados["receber_email"]),
-         dados.get("estagiario_nome"), dados.get("estagiario_icone"), dados.get("estagiario_cor"),
-         dados.get("resumo_hora"), perfil_id),
-    )
-    conn.commit()
-
-
-def apagar_perfil(conn: sqlite3.Connection, perfil_id: int) -> None:
-    conn.execute("DELETE FROM perfis WHERE id=?", (perfil_id,))
-    conn.commit()
-
-
-def marcar_sincronizado(conn: sqlite3.Connection, perfil_id: int, agora: str) -> None:
-    conn.execute("UPDATE perfis SET ultima_sincronizacao=? WHERE id=?", (agora, perfil_id))
-    conn.commit()
-
-
-# -------------------------------------------------------------- publicações
+from ..pje_client import so_digitos
+from ..services.estagiarios import prazo_info
 
 
 def salvar_publicacoes(conn: sqlite3.Connection, itens: Iterable[dict[str, Any]]) -> None:
@@ -105,7 +27,8 @@ def salvar_publicacoes(conn: sqlite3.Connection, itens: Iterable[dict[str, Any]]
         info = prazo_info(p["texto"], p["data_disponibilizacao"])
         conn.execute(
             """INSERT INTO publicacoes (id, data_disponibilizacao, tribunal, tipo_comunicacao, orgao, numero_processo,
-                 numero_processo_mascara, classe, tipo_documento, link, texto_html, texto, destinatarios_json, advogados_json,
+                 numero_processo_mascara, classe, tipo_documento, link, texto_html, texto, destinatarios_json,
+                 advogados_json,
                  prazo_tipo, prazo_rotulo, prazo_data, prazo_estimada, prazo_calculado)
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)
                ON CONFLICT(id) DO UPDATE SET data_disponibilizacao=excluded.data_disponibilizacao,
@@ -116,7 +39,8 @@ def salvar_publicacoes(conn: sqlite3.Connection, itens: Iterable[dict[str, Any]]
                  destinatarios_json=excluded.destinatarios_json, advogados_json=excluded.advogados_json,
                  prazo_tipo=excluded.prazo_tipo, prazo_rotulo=excluded.prazo_rotulo, prazo_data=excluded.prazo_data,
                  prazo_estimada=excluded.prazo_estimada, prazo_calculado=1""",
-            (p["id"], p["data_disponibilizacao"], p["tribunal"], p["tipo_comunicacao"], p["orgao"], p["numero_processo"],
+            (p["id"], p["data_disponibilizacao"], p["tribunal"], p["tipo_comunicacao"], p["orgao"],
+             p["numero_processo"],
              p["numero_processo_mascara"], p["classe"], p["tipo_documento"], p["link"], p["texto_html"], p["texto"],
              json.dumps(p["destinatarios"], ensure_ascii=False), json.dumps(p["advogados"], ensure_ascii=False),
              info and info["tipo"], info and info["rotulo"], info and info["data"],
@@ -211,33 +135,6 @@ def _com_anexos(conn: sqlite3.Connection, perfil_id: int, itens: list[dict[str, 
     return itens
 
 
-def listar_anexos(conn: sqlite3.Connection, perfil_id: int, pub_id: int) -> list[sqlite3.Row]:
-    return conn.execute(
-        "SELECT * FROM anexos WHERE perfil_id=? AND publicacao_id=? ORDER BY id", (perfil_id, pub_id)
-    ).fetchall()
-
-
-def obter_anexo(conn: sqlite3.Connection, perfil_id: int, pub_id: int, anexo_id: int) -> sqlite3.Row | None:
-    return conn.execute(
-        "SELECT * FROM anexos WHERE id=? AND perfil_id=? AND publicacao_id=?", (anexo_id, perfil_id, pub_id)
-    ).fetchone()
-
-
-def criar_anexo(conn: sqlite3.Connection, perfil_id: int, pub_id: int, nome: str, tipo: str, tamanho: int,
-                arquivo: str, agora: str) -> int:
-    cur = conn.execute(
-        "INSERT INTO anexos (perfil_id, publicacao_id, nome, tipo, tamanho, arquivo, criado_em) VALUES (?,?,?,?,?,?,?)",
-        (perfil_id, pub_id, nome, tipo, tamanho, arquivo, agora),
-    )
-    conn.commit()
-    return int(cur.lastrowid)  # type: ignore[arg-type]
-
-
-def apagar_anexo(conn: sqlite3.Connection, anexo_id: int) -> None:
-    conn.execute("DELETE FROM anexos WHERE id=?", (anexo_id,))
-    conn.commit()
-
-
 def anotar_salvas(conn: sqlite3.Connection, perfil_id: int | None, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Completa itens vindos do PJe com lida/favorita/nota/salva do perfil."""
     estados: dict[int, sqlite3.Row] = {}
@@ -317,10 +214,14 @@ def buscar_publicacoes(
     if somente_favoritas:
         where.append("pp.favorita = 1")
     if pasta_id is not None:
-        where.append("pub.id IN (SELECT publicacao_id FROM pasta_publicacao WHERE pasta_id = :pasta AND perfil_id = :perfil)")
+        where.append(
+            "pub.id IN (SELECT publicacao_id FROM pasta_publicacao WHERE pasta_id = :pasta AND perfil_id = :perfil)"
+        )
         args["pasta"] = pasta_id
     if sem_pasta:
-        where.append("pp.favorita = 1 AND pub.id NOT IN (SELECT publicacao_id FROM pasta_publicacao WHERE perfil_id = :perfil)")
+        where.append(
+            "pp.favorita = 1 AND pub.id NOT IN (SELECT publicacao_id FROM pasta_publicacao WHERE perfil_id = :perfil)"
+        )
     if ordem == "prazo":
         where.append("pub.prazo_data >= :hoje")
         args["hoje"] = hoje
@@ -376,56 +277,6 @@ def publicacoes_por_ids(conn: sqlite3.Connection, perfil_id: int, ids: list[int]
     return _com_anexos(conn, perfil_id, [_pub(r) for r in conn.execute(sql, args)])
 
 
-# ------------------------------------------------------------------- resumos
-
-
-def obter_resumo(conn: sqlite3.Connection, perfil_id: int, data: str) -> sqlite3.Row | None:
-    return conn.execute("SELECT * FROM resumos WHERE perfil_id=? AND data=?", (perfil_id, data)).fetchone()
-
-
-def ultimo_resumo_antes(conn: sqlite3.Connection, perfil_id: int, data: str) -> sqlite3.Row | None:
-    return conn.execute(
-        "SELECT * FROM resumos WHERE perfil_id=? AND data<? ORDER BY data DESC LIMIT 1", (perfil_id, data)
-    ).fetchone()
-
-
-def ids_para_resumo(conn: sqlite3.Connection, perfil_id: int, data: str, desde: str | None) -> list[int]:
-    """Publicações do dia `data` + as encontradas depois do último resumo (`desde`)."""
-    sql = """SELECT pub.id FROM publicacoes pub JOIN perfil_publicacao pp
-               ON pp.publicacao_id = pub.id AND pp.perfil_id = ?
-             WHERE pub.data_disponibilizacao = ?"""
-    args: list[Any] = [perfil_id, data]
-    if desde:
-        sql += " OR (pp.perfil_id = ? AND pp.encontrada_em > ? AND pub.data_disponibilizacao <= ?)"
-        args += [perfil_id, desde, data]
-    sql += " ORDER BY pub.data_disponibilizacao DESC, pub.id DESC"
-    return [r[0] for r in conn.execute(sql, args)]
-
-
-def gravar_resumo(conn: sqlite3.Connection, perfil_id: int, data: str, ids: list[int], novas: int, agora: str) -> None:
-    conn.execute(
-        """INSERT INTO resumos (perfil_id, data, total, novas, ids_json, criado_em) VALUES (?,?,?,?,?,?)
-           ON CONFLICT(perfil_id, data) DO UPDATE SET total=excluded.total, novas=excluded.novas,
-             ids_json=excluded.ids_json, criado_em=excluded.criado_em""",
-        (perfil_id, data, len(ids), novas, json.dumps(ids), agora),
-    )
-    conn.commit()
-
-
-def marcar_resumo_enviado(conn: sqlite3.Connection, perfil_id: int, data: str, agora: str) -> None:
-    conn.execute("UPDATE resumos SET enviado_email_em=? WHERE perfil_id=? AND data=?", (agora, perfil_id, data))
-    conn.commit()
-
-
-def execucao_feita(conn: sqlite3.Connection, data: str) -> bool:
-    return conn.execute("SELECT 1 FROM execucoes_resumo WHERE data=?", (data,)).fetchone() is not None
-
-
-def registrar_execucao(conn: sqlite3.Connection, data: str, agora: str) -> None:
-    conn.execute("INSERT OR REPLACE INTO execucoes_resumo (data, concluida_em) VALUES (?,?)", (data, agora))
-    conn.commit()
-
-
 def limpar_buscas_antigas(conn: sqlite3.Connection, antes_de: str) -> int:
     """Apaga publicações que vieram só da busca ao vivo (não salvas em nenhum perfil) e já são antigas.
 
@@ -446,61 +297,3 @@ def limpar_buscas_antigas(conn: sqlite3.Connection, antes_de: str) -> int:
     conn.commit()
     return len(linhas)
 
-
-# -------------------------------------------------------------------- pastas
-
-
-def listar_pastas(conn: sqlite3.Connection, perfil_id: int) -> list[dict[str, Any]]:
-    rows = conn.execute(
-        """SELECT p.id, p.nome, p.cor, p.criado_em,
-                  (SELECT COUNT(*) FROM pasta_publicacao x WHERE x.pasta_id = p.id) AS total
-           FROM pastas p WHERE p.perfil_id=? ORDER BY p.nome COLLATE NOCASE""",
-        (perfil_id,),
-    )
-    return [dict(r) for r in rows]
-
-
-def obter_pasta(conn: sqlite3.Connection, perfil_id: int, pasta_id: int) -> dict[str, Any] | None:
-    return next((p for p in listar_pastas(conn, perfil_id) if p["id"] == pasta_id), None)
-
-
-def nome_pasta_em_uso(conn: sqlite3.Connection, perfil_id: int, nome: str, exceto: int | None = None) -> bool:
-    r = conn.execute(
-        "SELECT id FROM pastas WHERE perfil_id=? AND nome=? COLLATE NOCASE AND id IS NOT ?", (perfil_id, nome, exceto)
-    ).fetchone()
-    return r is not None
-
-
-def criar_pasta(conn: sqlite3.Connection, perfil_id: int, nome: str, cor: str, agora: str) -> int:
-    cur = conn.execute(
-        "INSERT INTO pastas (perfil_id, nome, cor, criado_em) VALUES (?,?,?,?)", (perfil_id, nome, cor, agora)
-    )
-    conn.commit()
-    return int(cur.lastrowid)  # type: ignore[arg-type]
-
-
-def atualizar_pasta(conn: sqlite3.Connection, pasta_id: int, nome: str, cor: str) -> None:
-    conn.execute("UPDATE pastas SET nome=?, cor=? WHERE id=?", (nome, cor, pasta_id))
-    conn.commit()
-
-
-def apagar_pasta(conn: sqlite3.Connection, pasta_id: int) -> None:
-    conn.execute("DELETE FROM pastas WHERE id=?", (pasta_id,))
-    conn.commit()
-
-
-def definir_pastas(conn: sqlite3.Connection, perfil_id: int, pub_id: int, pastas: list[int], agora: str) -> None:
-    """Define exatamente em quais pastas a publicação está. Estar em alguma pasta = estar "Salva"."""
-    atuais = {r[0] for r in conn.execute(
-        "SELECT pasta_id FROM pasta_publicacao WHERE perfil_id=? AND publicacao_id=?", (perfil_id, pub_id))}
-    novas = set(pastas)
-    for pid in atuais - novas:
-        conn.execute("DELETE FROM pasta_publicacao WHERE pasta_id=? AND publicacao_id=?", (pid, pub_id))
-    for pid in novas - atuais:
-        conn.execute(
-            "INSERT INTO pasta_publicacao (pasta_id, perfil_id, publicacao_id, adicionada_em) VALUES (?,?,?,?)",
-            (pid, perfil_id, pub_id, agora),
-        )
-    if novas:
-        conn.execute("UPDATE perfil_publicacao SET favorita=1 WHERE perfil_id=? AND publicacao_id=?", (perfil_id, pub_id))
-    conn.commit()

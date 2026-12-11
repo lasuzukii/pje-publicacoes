@@ -10,11 +10,7 @@ from fastapi import APIRouter, Depends, File, Response, UploadFile
 from fastapi.responses import FileResponse
 
 from .. import repositories as repo
-from ..deps import erro, get_conn, get_estado, invalido, nao_encontrado
-from ..schemas import EncaminharEntrada
-from ..services import encaminhar as encaminhar_srv
-from ..services.email import EmailErro
-from ..services.resumo import imagens_email
+from ..deps import erro, get_conn, get_estado, invalido, nao_encontrado, publicacao_ou_404
 
 router = APIRouter(prefix="/perfis", tags=["anexos"])
 
@@ -32,19 +28,10 @@ def _nome_seguro(nome: str) -> str:
     return nome[:120]
 
 
-def _publicacao(conn, perfil_id: int, pub_id: int) -> dict:
-    if repo.obter_perfil(conn, perfil_id) is None:
-        raise nao_encontrado("Perfil")
-    pub = repo.obter_publicacao(conn, perfil_id, pub_id)
-    if pub is None:
-        raise nao_encontrado("Publicação")
-    return pub
-
-
 @router.post("/{perfil_id}/publicacoes/{pub_id}/anexos", status_code=201)
 async def enviar_anexo(perfil_id: int, pub_id: int, arquivo: UploadFile = File(...), conn=Depends(get_conn),
                        estado=Depends(get_estado)):
-    pub = _publicacao(conn, perfil_id, pub_id)
+    pub = publicacao_ou_404(conn, perfil_id, pub_id)
     nome = _nome_seguro(arquivo.filename or "")
     ext = Path(nome).suffix.lower()
     if ext not in EXTENSOES:
@@ -74,7 +61,7 @@ def baixar_anexo(perfil_id: int, pub_id: int, anexo_id: int, conn=Depends(get_co
     a = repo.obter_anexo(conn, perfil_id, pub_id, anexo_id)
     if a is None:
         raise nao_encontrado("Anexo")
-    caminho = Path(estado.config.anexos_dir) / str(perfil_id) / a["arquivo"]
+    caminho = caminho_anexo(estado, a)
     if not caminho.exists():
         raise nao_encontrado("Arquivo do anexo")
     return FileResponse(caminho, media_type=a["tipo"], filename=a["nome"])
@@ -86,39 +73,9 @@ def apagar_anexo(perfil_id: int, pub_id: int, anexo_id: int, conn=Depends(get_co
     if a is None:
         raise nao_encontrado("Anexo")
     repo.apagar_anexo(conn, anexo_id)
-    (Path(estado.config.anexos_dir) / str(perfil_id) / a["arquivo"]).unlink(missing_ok=True)
+    caminho_anexo(estado, a).unlink(missing_ok=True)
     return Response(status_code=204)
 
 
 def caminho_anexo(estado, anexo) -> Path:
     return Path(estado.config.anexos_dir) / str(anexo["perfil_id"]) / anexo["arquivo"]
-
-
-LIMITE_ANEXOS_EMAIL = 20 * 1024 * 1024
-
-
-@router.post("/{perfil_id}/publicacoes/{pub_id}/encaminhar")
-def encaminhar(perfil_id: int, pub_id: int, dados: EncaminharEntrada, conn=Depends(get_conn), estado=Depends(get_estado)):
-    cfg = estado.config
-    pub = _publicacao(conn, perfil_id, pub_id)
-    perfil = repo.obter_perfil(conn, perfil_id)
-    if not cfg.smtp_ativo:
-        raise invalido("O envio de e-mail não está configurado no servidor.")
-    arquivos: list[tuple[str, str, bytes]] = []
-    if dados.incluir_anexos:
-        total = 0
-        for a in repo.listar_anexos(conn, perfil_id, pub_id):
-            caminho = caminho_anexo(estado, a)
-            if caminho.exists():
-                total += a["tamanho"]
-                if total > LIMITE_ANEXOS_EMAIL:
-                    raise invalido("Os anexos passam de 20 MB juntos. Desmarque os anexos ou apague alguns.")
-                arquivos.append((a["nome"], a["tipo"], caminho.read_bytes()))
-    remetente, assunto, texto, corpo = encaminhar_srv.montar_email(perfil, pub, dados.mensagem, dados.incluir_nota)
-    try:
-        for para in dados.para:
-            estado.enviador(cfg, para, assunto, texto, corpo, remetente=remetente, imagens=imagens_email(perfil),
-                            anexos=arquivos, responder_para=perfil["email"])
-    except EmailErro as e:
-        raise erro(502, "email_falhou", str(e)) from e
-    return {"enviado": True, "para": dados.para, "anexos": len(arquivos)}

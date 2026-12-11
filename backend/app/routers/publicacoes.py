@@ -1,0 +1,125 @@
+"""Publicações do perfil: lista, marcas, salvar, pastas e encaminhar."""
+from __future__ import annotations
+
+from datetime import date
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
+
+from .. import repositories as repo
+from ..deps import erro, get_conn, get_estado, invalido, nao_encontrado, perfil_ou_404, publicacao_ou_404
+from ..schemas import EncaminharEntrada, MarcasEntrada, PastasDaPublicacao
+from ..services import encaminhar as encaminhar_srv
+from ..services.email import EmailErro
+from ..services.resumo import imagens_email
+from .anexos import caminho_anexo
+
+router = APIRouter(prefix="/perfis", tags=["publicacoes"])
+
+LIMITE_ANEXOS_EMAIL = 20 * 1024 * 1024
+
+
+@router.get("/{perfil_id}/publicacoes")
+def publicacoes(
+    perfil_id: int,
+    q: str = "",
+    inicio: date | None = None,
+    fim: date | None = None,
+    tribunal: str = "",
+    somente_nao_lidas: bool = False,
+    somente_favoritas: bool = False,
+    pasta_id: int | None = None,
+    sem_pasta: bool = False,
+    ordem: Literal["data_desc", "data_asc", "prazo"] = "data_desc",
+    pagina: int = Query(1, ge=1),
+    itens_por_pagina: int = Query(20, ge=1, le=100),
+    conn=Depends(get_conn),
+    estado=Depends(get_estado),
+):
+    perfil_ou_404(conn, perfil_id)
+    if inicio and fim and inicio > fim:
+        raise invalido("A data inicial é depois da data final.")
+    return repo.buscar_publicacoes(
+        conn, perfil_id, q=q, inicio=inicio.isoformat() if inicio else None, fim=fim.isoformat() if fim else None,
+        tribunal=tribunal, somente_nao_lidas=somente_nao_lidas, somente_favoritas=somente_favoritas,
+        pasta_id=pasta_id, sem_pasta=sem_pasta, ordem=ordem, hoje=estado.relogio.hoje().isoformat(),
+        pagina=pagina, itens_por_pagina=itens_por_pagina,
+    )
+
+
+@router.post("/{perfil_id}/publicacoes/marcar-todas-lidas")
+def marcar_todas_lidas(perfil_id: int, data: date | None = None, conn=Depends(get_conn)):
+    perfil_ou_404(conn, perfil_id)
+    return {"atualizadas": repo.marcar_todas_lidas(conn, perfil_id, data.isoformat() if data else None)}
+
+
+@router.get("/{perfil_id}/publicacoes/{pub_id}")
+def publicacao(perfil_id: int, pub_id: int, conn=Depends(get_conn)):
+    perfil_ou_404(conn, perfil_id)
+    p = repo.obter_publicacao(conn, perfil_id, pub_id)
+    if p is None:
+        raise nao_encontrado("Publicação")
+    return p
+
+
+@router.patch("/{perfil_id}/publicacoes/{pub_id}")
+def marcar(perfil_id: int, pub_id: int, dados: MarcasEntrada, conn=Depends(get_conn)):
+    perfil_ou_404(conn, perfil_id)
+    if not repo.atualizar_marcas(conn, perfil_id, pub_id, dados.model_dump()):
+        raise nao_encontrado("Publicação")
+    return repo.obter_publicacao(conn, perfil_id, pub_id)
+
+
+@router.post("/{perfil_id}/publicacoes/{pub_id}/salvar")
+def salvar(perfil_id: int, pub_id: int, conn=Depends(get_conn), estado=Depends(get_estado)):
+    perfil_ou_404(conn, perfil_id)
+    if repo.obter_publicacao(conn, perfil_id, pub_id) is None:
+        raise nao_encontrado("Publicação")
+    repo.vincular(conn, perfil_id, [pub_id], estado.relogio.agora_iso())
+    return repo.obter_publicacao(conn, perfil_id, pub_id)
+
+
+@router.put("/{perfil_id}/publicacoes/{pub_id}/pastas")
+def definir_pastas(perfil_id: int, pub_id: int, dados: PastasDaPublicacao, conn=Depends(get_conn),
+                   estado=Depends(get_estado)):
+    perfil_ou_404(conn, perfil_id)
+    pub = repo.obter_publicacao(conn, perfil_id, pub_id)
+    if pub is None:
+        raise nao_encontrado("Publicação")
+    validas = {p["id"] for p in repo.listar_pastas(conn, perfil_id)}
+    if any(p not in validas for p in dados.pastas):
+        raise nao_encontrado("Pasta")
+    agora = estado.relogio.agora_iso()
+    if not pub["salva"]:  # veio da busca ao vivo: guarda no perfil primeiro
+        repo.vincular(conn, perfil_id, [pub_id], agora)
+    repo.definir_pastas(conn, perfil_id, pub_id, sorted(set(dados.pastas)), agora)
+    return repo.obter_publicacao(conn, perfil_id, pub_id)
+
+
+@router.post("/{perfil_id}/publicacoes/{pub_id}/encaminhar")
+def encaminhar(
+    perfil_id: int, pub_id: int, dados: EncaminharEntrada, conn=Depends(get_conn), estado=Depends(get_estado)
+):
+    cfg = estado.config
+    pub = publicacao_ou_404(conn, perfil_id, pub_id)
+    perfil = repo.obter_perfil(conn, perfil_id)
+    if not cfg.smtp_ativo:
+        raise invalido("O envio de e-mail não está configurado no servidor.")
+    arquivos: list[tuple[str, str, bytes]] = []
+    if dados.incluir_anexos:
+        total = 0
+        for a in repo.listar_anexos(conn, perfil_id, pub_id):
+            caminho = caminho_anexo(estado, a)
+            if caminho.exists():
+                total += a["tamanho"]
+                if total > LIMITE_ANEXOS_EMAIL:
+                    raise invalido("Os anexos passam de 20 MB juntos. Desmarque os anexos ou apague alguns.")
+                arquivos.append((a["nome"], a["tipo"], caminho.read_bytes()))
+    remetente, assunto, texto, corpo = encaminhar_srv.montar_email(perfil, pub, dados.mensagem, dados.incluir_nota)
+    try:
+        for para in dados.para:
+            estado.enviador(cfg, para, assunto, texto, corpo, remetente=remetente, imagens=imagens_email(perfil),
+                            anexos=arquivos, responder_para=perfil["email"])
+    except EmailErro as e:
+        raise erro(502, "email_falhou", str(e)) from e
+    return {"enviado": True, "para": dados.para, "anexos": len(arquivos)}

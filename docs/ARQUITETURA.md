@@ -44,13 +44,17 @@ igual em qualquer lugar e em qualquer aparelho.
 | `app/config.py` | Lê variáveis do `.env` (chave da API, caminho do banco, hora do resumo, SMTP). |
 | `app/db.py` | Conexão SQLite, criação das tabelas e do índice de busca FTS5. |
 | `app/pje_client.py` | Único ponto que fala com a API do PJe: paginação, re-tentativa em erro 429/5xx, normalização dos itens. |
-| `app/repositories.py` | SQL: perfis, publicações, vínculos perfil↔publicação, resumos. |
+| `app/repositories/` | SQL separado por assunto: `perfis`, `publicacoes` (e índice de busca), `pastas`, `anexos`, `resumos`. |
 | `app/services/sync.py` | Sincroniza um perfil: busca por OAB **e** por nome, junta sem duplicar, grava. |
 | `app/services/busca.py` | Busca ao vivo no PJe (filtros + filtro de texto) e busca no histórico salvo. |
 | `app/services/resumo.py` | Monta o resumo do dia e envia por e-mail. |
 | `app/services/email.py` | Envio SMTP (desligado se não configurado). |
+| `app/services/encaminhar.py` | Monta o e-mail de uma publicação encaminhada, na voz do estagiário. |
+| `app/services/layout_email.py` | HTML comum aos e-mails (cabeçalho com a foto do estagiário, moldura, selo de prazo). |
+| `app/services/estagiarios.py` | Nome, ícone e cor do estagiário; destaque e cálculo de prazos no texto. |
 | `app/scheduler.py` | Tarefa em segundo plano que dispara o resumo todo dia na hora configurada (fuso America/Sao_Paulo). |
-| `app/routers/*` | Endpoints REST, separados por assunto. |
+| `app/routers/*` | Endpoints REST, um arquivo por assunto: `perfis`, `publicacoes`, `pastas`, `anexos`, `busca`, `email`, `sistema`. |
+| `app/deps.py` | Conexão por requisição, chave de acesso, erros padronizados e `perfil_ou_404`/`publicacao_ou_404`. |
 | `app/main.py` | Monta o FastAPI, CORS, autenticação por chave, inicia o agendador. |
 
 ### 3.2 App Flutter (`frontend/`)
