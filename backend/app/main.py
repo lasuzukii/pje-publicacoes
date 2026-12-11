@@ -47,7 +47,7 @@ def criar_app(
         if ag:
             ag.parar()
 
-    app = FastAPI(title="PJe Publicações", version=VERSAO, lifespan=ciclo)
+    app = FastAPI(title="Digníssimo Estagiário", version=VERSAO, lifespan=ciclo)
     app.state.config = cfg
     app.state.relogio = rel
     app.state.cliente = cli

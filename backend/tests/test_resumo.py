@@ -38,7 +38,7 @@ def test_envio_email_e_validacoes(app_factory, emails):
         r = c.post(f"/api/perfis/{pid}/resumo/enviar")
         assert r.status_code == 200 and r.json()["enviado_email_em"]
     para, assunto, texto, html = emails[0]
-    assert para == "m@ex.com" and "2 publicações" in assunto and "tutela" in texto.lower() and "<b>" in html
+    assert para == "m@ex.com" and "2 publicações" in assunto and "Digníssimo" in assunto and "tutela" in texto.lower() and "<b>" in html
 
 
 def test_resumo_diario_automatico(tmp_path, relogio, emails):

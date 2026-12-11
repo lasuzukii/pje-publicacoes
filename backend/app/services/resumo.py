@@ -57,7 +57,7 @@ def obter_ou_gerar(conn: sqlite3.Connection, relogio: Relogio, perfil_id: int, d
 def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any]) -> tuple[str, str, str]:
     data_br = "/".join(reversed(resumo["data"].split("-")))
     n = resumo["total"]
-    assunto = f"Resumo PJe {data_br}: {n} publicaç{'ão' if n == 1 else 'ões'}"
+    assunto = f"Digníssimo Estagiário: resumo de {data_br}, {n} publicaç{'ão' if n == 1 else 'ões'}"
     linhas = [f"Bom dia, {perfil['nome']}!", "", f"Publicações para você em {data_br}: {n}", ""]
     blocos = []
     for p in resumo["publicacoes"]:
@@ -76,7 +76,8 @@ def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any]) -> tuple[str, st
         blocos.append("<p>Nenhuma publicação nova hoje.</p>")
     corpo_html = (
         f"<div style='font-family:Arial,sans-serif;max-width:640px'><h2>Bom dia, {html.escape(perfil['nome'])}!</h2>"
-        f"<p>Publicações para você em <b>{data_br}</b>: <b>{n}</b></p>{''.join(blocos)}</div>"
+        f"<p>Publicações para você em <b>{data_br}</b>: <b>{n}</b></p>{''.join(blocos)}"
+        "<p style='color:#888;font-size:12px'>Enviado pelo Digníssimo Estagiário. Fonte: Comunica PJe / DJEN.</p></div>"
     )
     return assunto, "\n".join(linhas), corpo_html
 

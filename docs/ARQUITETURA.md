@@ -1,4 +1,6 @@
-# Arquitetura — App de Publicações PJe (v1.0)
+# Arquitetura — Digníssimo Estagiário (v1.0)
+
+> Nome do app: **Digníssimo Estagiário**. "PJe" se refere só à fonte dos dados (Comunica PJe / DJEN, do CNJ).
 
 ## 1. Objetivo
 

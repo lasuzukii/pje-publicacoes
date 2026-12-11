@@ -1,4 +1,6 @@
-# PJe Publicações — v1.0 (protótipo)
+# Digníssimo Estagiário — v1.0 (protótipo)
+
+> Nome do repositório e caminhos do servidor (`pje-publicacoes`, `/opt/pje-app`) mantidos por compatibilidade.
 
 App para advogados acompanharem as comunicações do **Comunica PJe / DJEN**:
 resumo diário pela manhã, busca por data e por texto, e um perfil que guarda

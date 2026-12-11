@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala/atualiza o backend do PJe Publicações no servidor (Ubuntu 24.04).
+# Instala/atualiza o backend do Digníssimo Estagiário no servidor (Ubuntu 24.04).
 # Uso: sudo bash /opt/pje-app/src/deploy/instalar.sh
 # É seguro rodar de novo: só atualiza o que mudou e mantém dados e chave.
 set -euo pipefail
@@ -58,7 +58,7 @@ chown root:"$USUARIO" "$ENV_FILE"; chmod 640 "$ENV_FILE"
 passo "5/7 Serviço do backend (systemd)"
 cat > /etc/systemd/system/pje-backend.service <<UNIT
 [Unit]
-Description=PJe Publicações - backend
+Description=Digníssimo Estagiário - backend
 After=network-online.target
 Wants=network-online.target
 
@@ -79,7 +79,7 @@ WantedBy=multi-user.target
 UNIT
 cat > /etc/systemd/system/pje-backup.service <<UNIT
 [Unit]
-Description=PJe Publicações - cópia de segurança do banco
+Description=Digníssimo Estagiário - cópia de segurança do banco
 
 [Service]
 Type=oneshot
@@ -88,7 +88,7 @@ ExecStart=/bin/bash $SRC/deploy/backup.sh
 UNIT
 cat > /etc/systemd/system/pje-backup.timer <<UNIT
 [Unit]
-Description=Backup diário do PJe Publicações (03:30)
+Description=Backup diário do Digníssimo Estagiário (03:30)
 
 [Timer]
 OnCalendar=*-*-* 06:30:00 UTC
@@ -104,8 +104,8 @@ systemctl restart pje-backend
 
 passo "6/7 Nginx (porta 80)"
 [ -f "$WEB/index.html" ] || cat > "$WEB/index.html" <<HTML
-<!doctype html><meta charset="utf-8"><title>PJe Publicações</title>
-<p style="font-family:sans-serif">Servidor do PJe Publicações no ar. A API está em <a href="/api/saude">/api/saude</a>.</p>
+<!doctype html><meta charset="utf-8"><title>Digníssimo Estagiário</title>
+<p style="font-family:sans-serif">Servidor do Digníssimo Estagiário no ar. A API está em <a href="/api/saude">/api/saude</a>.</p>
 HTML
 cat > /etc/nginx/sites-available/pje-app <<'NGINX'
 server {
