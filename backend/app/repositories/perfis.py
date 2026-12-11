@@ -7,7 +7,8 @@ from typing import Any
 _PERFIL_SQL = """
 SELECT p.*,
   (SELECT COUNT(*) FROM perfil_publicacao pp WHERE pp.perfil_id = p.id) AS total,
-  (SELECT COUNT(*) FROM perfil_publicacao pp WHERE pp.perfil_id = p.id AND pp.lida = 0) AS nao_lidas
+  (SELECT COUNT(*) FROM perfil_publicacao pp WHERE pp.perfil_id = p.id AND pp.lida = 0) AS nao_lidas,
+  (SELECT COUNT(*) FROM perfil_publicacao pp WHERE pp.perfil_id = p.id AND pp.favorita = 1) AS salvas
 FROM perfis p
 """
 
@@ -48,10 +49,11 @@ def obter_perfil(conn: sqlite3.Connection, perfil_id: int) -> dict[str, Any] | N
 def criar_perfil(conn: sqlite3.Connection, dados: dict[str, Any], agora: str) -> int:
     cur = conn.execute(
         "INSERT INTO perfis (nome, oab_numero, oab_uf, email, receber_email, estagiario_nome, estagiario_icone,"
-        " estagiario_cor, resumo_hora, criado_em) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        " estagiario_cor, resumo_hora, tratamento, criado_em) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         (dados["nome"], dados["oab_numero"], dados["oab_uf"], dados["email"], int(dados["receber_email"]),
          dados.get("estagiario_nome") or "Pedro", dados.get("estagiario_icone") or "penteado",
-         dados.get("estagiario_cor") or "marinho", dados.get("resumo_hora") or "07:00", agora),
+         dados.get("estagiario_cor") or "marinho", dados.get("resumo_hora") or "07:00",
+         dados.get("tratamento") or "doutor", agora),
     )
     conn.commit()
     return int(cur.lastrowid)  # type: ignore[arg-type]
@@ -61,10 +63,11 @@ def atualizar_perfil(conn: sqlite3.Connection, perfil_id: int, dados: dict[str, 
     conn.execute(
         "UPDATE perfis SET nome=?, oab_numero=?, oab_uf=?, email=?, receber_email=?,"
         " estagiario_nome=COALESCE(?, estagiario_nome), estagiario_icone=COALESCE(?, estagiario_icone),"
-        " estagiario_cor=COALESCE(?, estagiario_cor), resumo_hora=COALESCE(?, resumo_hora) WHERE id=?",
+        " estagiario_cor=COALESCE(?, estagiario_cor), resumo_hora=COALESCE(?, resumo_hora),"
+        " tratamento=COALESCE(?, tratamento) WHERE id=?",
         (dados["nome"], dados["oab_numero"], dados["oab_uf"], dados["email"], int(dados["receber_email"]),
          dados.get("estagiario_nome"), dados.get("estagiario_icone"), dados.get("estagiario_cor"),
-         dados.get("resumo_hora"), perfil_id),
+         dados.get("resumo_hora"), dados.get("tratamento"), perfil_id),
     )
     conn.commit()
 

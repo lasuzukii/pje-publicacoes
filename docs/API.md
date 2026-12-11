@@ -228,6 +228,11 @@ Regras confirmadas na API real do PJe (10/12/2026):
 - `resumo_hora`: `"HH:MM"` (padrão `"07:00"`, horário de Brasília). Opcional no POST/PUT; ausente = mantém; formato inválido → 422.
 - O e-mail diário de cada perfil sai no seu `resumo_hora` e traz **tudo o que foi encontrado desde o último e-mail enviado**
   (mais as publicações do dia). Se o servidor estiver fora no horário, envia assim que voltar.
+- `tratamento`: `"doutor"` (padrão) ou `"doutora"`; usado na saudação do e-mail ("Olá, doutora Maria!"). Opcional no
+  POST/PUT; ausente = mantém; outro valor → 422.
+- `salvas` (só leitura): quantas publicações o perfil tem em Salvas (`favorita = true`). `total` continua sendo todas as
+  publicações guardadas no perfil (as encontradas pela sincronização também), então o app deve usar `salvas` para
+  "N publicações salvas".
 - Campos do estagiário: ver "Estagiários" (`estagiario_nome`, `estagiario_icone`, `estagiario_cor`).
 
 ### Publicacao: campos novos

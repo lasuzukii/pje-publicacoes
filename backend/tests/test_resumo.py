@@ -283,3 +283,18 @@ def test_email_com_botao_abrir_no_app():
     assert "Abrir no app: http://1.2.3.4/#/publicacao/900001" in texto and ">Abrir no app</a>" in html
     _, _, texto, _ = corpo_email({"nome": "M"}, {"data": "2026-12-10", "publicacoes": [pub]})
     assert "Abrir no app" not in texto
+
+
+def test_saudacao_doutora_e_contagem_de_salvas(client, perfil):
+    from app.services.resumo import corpo_email
+
+    _, _, texto, _ = corpo_email({"nome": "Maria Souza", "tratamento": "doutora"}, {"data": "2026-12-10", "publicacoes": []})
+    assert texto.startswith("Olá, doutora Maria!")
+    base = f"/api/perfis/{perfil['id']}"
+    assert perfil["tratamento"] == "doutor" and perfil["salvas"] == 0 and perfil["total"] > 0
+    r = client.put(base, json={"nome": perfil["nome"], "tratamento": "doutora"}).json()
+    assert r["tratamento"] == "doutora" and r["estagiario_nome"] == perfil["estagiario_nome"]
+    assert client.put(base, json={"nome": perfil["nome"]}).json()["tratamento"] == "doutora"  # ausente = mantém
+    assert client.put(base, json={"nome": perfil["nome"], "tratamento": "dr"}).status_code == 422
+    client.patch(f"{base}/publicacoes/900001", json={"favorita": True})
+    assert client.get(base).json()["salvas"] == 1

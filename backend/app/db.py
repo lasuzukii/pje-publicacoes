@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS perfis (
     estagiario_icone TEXT NOT NULL DEFAULT 'penteado',
     estagiario_cor TEXT NOT NULL DEFAULT 'marinho',
     resumo_hora TEXT NOT NULL DEFAULT '07:00',
+    tratamento TEXT NOT NULL DEFAULT 'doutor',
     ultimo_email_em TEXT,
     criado_em TEXT NOT NULL DEFAULT (datetime('now')),
     ultima_sincronizacao TEXT
@@ -149,7 +150,7 @@ def _migrar(conn: sqlite3.Connection) -> None:
     """Ajustes em bancos criados por versões anteriores."""
     colunas = {r["name"] for r in conn.execute("PRAGMA table_info(perfis)")}
     novas = {"estagiario_nome": "'Pedro'", "estagiario_icone": "'penteado'", "estagiario_cor": "'marinho'",
-             "resumo_hora": "'07:00'"}
+             "resumo_hora": "'07:00'", "tratamento": "'doutor'"}
     for coluna, padrao in novas.items():
         if coluna not in colunas:
             conn.execute(f"ALTER TABLE perfis ADD COLUMN {coluna} TEXT NOT NULL DEFAULT {padrao}")

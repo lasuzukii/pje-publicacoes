@@ -90,7 +90,8 @@ def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any], app_url: str = "
     n, m = len(pubs), sum(1 for pr in prazos if pr)
     assunto = assunto_email(n, m)
     nome = estagiarios.primeiro_nome(perfil.get("nome", ""))
-    ola = f"Olá, doutor {nome}!" if nome else "Olá, doutor!"
+    tratamento = "doutora" if perfil.get("tratamento") == "doutora" else "doutor"
+    ola = f"Olá, {tratamento} {nome}!" if nome else f"Olá, {tratamento}!"
     if n == 0:
         abertura = f"{ola} Conferi o Diário de hoje ({data_br}) e não saiu nada novo para o senhor(a)."
     else:
