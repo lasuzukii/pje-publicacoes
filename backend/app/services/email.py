@@ -13,13 +13,18 @@ class EmailErro(Exception):
 
 
 def enviar_email(cfg: Config, para: str, assunto: str, texto: str, html: str,
-                 remetente: str = "Digníssimo Estagiário") -> None:
+                 remetente: str = "Digníssimo Estagiário", imagens: dict[str, bytes] | None = None) -> None:
+    """`imagens`: {cid: png} anexadas inline (no HTML use src="cid:<cid>")."""
     msg = EmailMessage()
     msg["From"] = formataddr((remetente, cfg.smtp_remetente))
     msg["To"] = para
     msg["Subject"] = assunto
     msg.set_content(texto)
     msg.add_alternative(html, subtype="html")
+    if imagens:
+        parte_html = msg.get_payload()[1]
+        for cid, dados in imagens.items():
+            parte_html.add_related(dados, maintype="image", subtype="png", cid=f"<{cid}>", filename=f"{cid}.png")
     try:
         if cfg.smtp_port == 465:
             s: smtplib.SMTP = smtplib.SMTP_SSL(cfg.smtp_host, cfg.smtp_port, timeout=30)

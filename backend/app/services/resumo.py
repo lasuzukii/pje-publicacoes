@@ -1,6 +1,7 @@
 """Resumo diário: publicações do dia + as encontradas desde o último resumo."""
 from __future__ import annotations
 
+from datetime import date
 import html
 import json
 import logging
@@ -96,19 +97,35 @@ def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any]) -> tuple[str, st
     linhas += [f"Respeitosamente, {e.nome}", "",
                "Os prazos e audiências são encontrados automaticamente no texto; confira a publicação original.",
                "Fonte: Comunica PJe / DJEN."]
+    data_extenso = estagiarios.data_por_extenso(date.fromisoformat(resumo["data"]))
+    foto = (f"<img src='cid:{estagiarios.CID_FOTO}' width='72' height='72' alt='{esc(e.nome)}' "
+            "style='display:block;width:72px;height:72px;border-radius:50%;border:3px solid #fff;"
+            f"background:{e.fundo}'>")
+    cabecalho = (
+        f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='background:{e.cor};color:#fff'>"
+        "<tr><td style='padding:20px 0 20px 20px;width:78px;vertical-align:middle'>" + foto + "</td>"
+        "<td style='padding:20px;vertical-align:middle'>"
+        f"<div style='font-family:Georgia,\"Times New Roman\",serif;font-size:26px;font-weight:bold;line-height:1.1'>{esc(e.nome)}</div>"
+        f"<div style='font-size:14px;margin-top:4px'>{esc(e.titulo)} · {esc(e.jeito[0].upper() + e.jeito[1:])}</div>"
+        f"<div style='font-size:12px;opacity:.8;margin-top:6px'>Digníssimo Estagiário · Resumo de {esc(data_extenso)}</div>"
+        "</td></tr></table>"
+    )
     corpo_html = (
         f"<div style='font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;background:{e.fundo};"
-        "border-radius:12px;overflow:hidden'>"
-        f"<div style='background:{e.cor};color:#fff;padding:18px 20px'>"
-        f"<div style='font-size:13px;opacity:.85'>Digníssimo Estagiário · {esc(data_br)}</div>"
-        f"<div style='font-size:20px;font-weight:bold;margin-top:4px'>{esc(assunto)}</div></div>"
-        f"<div style='padding:18px 20px'><p style='margin:0 0 14px'>{esc(abertura)}</p>{''.join(blocos)}"
+        "border-radius:12px;overflow:hidden'>" + cabecalho +
+        f"<div style='padding:18px 20px'><p style='margin:0 0 6px;font-size:17px;font-weight:bold;color:{e.cor}'>{esc(assunto)}</p>"
+        f"<p style='margin:0 0 14px'>{esc(abertura)}</p>{''.join(blocos)}"
         f"<p style='margin:18px 0 0'>Respeitosamente,<br><b>{esc(e.nome)}</b><br>"
-        f"<small style='color:#666'>{esc(e.nome)}, {esc(e.jeito)}, seu estagiário</small></p>"
+        f"<small style='color:#666'>{esc(e.nome)}, {esc(e.jeito)}, {esc(e.titulo.lower())}</small></p>"
         "<p style='color:#777;font-size:12px;margin-top:18px'>Os prazos e audiências são encontrados automaticamente "
         "no texto; confira a publicação original. Fonte: Comunica PJe / DJEN.</p></div></div>"
     )
-    return f"{e.nome}, seu estagiário", assunto, "\n".join(linhas), corpo_html
+    return e.remetente, assunto, "\n".join(linhas), corpo_html
+
+
+def imagens_email(perfil: dict[str, Any]) -> dict[str, bytes]:
+    foto = estagiarios.obter(perfil.get("estagiario")).foto_png()
+    return {estagiarios.CID_FOTO: foto} if foto else {}
 
 
 def enviar_resumo(
@@ -118,7 +135,7 @@ def enviar_resumo(
     if not (cfg.smtp_ativo and perfil["email"] and perfil["receber_email"]):
         return False
     remetente, assunto, texto, corpo_html = corpo_email(perfil, resumo)
-    enviador(cfg, perfil["email"], assunto, texto, corpo_html, remetente=remetente)
+    enviador(cfg, perfil["email"], assunto, texto, corpo_html, remetente=remetente, imagens=imagens_email(perfil))
     repo.marcar_resumo_enviado(conn, perfil["id"], resumo["data"], relogio.agora_iso())
     return True
 

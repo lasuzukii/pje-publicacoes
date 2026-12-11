@@ -40,6 +40,8 @@ def test_envio_email_e_validacoes(app_factory, emails):
     para, assunto, texto, html, kw = emails[0]
     assert para == "m@ex.com" and assunto == "Chefe, 2 publicações hoje (1 com prazo ou audiência)"
     assert kw["remetente"] == "Otávio, seu estagiário" and "Respeitosamente, Otávio" in texto
+    assert kw["imagens"]["foto-estagiario"][:4] == b"\x89PNG" and "cid:foto-estagiario" in html
+    assert "quinta-feira, 10 de dezembro" in html
     assert "tutela" in texto.lower() and "#1E3A6E" in html
 
 
@@ -142,7 +144,7 @@ def test_assunto_e_voz_do_estagiario():
            "texto": "Designo audiência para 20/01/2027 às 14h.", "link": ""}
     remetente, assunto, texto, html = corpo_email({"nome": "M", "estagiario": "helena"},
                                                   {"data": "2026-12-10", "publicacoes": [pub, {**pub, "texto": "Nada."}]})
-    assert remetente == "Helena, seu estagiário" and assunto == "Chefe, 2 publicações hoje (1 com prazo ou audiência)"
+    assert remetente == "Helena, sua estagiária" and "Sua estagiária" in html and assunto == "Chefe, 2 publicações hoje (1 com prazo ou audiência)"
     assert "Audiência: 20/01/2027 às 14h · confira no texto" in texto and "#0F6670" in html and "#FFF4DC" in html
     remetente, assunto, _, _ = corpo_email({"nome": "M", "estagiario": None}, {"data": "2026-12-10", "publicacoes": []})
     assert remetente.startswith("Otávio") and assunto == "Chefe, nada novo hoje"
@@ -156,3 +158,30 @@ def test_destaques():
     assert destaque("no prazo de 5 (cinco) dias úteis") == ("prazo", "Prazo: 5 dias úteis")
     assert destaque("prazo de quinze dias") == ("prazo", "Prazo: 15 dias")
     assert destaque("em 2026 dias") is None and destaque("Penhora deferida") is None
+
+
+def test_mensagem_mime_com_foto_inline(tmp_path, monkeypatch):
+    import smtplib
+    from app.services import email as email_mod
+    from tests.conftest import make_config
+
+    enviadas = []
+
+    class SMTPFalso:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def starttls(self): pass
+        def login(self, u, s): pass
+        def send_message(self, msg): enviadas.append(msg)
+
+    monkeypatch.setattr(smtplib, "SMTP", SMTPFalso)
+    cfg = make_config(tmp_path, smtp_host="smtp.x", smtp_remetente="app@x.com")
+    email_mod.enviar_email(cfg, "a@b.com", "Chefe", "texto", "<img src='cid:foto-estagiario'>",
+                           remetente="Beatriz, sua estagiária", imagens={"foto-estagiario": b"\x89PNGxx"})
+    msg = enviadas[0]
+    assert "Beatriz, sua estagi" in str(msg["From"]) or "=?utf-8?" in str(msg["From"])
+    partes = [p.get_content_type() for p in msg.walk()]
+    assert "image/png" in partes and "text/html" in partes and "text/plain" in partes
+    imagem = next(p for p in msg.walk() if p.get_content_type() == "image/png")
+    assert imagem["Content-ID"] == "<foto-estagiario>"
