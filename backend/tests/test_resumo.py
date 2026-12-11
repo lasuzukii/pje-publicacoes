@@ -115,3 +115,16 @@ def test_enviar_email_smtp_real_falha_de_conexao(tmp_path):
     cfg = make_config(tmp_path, smtp_host="127.0.0.1", smtp_port=1, smtp_remetente="a@b.com")
     with pytest.raises(EmailErro):
         enviar_email(cfg, "x@y.com", "a", "b", "<p>c</p>")
+
+
+def test_limpeza_apaga_so_buscas_nao_salvas(client, perfil):
+    from app import repositories as repo
+    from app.db import conectar
+
+    client.get("/api/busca", params={"nome": "pedro"})  # 900006 entra só como resultado de busca
+    conn = conectar(client.app.state.config.db_path)
+    assert repo.limpar_buscas_antigas(conn, "2000-01-01 00:00:00") == 0
+    assert repo.limpar_buscas_antigas(conn, "2999-01-01 00:00:00") == 1  # só a 900006
+    assert conn.execute("SELECT COUNT(*) FROM publicacoes").fetchone()[0] == 5
+    url = f"/api/perfis/{perfil['id']}/publicacoes"
+    assert client.get(url, params={"q": "urgencia"}).json()["total"] == 1  # índice intacto

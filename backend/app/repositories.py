@@ -317,3 +317,24 @@ def execucao_feita(conn: sqlite3.Connection, data: str) -> bool:
 def registrar_execucao(conn: sqlite3.Connection, data: str, agora: str) -> None:
     conn.execute("INSERT OR REPLACE INTO execucoes_resumo (data, concluida_em) VALUES (?,?)", (data, agora))
     conn.commit()
+
+
+def limpar_buscas_antigas(conn: sqlite3.Connection, antes_de: str) -> int:
+    """Apaga publicações que vieram só da busca ao vivo (não salvas em nenhum perfil) e já são antigas.
+
+    `antes_de` é uma data/hora ISO comparada com `criado_em` (quando entrou no servidor)."""
+    linhas = conn.execute(
+        """SELECT id, texto, numero_processo, orgao, classe, tribunal FROM publicacoes
+           WHERE criado_em < ? AND id NOT IN (SELECT publicacao_id FROM perfil_publicacao)
+             AND id NOT IN (SELECT value FROM resumos, json_each(resumos.ids_json))""",
+        (antes_de,),
+    ).fetchall()
+    for r in linhas:
+        conn.execute(
+            "INSERT INTO publicacoes_fts(publicacoes_fts, rowid, texto, numero_processo, orgao, classe, tribunal)"
+            " VALUES('delete', ?, ?, ?, ?, ?, ?)",
+            (r["id"], r["texto"], _proc_fts(r["numero_processo"]), r["orgao"], r["classe"], r["tribunal"]),
+        )
+        conn.execute("DELETE FROM publicacoes WHERE id=?", (r["id"],))
+    conn.commit()
+    return len(linhas)

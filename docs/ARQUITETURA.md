@@ -148,7 +148,8 @@ Botão "Atualizar" no Resumo/Publicações → `POST /sincronizar` → mostra "X
 ## 6.2 Onde ficam os dados e o que funciona sem internet
 - **Servidor (fonte da verdade):** SQLite em `/var/lib/pje-app/pje.db` no EC2. Backup diário às 03:30 (Brasília) em
   `/var/lib/pje-app/backups/` (últimos 14 dias, `deploy/backup.sh`, timer `pje-backup.timer`).
-- **Aparelho:** endereço do servidor, chave e uma cópia local (cache) do perfil, do último resumo e das publicações já carregadas.
+- **Aparelho:** endereço do servidor, chave e uma cópia local (cache) do perfil, do último resumo e das publicações dos últimos 90 dias (as mais antigas saem do aparelho, mas continuam no servidor).
+- **Retenção no servidor:** publicações salvas no perfil ficam para sempre (é o histórico do advogado). Resultados da busca ao vivo que não foram salvos são apagados após 30 dias (na rotina das 07:00).
 - **Precisa de internet:** sincronizar com o PJe, busca ao vivo, receber resumo/e-mail (o servidor faz sozinho às 07:00).
 - **Funciona offline:** ver e buscar nas publicações já baixadas, ler, gerar PDF, marcar lida/favorita/nota (fila enviada quando a conexão volta).
 - **E-mail:** configurado no servidor com `sudo bash /opt/pje-app/src/deploy/configurar_email.sh` (SMTP; Gmail com senha de app).
