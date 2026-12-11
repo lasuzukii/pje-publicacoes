@@ -97,5 +97,28 @@ class PastaEntrada(BaseModel):
         return v.upper()
 
 
+class EncaminharEntrada(BaseModel):
+    para: list[str] = Field(min_length=1, max_length=10)
+    mensagem: str = Field(default="", max_length=2000)
+    incluir_nota: bool = False
+    incluir_anexos: bool = True
+
+    @field_validator("para", mode="before")
+    @classmethod
+    def _lista(cls, v):
+        if isinstance(v, str):
+            v = [x for x in re.split(r"[,;\s]+", v) if x]
+        return v
+
+    @field_validator("para")
+    @classmethod
+    def _emails(cls, v: list[str]) -> list[str]:
+        v = [x.strip() for x in v]
+        for x in v:
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", x):
+                raise ValueError(f"E-mail inválido: {x}")
+        return v
+
+
 class PastasDaPublicacao(BaseModel):
     pastas: list[int] = Field(default_factory=list, max_length=50)

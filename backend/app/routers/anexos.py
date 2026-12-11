@@ -11,6 +11,10 @@ from fastapi.responses import FileResponse
 
 from .. import repositories as repo
 from ..deps import erro, get_conn, get_estado, invalido, nao_encontrado
+from ..schemas import EncaminharEntrada
+from ..services import encaminhar as encaminhar_srv
+from ..services.email import EmailErro
+from ..services.resumo import imagens_email
 
 router = APIRouter(prefix="/perfis", tags=["anexos"])
 
@@ -88,3 +92,33 @@ def apagar_anexo(perfil_id: int, pub_id: int, anexo_id: int, conn=Depends(get_co
 
 def caminho_anexo(estado, anexo) -> Path:
     return Path(estado.config.anexos_dir) / str(anexo["perfil_id"]) / anexo["arquivo"]
+
+
+LIMITE_ANEXOS_EMAIL = 20 * 1024 * 1024
+
+
+@router.post("/{perfil_id}/publicacoes/{pub_id}/encaminhar")
+def encaminhar(perfil_id: int, pub_id: int, dados: EncaminharEntrada, conn=Depends(get_conn), estado=Depends(get_estado)):
+    cfg = estado.config
+    pub = _publicacao(conn, perfil_id, pub_id)
+    perfil = repo.obter_perfil(conn, perfil_id)
+    if not cfg.smtp_ativo:
+        raise invalido("O envio de e-mail não está configurado no servidor.")
+    arquivos: list[tuple[str, str, bytes]] = []
+    if dados.incluir_anexos:
+        total = 0
+        for a in repo.listar_anexos(conn, perfil_id, pub_id):
+            caminho = caminho_anexo(estado, a)
+            if caminho.exists():
+                total += a["tamanho"]
+                if total > LIMITE_ANEXOS_EMAIL:
+                    raise invalido("Os anexos passam de 20 MB juntos. Desmarque os anexos ou apague alguns.")
+                arquivos.append((a["nome"], a["tipo"], caminho.read_bytes()))
+    remetente, assunto, texto, corpo = encaminhar_srv.montar_email(perfil, pub, dados.mensagem, dados.incluir_nota)
+    try:
+        for para in dados.para:
+            estado.enviador(cfg, para, assunto, texto, corpo, remetente=remetente, imagens=imagens_email(perfil),
+                            anexos=arquivos, responder_para=perfil["email"])
+    except EmailErro as e:
+        raise erro(502, "email_falhou", str(e)) from e
+    return {"enviado": True, "para": dados.para, "anexos": len(arquivos)}

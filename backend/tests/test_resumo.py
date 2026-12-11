@@ -228,3 +228,28 @@ def test_horario_por_perfil_e_tudo_desde_o_ultimo_email(tmp_path, relogio, email
     assert ag.verificar() is True
     assert ("m@ex.com", "Chefe, nada novo hoje") in emails[-2:]
     assert ("p@ex.com", "Chefe, nada novo hoje") in emails[-2:]
+
+
+def test_encaminhar_publicacao(app_factory, emails):
+    with TestClient(app_factory(), headers={"X-API-Key": CHAVE}) as c:
+        pid = c.post("/api/perfis", json={"nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP"}).json()["id"]
+        r = c.post(f"/api/perfis/{pid}/publicacoes/900001/encaminhar", json={"para": ["a@b.com"]})
+        assert r.status_code == 422  # e-mail não configurado
+    with TestClient(app_factory(smtp_host="smtp.x", smtp_remetente="app@x.com"), headers={"X-API-Key": CHAVE}) as c:
+        base = f"/api/perfis/{pid}/publicacoes/900001"
+        c.put(f"/api/perfis/{pid}", json={"nome": "Maria Souza", "email": "maria@ex.com", "estagiario_nome": "Bia",
+                                         "estagiario_icone": "coque"})
+        c.patch(base, json={"nota": "nota interna"})
+        c.post(f"{base}/anexos", files={"arquivo": ("doc.pdf", b"%PDF", "application/pdf")})
+        r = c.post(f"{base}/encaminhar", json={"para": "cliente@x.com; socio@y.com", "mensagem": "Veja o prazo."})
+        assert r.status_code == 200 and r.json() == {"enviado": True, "para": ["cliente@x.com", "socio@y.com"], "anexos": 1}
+        para, assunto, texto, html, kw = emails[-1]
+        assert para == "socio@y.com" and assunto.startswith("Publicação do processo 0001234-56.2026.8.26.0100 (TJSP")
+        assert kw["remetente"] == "Maria Souza via Digníssimo Estagiário" and kw["responder_para"] == "maria@ex.com"
+        assert kw["anexos"][0][0] == "doc.pdf" and "Veja o prazo." in texto and "Prazo: 15 dias" in texto
+        assert "nota interna" not in texto and "Sua estagiária de Maria Souza" in texto
+        r = c.post(f"{base}/encaminhar", json={"para": ["x@y.com"], "incluir_nota": True, "incluir_anexos": False})
+        assert "nota interna" in emails[-1][2] and emails[-1][4]["anexos"] == []
+        assert c.post(f"{base}/encaminhar", json={"para": ["nao-email"]}).status_code == 422
+        assert c.post(f"{base}/encaminhar", json={"para": []}).status_code == 422
+        assert c.post(f"/api/perfis/{pid}/publicacoes/1/encaminhar", json={"para": ["a@b.com"]}).status_code == 404
