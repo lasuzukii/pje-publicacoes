@@ -86,7 +86,7 @@ const modelosDemo = [
     'EDITAL DE INTIMAÇÃO com prazo de 20 dias. Faz saber a {B}, em lugar incerto, que fica intimada do bloqueio de valores realizado nos autos.',
   ),
   (
-    'Intimação',
+    'Notificação',
     'Ato ordinatório',
     'Ficam as partes intimadas do retorno dos autos do Tribunal. Requeiram o que de direito no prazo de 5 (cinco) dias.',
   ),

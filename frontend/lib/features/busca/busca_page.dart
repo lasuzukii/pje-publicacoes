@@ -11,7 +11,7 @@ import '../../shared/lista_paginada.dart';
 import '../../shared/painel_detalhe.dart';
 import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
-import '../../shared/widgets/ordem.dart';
+import '../../shared/widgets/filtrar_ordenar.dart';
 import '../../shared/widgets/salvar.dart';
 import '../../shared/widgets/seletores.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
@@ -35,6 +35,9 @@ class _BuscaPageState extends State<BuscaPage> {
   final _texto = TextEditingController();
   String _tribunal = '';
   OrdemPublicacoes _ordem = OrdemPublicacoes.dataDesc;
+
+  /// Filtro por categoria nos resultados carregados.
+  Set<String> _categorias = {};
   int _pedidoVisto = 0;
   DateTime? _inicio;
   DateTime? _fim;
@@ -308,6 +311,32 @@ class _BuscaPageState extends State<BuscaPage> {
     );
   }
 
+  /// Filtra pelas categorias escolhidas e ordena (itens já carregados).
+  List<Publicacao> _organizar(List<Publicacao> itens) => ordenarLista(
+        _categorias.isEmpty
+            ? itens
+            : [
+                for (final p in itens)
+                  if (_categorias.contains(p.categoria.id)) p,
+              ],
+        _ordem,
+      );
+
+  Future<void> _abrirFiltrar() async {
+    final f = await abrirFiltrar(
+      context,
+      FiltroPublicacoes(categorias: _categorias),
+      semTribunalEPeriodo: true,
+      mostrarNaoLidas: false,
+    );
+    if (f != null && mounted) setState(() => _categorias = f.categorias);
+  }
+
+  Future<void> _abrirOrdenar() async {
+    final o = await abrirOrdenar(context, _ordem);
+    if (o != null && mounted) setState(() => _ordem = o);
+  }
+
   Widget _formulario(BuildContext context) {
     final tema = Theme.of(context);
     final temPerfil = context.watch<SessaoController>().perfilOuNulo != null;
@@ -517,15 +546,18 @@ class _BuscaPageState extends State<BuscaPage> {
                       : plural(l.itens.length, 'resultado', 'resultados'),
                   style: Theme.of(context).textTheme.labelLarge,
                 ),
-                BotaoOrdem(
+                const SizedBox(width: double.infinity, height: 4),
+                BotoesFiltrarOrdenar(
+                  filtrosLigados: _categorias.length,
+                  aoFiltrar: _abrirFiltrar,
                   ordem: _ordem,
-                  aoMudar: (o) => setState(() => _ordem = o),
+                  aoOrdenar: _abrirOrdenar,
                 ),
                 if (_ordem == OrdemPublicacoes.prazo)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                      ordenarLista(l.itens, _ordem).isEmpty
+                      _organizar(l.itens).isEmpty
                           ? 'Nenhum resultado carregado tem prazo ou audiência por vir.'
                           : textoOrdemPrazo,
                       key: const Key('aviso-ordem-prazo'),
@@ -544,9 +576,9 @@ class _BuscaPageState extends State<BuscaPage> {
     return ListaPublicacoes(
       selecao: _selecao,
       lista: l,
-      ordenar: _ordem == OrdemPublicacoes.dataDesc
+      ordenar: _ordem == OrdemPublicacoes.dataDesc && _categorias.isEmpty
           ? null
-          : (itens) => ordenarLista(itens, _ordem),
+          : _organizar,
       aoTocar: (p) => abrirDetalhe(context, p, aoAlterar: l.substituir),
       acaoDoItem: _acaoDoItem,
       cabecalho: cabecalhoForm

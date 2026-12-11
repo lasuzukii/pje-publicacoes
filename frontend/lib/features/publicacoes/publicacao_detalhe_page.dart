@@ -371,6 +371,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
               spacing: 6,
               runSpacing: 6,
               children: [
+                EtiquetaCategoria(p.categoria, grande: true),
                 EtiquetaDetalhe(
                   p.tribunal,
                   fundo: cores.primaryContainer,
@@ -384,9 +385,16 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
             ),
             const SizedBox(height: 10),
             Text(
-              p.titulo.isEmpty ? 'Publicação' : p.titulo,
+              p.tipoDocumento.isEmpty ? p.categoria.nome : p.tipoDocumento,
               style: tema.textTheme.headlineSmall,
             ),
+            if (p.classe.isNotEmpty)
+              Text(
+                p.classe,
+                style: tema.textTheme.titleSmall?.copyWith(
+                  color: cores.onSurfaceVariant,
+                ),
+              ),
             for (final d in p.destinatarios)
               Padding(
                 padding: const EdgeInsets.only(top: 2),

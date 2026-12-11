@@ -1,3 +1,5 @@
+import '../../core/categorias.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatos.dart';
@@ -8,7 +10,6 @@ import '../../features/sessao/sessao_controller.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/tema.dart';
-import '../../core/texto.dart';
 import '../../data/models/publicacao.dart';
 import '../painel_detalhe.dart';
 
@@ -54,7 +55,6 @@ class PublicacaoCard extends StatelessWidget {
     final cores = tema.colorScheme;
     final fixas = CoresFixas.de(context);
     final nova = mostrarEstado && p.salva && !p.lida;
-    final partes = p.destinatarios.map((d) => nomeProprio(d.nome)).join(' × ');
     final destaque = encontrarDestaque(p.texto);
     final etiquetas = p.pastas.isEmpty
         ? const <Pasta>[]
@@ -86,10 +86,11 @@ class PublicacaoCard extends StatelessWidget {
         label: [
           if (marcada == true) 'Selecionada',
           if (nova) 'Nova',
-          p.titulo,
+          p.categoria.nome,
+          if (p.tipoDocumento.isNotEmpty) p.tipoDocumento,
           if (etiquetas.isNotEmpty) etiquetas.map((x) => x.nome).join(', '),
           ?textoSelo,
-          if (partes.isNotEmpty) partes,
+          if (p.classe.isNotEmpty) p.classe,
           '${p.tribunal}, processo ${p.processo}',
           data,
         ].join('. '),
@@ -128,9 +129,11 @@ class PublicacaoCard extends StatelessWidget {
                             ),
                             const SizedBox(width: 8),
                           ],
+                          EtiquetaCategoria(p.categoria),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              p.titulo,
+                              p.tipoDocumento,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: tema.textTheme.titleSmall?.copyWith(
@@ -140,22 +143,15 @@ class PublicacaoCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
                           if (p.nota.isNotEmpty) ...[
+                            const SizedBox(width: 6),
                             Icon(
                               Icons.sticky_note_2_outlined,
                               size: 16,
                               color: cores.onSurfaceVariant,
                               semanticLabel: 'Tem anotação',
                             ),
-                            const SizedBox(width: 6),
                           ],
-                          Text(
-                            data,
-                            style: tema.textTheme.labelMedium?.copyWith(
-                              color: cores.onSurfaceVariant,
-                            ),
-                          ),
                         ],
                       ),
                       if (etiquetas.isNotEmpty) ...[
@@ -172,31 +168,35 @@ class PublicacaoCard extends StatelessWidget {
                         const SizedBox(height: 8),
                         SeloDestaque(destaque, texto: textoSelo),
                       ],
-                      if (partes.isNotEmpty) ...[
-                        const SizedBox(height: 8),
+                      const SizedBox(height: 6),
+                      Text(
+                        data,
+                        key: const Key('cartao-data'),
+                        style: tema.textTheme.labelMedium?.copyWith(
+                          color: cores.onSurfaceVariant,
+                        ),
+                      ),
+                      if (p.classe.isNotEmpty) ...[
+                        const SizedBox(height: 4),
                         Text(
-                          partes,
-                          maxLines: 1,
+                          p.classe,
+                          key: const Key('cartao-classe'),
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: tema.textTheme.bodyLarge?.copyWith(
                             fontWeight: FontWeight.w500,
                           ),
                         ),
-                      ] else
-                        const SizedBox(height: 6),
+                      ],
+                      const SizedBox(height: 2),
                       Text(
                         '${p.tribunal} · ${p.processo}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: tema.textTheme.bodySmall?.copyWith(
                           color: cores.onSurfaceVariant,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        p.texto,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: tema.textTheme.bodyMedium,
                       ),
                     ],
                   ),
@@ -280,13 +280,45 @@ class EtiquetaPasta extends StatelessWidget {
         children: [
           Icon(Icons.label, size: 12, color: cor),
           const SizedBox(width: 4),
-          Text(
-            pasta.nome,
-            style: Theme.of(context).textTheme.labelMedium
-                ?.copyWith(color: cores.onSurface, fontWeight: FontWeight.w600),
+          Flexible(
+            child: Text(
+              pasta.nome,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: cores.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Etiqueta da categoria (Intimação, Citação...), cheia e com a cor dela,
+/// para não confundir com as pastas (contorno).
+class EtiquetaCategoria extends StatelessWidget {
+  const EtiquetaCategoria(this.categoria, {super.key, this.grande = false});
+  final Categoria categoria;
+  final bool grande;
+
+  @override
+  Widget build(BuildContext context) {
+    final estilo =
+        (grande
+                ? Theme.of(context).textTheme.labelLarge
+                : Theme.of(context).textTheme.labelMedium)
+            ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700);
+    return Container(
+      key: Key('categoria-${categoria.id}'),
+      padding: EdgeInsets.symmetric(horizontal: grande ? 10 : 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: categoria.cor,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(categoria.nome, maxLines: 1, style: estilo),
     );
   }
 }
