@@ -32,6 +32,8 @@ def test_html_para_texto_vazio_e_entidades():
     assert html_para_texto("") == ""
     assert html_para_texto("a<br>b &amp; c") == "a\nb & c"
     assert mascara_cnj("123") == "123"
+    sujo = "<html><head><title>x</title></head><style>body{ padding: 10px }</style><body><p>Intimação</p></body></html>"
+    assert html_para_texto(sujo) == "Intimação"
 
 
 def _cliente(handler, **kw):

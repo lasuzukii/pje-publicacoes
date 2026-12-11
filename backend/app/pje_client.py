@@ -220,6 +220,7 @@ def _sem_acento(s: str) -> str:
 
 
 _TAG = re.compile(r"<[^>]+>")
+_BLOCOS_OCULTOS = re.compile(r"<\s*(style|script|head)\b[^>]*>.*?<\s*/\s*\1\s*>", re.I | re.S)
 _QUEBRA = re.compile(r"<\s*(br|/p|/div|/li|/tr|/h\d)\s*/?>", re.I)
 _ESPACOS = re.compile(r"[ \t\r\f\v]+")
 _LINHAS = re.compile(r"\n\s*\n\s*\n+")
@@ -228,7 +229,8 @@ _LINHAS = re.compile(r"\n\s*\n\s*\n+")
 def html_para_texto(conteudo: str) -> str:
     if not conteudo:
         return ""
-    t = _QUEBRA.sub("\n", conteudo)
+    t = _BLOCOS_OCULTOS.sub(" ", conteudo)
+    t = _QUEBRA.sub("\n", t)
     t = _TAG.sub("", t)
     t = html.unescape(t).replace("\xa0", " ")
     t = _ESPACOS.sub(" ", t)
