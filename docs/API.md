@@ -195,6 +195,13 @@ sem diferenciar acento, não são duplicadas); se a pessoa apagar uma, ela não 
 a publicação só entra numa pasta quando a pessoa coloca. O app mostra as pastas da publicação como etiquetas e filtra
 pela aba Publicações com o `pasta_id` que já existe. (Não há campo `rotulos` nem filtro `rotulo`.)
 
+### Documento original
+`GET /api/perfis/{id}/publicacoes/{pub_id}/original` (exige `X-API-Key`) devolve o PDF oficial da comunicação, com
+`Content-Disposition` `publicacao-<processo>-<data>.pdf`. O servidor tenta, nesta ordem: a certidão do Comunica PJe pelo
+`hash` da comunicação e o `link`, só se ele responder um PDF direto (páginas de consulta com captcha/login não servem).
+Fica guardado no servidor depois da 1ª vez. Quando não der: `404` com `codigo` `original_indisponivel` (o app usa só o
+PDF que ele mesmo gera). Funciona só pelo servidor (o PJe só atende IP brasileiro).
+
 ### Busca na anotação
 Em `GET /api/perfis/{id}/publicacoes`, `q` também acha a anotação (`nota`) do perfil: o item entra se o texto da
 publicação bate (como antes) **ou** se a nota tem todas as palavras digitadas (sem diferenciar acento e maiúsculas).

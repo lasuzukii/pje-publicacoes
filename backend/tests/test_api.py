@@ -354,3 +354,23 @@ def test_busca_encontra_anotacao(client, perfil):
     r = client.get(base, params={"q": "ligar cliente joão"}).json()
     assert [i["id"] for i in r["itens"]] == [900002]
     assert client.get(base, params={"q": "ligar inexistente"}).json()["total"] == 0
+
+
+def test_documento_original(client, perfil, tmp_path):
+    base = f"/api/perfis/{perfil['id']}/publicacoes"
+    r = client.get(f"{base}/900001/original")
+    assert r.status_code == 200 and r.content.startswith(b"%PDF-")
+    assert r.headers["content-type"] == "application/pdf" and "publicacao-" in r.headers["content-disposition"]
+    assert client.get(f"{base}/900001/original").content == r.content  # do cache
+    assert client.get(f"{base}/1/original").status_code == 404
+
+
+def test_original_indisponivel_sem_hash(client, perfil):
+    import sqlite3
+    db = client.app.state.config.db_path
+    c = sqlite3.connect(db)
+    c.execute("UPDATE publicacoes SET hash='' WHERE id=900002")
+    c.commit()
+    c.close()
+    r = client.get(f"/api/perfis/{perfil['id']}/publicacoes/900002/original")
+    assert r.status_code == 404 and r.json()["detail"]["codigo"] == "original_indisponivel"

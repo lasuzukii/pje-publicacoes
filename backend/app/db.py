@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS publicacoes (
     prazo_data TEXT,
     prazo_estimada INTEGER,
     prazo_calculado INTEGER NOT NULL DEFAULT 0,
+    hash TEXT NOT NULL DEFAULT '',
     criado_em TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_pub_data ON publicacoes(data_disponibilizacao);
@@ -165,6 +166,8 @@ def _migrar(conn: sqlite3.Connection) -> None:
             (info and info["tipo"], info and info["rotulo"], info and info["data"],
              None if not info else int(info["estimada"]), r["id"]),
         )
+    if "hash" not in col_pub:
+        conn.execute("ALTER TABLE publicacoes ADD COLUMN hash TEXT NOT NULL DEFAULT ''")
     if "pastas_padrao" not in colunas:  # cria uma vez as pastas prontas; depois a pessoa pode apagar
         conn.execute("ALTER TABLE perfis ADD COLUMN pastas_padrao INTEGER NOT NULL DEFAULT 0")
     for r in conn.execute("SELECT id FROM perfis WHERE pastas_padrao = 0").fetchall():

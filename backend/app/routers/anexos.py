@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 
 from .. import repositories as repo
 from ..deps import erro, get_conn, get_estado, invalido, nao_encontrado, publicacao_ou_404
+from ..pje_client import so_digitos
 
 router = APIRouter(prefix="/perfis", tags=["anexos"])
 
@@ -79,3 +80,24 @@ def apagar_anexo(perfil_id: int, pub_id: int, anexo_id: int, conn=Depends(get_co
 
 def caminho_anexo(estado, anexo) -> Path:
     return Path(estado.config.anexos_dir) / str(anexo["perfil_id"]) / anexo["arquivo"]
+
+
+@router.get("/{perfil_id}/publicacoes/{pub_id}/original")
+def documento_original(perfil_id: int, pub_id: int, conn=Depends(get_conn), estado=Depends(get_estado)):
+    """Documento oficial da comunicação (certidão do Comunica PJe), guardado no servidor depois da 1ª vez."""
+    pub = publicacao_ou_404(conn, perfil_id, pub_id)
+    proc = so_digitos(pub["numero_processo"]) or str(pub_id)
+    nome = f"publicacao-{proc}-{pub['data_disponibilizacao']}.pdf"
+    cache = Path(estado.config.anexos_dir) / "originais" / f"{pub_id}.pdf"
+    if not cache.exists():
+        hash_, link = repo.origem_documento(conn, pub_id) or ("", "")
+        try:
+            doc = estado.cliente.original(hash_, link, nome[:-4])
+        except Exception:  # noqa: BLE001  (rede/PJe fora: trata como indisponível)
+            doc = None
+        if doc is None:
+            raise erro(404, "original_indisponivel", "O PJe não entregou o documento original desta publicação.")
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_bytes(doc.conteudo)
+    return FileResponse(cache, media_type="application/pdf", filename=nome)
+
