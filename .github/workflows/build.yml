@@ -1,0 +1,129 @@
+name: Testes e builds
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  FLUTTER_VERSION: "3.50.2"
+
+jobs:
+  backend:
+    name: Backend (pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  app-existe:
+    name: Verificar se o app existe
+    runs-on: ubuntu-latest
+    outputs:
+      existe: ${{ steps.v.outputs.existe }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          if [ -f frontend/pubspec.yaml ]; then echo "existe=1" >> "$GITHUB_OUTPUT"; else echo "existe=0" >> "$GITHUB_OUTPUT"; fi
+
+  app-testes:
+    name: App (flutter test)
+    needs: app-existe
+    if: needs.app-existe.outputs.existe == '1'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+
+  windows:
+    name: Windows (.exe)
+    needs: app-testes
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter config --enable-windows-desktop
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - name: Versão
+        id: versao
+        shell: bash
+        run: |
+          echo "v=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')" >> "$GITHUB_OUTPUT"
+      - name: Zip portátil
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "../PJePublicacoes-${{ steps.versao.outputs.v }}-windows-portatil.zip"
+      - name: Instalador (.exe)
+        shell: pwsh
+        working-directory: deploy/windows
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          & $iscc /DVersao=${{ steps.versao.outputs.v }} "/DOrigem=$env:GITHUB_WORKSPACE\frontend\build\windows\x64\runner\Release" instalador.iss
+          Move-Item saida/*.exe $env:GITHUB_WORKSPACE/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PJePublicacoes-windows-${{ steps.versao.outputs.v }}
+          path: |
+            PJePublicacoes-Setup-*.exe
+            PJePublicacoes-*-windows-portatil.zip
+      - name: Publicar Release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: PJe Publicações ${{ github.ref_name }}
+          files: |
+            PJePublicacoes-Setup-*.exe
+            PJePublicacoes-*-windows-portatil.zip
+
+  web:
+    name: Web (para o servidor)
+    needs: app-testes
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - working-directory: frontend
+        run: flutter pub get && flutter build web --release
+      - name: Publicar no branch web-build
+        working-directory: frontend/build/web
+        run: |
+          git init -q -b web-build
+          git add -A
+          git -c user.name="github-actions" -c user.email="actions@github.com" commit -q -m "Build web ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" web-build
