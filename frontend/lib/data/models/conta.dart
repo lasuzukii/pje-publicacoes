@@ -103,6 +103,44 @@ class Convite {
   );
 }
 
+/// Um dos escritórios da pessoa (ela pode estar em mais de um; um fica
+/// aberto por vez).
+class EscritorioDaConta {
+  const EscritorioDaConta({
+    required this.id,
+    required this.nome,
+    this.tipo = 'escritorio',
+    this.papel = 'membro',
+    this.aberto = false,
+  });
+
+  final int id;
+  final String nome;
+  final String tipo;
+  final String papel;
+  final bool aberto;
+
+  bool get individual => tipo == 'individual';
+  bool get dono => papel == 'dono';
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'nome': nome,
+    'tipo': tipo,
+    'papel': papel,
+    'aberto': aberto,
+  };
+
+  factory EscritorioDaConta.fromJson(Map<String, dynamic> j) =>
+      EscritorioDaConta(
+        id: (j['id'] as num).toInt(),
+        nome: j['nome'] as String? ?? '',
+        tipo: j['tipo'] as String? ?? 'escritorio',
+        papel: j['papel'] as String? ?? 'membro',
+        aberto: j['aberto'] as bool? ?? false,
+      );
+}
+
 /// A conta de quem está usando o app: a pessoa, o escritório dela e os
 /// convites que ela recebeu.
 class Conta {
@@ -111,10 +149,36 @@ class Conta {
     required this.escritorio,
     this.convitesRecebidos = const [],
     this.notificacoesNaoLidas = 0,
+    this.escritorios = const [],
   });
 
   final Membro eu;
+
+  /// O escritório aberto agora.
   final Escritorio escritorio;
+
+  /// Todos os escritórios da pessoa (inclui o aberto). Servidor antigo: vazio.
+  final List<EscritorioDaConta> escritorios;
+
+  /// Só os escritórios de verdade (sem a conta individual).
+  List<EscritorioDaConta> get escritoriosDeVerdade {
+    final l = [
+      for (final e in escritorios)
+        if (!e.individual) e,
+    ];
+    if (l.isEmpty && !escritorio.individual) {
+      return [
+        EscritorioDaConta(
+          id: escritorio.id,
+          nome: escritorio.nome,
+          tipo: escritorio.tipo,
+          papel: eu.papel,
+          aberto: true,
+        ),
+      ];
+    }
+    return l;
+  }
   final List<Convite> convitesRecebidos;
 
   /// Menções com @ ainda não vistas (aba Notificações).
@@ -135,6 +199,7 @@ class Conta {
   Map<String, Object?> toJson() => {
     ...eu.toJson(),
     'escritorio': escritorio.toJson(),
+    'escritorios': [for (final e in escritorios) e.toJson()],
   };
 
   factory Conta.fromJson(Map<String, dynamic> j) => Conta(
@@ -145,6 +210,10 @@ class Conta {
         Convite.fromJson(c as Map<String, dynamic>),
     ],
     notificacoesNaoLidas: (j['notificacoes_nao_lidas'] as num?)?.toInt() ?? 0,
+    escritorios: [
+      for (final e in (j['escritorios'] as List? ?? const []))
+        EscritorioDaConta.fromJson(e as Map<String, dynamic>),
+    ],
   );
 }
 

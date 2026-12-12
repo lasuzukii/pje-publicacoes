@@ -326,6 +326,26 @@ class SessaoController extends ChangeNotifier {
     await _carregarPerfis();
   }
 
+  /// Abre outro dos escritórios da pessoa (perfis e colegas de lá).
+  Future<void> abrirEscritorio(int id) async {
+    final r = _contaRepo;
+    if (r == null || _conta?.escritorio.id == id) return;
+    await contaMudouDeEscritorio(await r.abrirEscritorio(id));
+  }
+
+  /// Cria um escritório (a conta individual vira ele) e abre.
+  Future<void> criarEscritorio(String nome) async {
+    final r = _contaRepo;
+    if (r == null) return;
+    final antes = _conta?.escritorio.id;
+    final c = await r.criarEscritorio(nome);
+    if (c.escritorio.id == antes) {
+      definirConta(c);
+    } else {
+      await contaMudouDeEscritorio(c);
+    }
+  }
+
   /// Sai da conta neste aparelho e volta para a tela de entrada.
   Future<void> sair() async {
     final cfg = _cfgLogin;

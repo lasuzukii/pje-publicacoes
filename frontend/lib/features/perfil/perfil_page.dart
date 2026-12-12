@@ -15,8 +15,9 @@ import 'perfil_form_page.dart';
 import '../conta/conta_page.dart';
 import '../conta/troca_de_conta.dart';
 
-/// Aba "Perfil": dados do advogado, sincronização, troca de perfil e
-/// configurações.
+/// Aba "Perfil" (configurações), com três abas: "Conta" (advogado aberto,
+/// conta, adicionar conta, sair), "Monitorar advogados" e "Personalização"
+/// (estagiário e aparência).
 class PerfilPage extends StatefulWidget {
   const PerfilPage({super.key});
 
@@ -107,271 +108,319 @@ class _PerfilPageState extends State<PerfilPage> {
     );
   }
 
-  void _editarEstagiario() => Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => const EscolherEstagiarioPage()),
-  );
-
   @override
   Widget build(BuildContext context) {
     final sessao = context.watch<SessaoController>();
     final perfil = sessao.perfil;
     final tema = Theme.of(context);
-    final outros = sessao.perfisMonitorados
-        .where((p) => p.id != perfil.id)
-        .toList();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Perfil'),
-        actions: const [BotaoAjuda(falas: Ajudas.perfil)],
-      ),
-      body: LarguraLimitada(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Card(
-              key: const Key('perfil-cartao-perfil'),
-              elevation: 0,
-              color: tema.colorScheme.surfaceContainerHighest,
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => _abrirForm(existente: perfil),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    final abaConta = ListView(
+      key: const Key('perfil-lista-conta'),
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          key: const Key('perfil-cartao-perfil'),
+          elevation: 0,
+          color: tema.colorScheme.surfaceContainerHighest,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => _abrirForm(existente: perfil),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  perfil.nome,
-                                  style: tema.textTheme.titleLarge,
-                                ),
-                                if (perfil.oab.isNotEmpty)
-                                  Text('OAB ${perfil.oab}'),
-                                if (perfil.email.isNotEmpty)
-                                  Text(
-                                    perfil.email,
-                                    style: tema.textTheme.bodySmall,
-                                  ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Editar perfil',
-                            icon: const Icon(Icons.edit_outlined),
-                            onPressed: () => _abrirForm(existente: perfil),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 16,
-                        runSpacing: 4,
-                        children: [
-                          Text(
-                            plural(
-                              perfil.total,
-                              'publicação encontrada',
-                              'publicações encontradas',
-                            ),
-                            key: const Key('perfil-encontradas'),
-                          ),
-                          Text(
-                            plural(perfil.naoLidas, 'não lida', 'não lidas'),
-                          ),
-                          Text(
-                            'Salvas: ${perfil.salvas}',
-                            key: const Key('perfil-salvas'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        perfil.email.isNotEmpty && perfil.receberEmail
-                            ? 'Resumo diário por e-mail: todo dia às ${perfil.resumoHora}'
-                            : 'Resumo diário por e-mail: desligado',
-                        style: tema.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            // Estagiário separado do perfil: tela própria para nome,
-            // desenho e cor.
-            Card(
-              key: const Key('perfil-cartao-estagiario'),
-              elevation: 0,
-              color: tema.colorScheme.surfaceContainerHighest,
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: _editarEstagiario,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      RostoEstagiario(sessao.estagiario, tamanho: 64),
-                      const SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              sessao.estagiario.feminino
-                                  ? 'Sua estagiária'
-                                  : 'Seu estagiário',
-                              style: tema.textTheme.labelLarge?.copyWith(
-                                color: tema.colorScheme.primary,
-                                fontWeight: FontWeight.w700,
+                            Text(perfil.nome, style: tema.textTheme.titleLarge),
+                            if (perfil.oab.isNotEmpty)
+                              Text('OAB ${perfil.oab}'),
+                            if (perfil.email.isNotEmpty)
+                              Text(
+                                perfil.email,
+                                style: tema.textTheme.bodySmall,
                               ),
-                            ),
-                            Text(
-                              sessao.estagiario.nome,
-                              style: tema.textTheme.titleLarge,
-                            ),
-                            Text(
-                              'Cor ${sessao.estagiario.corPrincipal.nome}',
-                              style: tema.textTheme.bodySmall,
-                            ),
                           ],
                         ),
                       ),
                       IconButton(
-                        key: const Key('perfil-estagiario'),
-                        tooltip: 'Editar estagiário',
+                        tooltip: 'Editar perfil',
                         icon: const Icon(Icons.edit_outlined),
-                        onPressed: _editarEstagiario,
+                        onPressed: () => _abrirForm(existente: perfil),
                       ),
                     ],
                   ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            ListTile(
-              leading: _sincronizando
-                  ? const SizedBox.square(
-                      dimension: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.update),
-              title: Text(
-                perfil.ultimaSincronizacao == null
-                    ? 'Ainda não li o Diário para este perfil'
-                    : 'Última atualização: ${dataHora(perfil.ultimaSincronizacao!)}',
-                key: const Key('perfil-ultima-atualizacao'),
-              ),
-              subtitle: Text(
-                sessao.offline
-                    ? 'Sem internet, chefe. Atualizo quando a conexão voltar.'
-                    : 'Toque para reler um período maior',
-              ),
-              enabled: !_sincronizando && !sessao.offline,
-              onTap: _escolherSincronizacao,
-            ),
-            const Divider(),
-            // Advogados monitorados por esta conta (os colegas com e-mail
-            // próprio aparecem na aba Buscar, com filtro por advogado).
-            if (outros.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: Text(
-                  'Trocar de perfil',
-                  style: tema.textTheme.titleSmall,
-                ),
-              ),
-              for (final p in outros)
-                ListTile(
-                  leading: const Icon(Icons.person_outline),
-                  title: Text(p.nome),
-                  subtitle: Text(
-                    [
-                      if (p.oab.isNotEmpty) 'OAB ${p.oab}',
-                      plural(p.naoLidas, 'não lida', 'não lidas'),
-                    ].join(' · '),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 4,
+                    children: [
+                      Text(
+                        plural(
+                          perfil.total,
+                          'publicação encontrada',
+                          'publicações encontradas',
+                        ),
+                        key: const Key('perfil-encontradas'),
+                      ),
+                      Text(plural(perfil.naoLidas, 'não lida', 'não lidas')),
+                      Text(
+                        'Salvas: ${perfil.salvas}',
+                        key: const Key('perfil-salvas'),
+                      ),
+                    ],
                   ),
-                  onTap: () {
-                    sessao.escolherPerfil(p);
-                    mostrarAviso(context, 'Perfil de ${p.nome} selecionado.');
-                  },
-                ),
+                  const SizedBox(height: 4),
+                  Text(
+                    perfil.email.isNotEmpty && perfil.receberEmail
+                        ? 'Resumo diário por e-mail: todo dia às ${perfil.resumoHora}'
+                        : 'Resumo diário por e-mail: desligado',
+                    style: tema.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        ListTile(
+          leading: _sincronizando
+              ? const SizedBox.square(
+                  dimension: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.update),
+          title: Text(
+            perfil.ultimaSincronizacao == null
+                ? 'Ainda não li o Diário para este perfil'
+                : 'Última atualização: ${dataHora(perfil.ultimaSincronizacao!)}',
+            key: const Key('perfil-ultima-atualizacao'),
+          ),
+          subtitle: Text(
+            sessao.offline
+                ? 'Sem internet, chefe. Atualizo quando a conexão voltar.'
+                : 'Toque para reler um período maior',
+          ),
+          enabled: !_sincronizando && !sessao.offline,
+          onTap: _escolherSincronizacao,
+        ),
+        const Divider(),
+        if (sessao.conta case final conta?) ...[
+          ListTile(
+            key: const Key('perfil-conta'),
+            leading: AvatarConta(membro: conta.eu),
+            title: Text(conta.nome),
+            subtitle: Text(
+              conta.escritorio.individual
+                  ? conta.eu.email
+                  : '${conta.eu.email} · ${conta.escritorio.nome}',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute<void>(builder: (_) => const ContaPage())),
+          ),
+          const TrocaDeConta(),
+          ListTile(
+            key: const Key('perfil-sair'),
+            leading: const Icon(Icons.logout),
+            title: const Text('Sair da conta'),
+            onTap: sessao.sair,
+          ),
+        ],
+        // Com login o servidor é sempre o padrão: a tela só serve para
+        // chave de acesso (administração) e para o modo demonstração.
+        if (sessao.conta == null)
+          ListTile(
+            leading: const Icon(Icons.settings_outlined),
+            title: const Text('Configuração do servidor'),
+            subtitle: Text(
+              sessao.modoDemo
+                  ? 'Modo demonstração (dados fictícios)'
+                  : sessao.servidor,
+            ),
+            onTap: sessao.abrirConfiguracao,
+          ),
+        ListTile(
+          leading: Icon(Icons.delete_outline, color: tema.colorScheme.error),
+          title: Text(
+            'Excluir este perfil',
+            style: TextStyle(color: tema.colorScheme.error),
+          ),
+          onTap: _excluir,
+        ),
+        const SizedBox(height: 16),
+        Center(
+          child: Text(
+            '${Constantes.nomeApp} · versão ${Constantes.versaoApp}',
+            style: tema.textTheme.bodySmall,
+          ),
+        ),
+      ],
+    );
+
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Perfil'),
+          actions: const [BotaoAjuda(falas: Ajudas.perfil)],
+          bottom: const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [
+              Tab(key: Key('perfil-aba-conta'), text: 'Conta'),
+              Tab(
+                key: Key('perfil-aba-monitorar'),
+                text: 'Monitorar advogados',
+              ),
+              Tab(
+                key: Key('perfil-aba-personalizacao'),
+                text: 'Personalização',
+              ),
             ],
-            ListTile(
-              key: const Key('perfil-monitorar-mais'),
-              leading: const Icon(Icons.person_add_alt_outlined),
-              title: const Text('Monitorar mais um advogado'),
-              subtitle: Text(
-                sessao.logado
-                    ? 'Acompanhe outro advogado com este mesmo e-mail'
-                    : 'Acompanhar outro advogado',
-              ),
-              onTap: () => _abrirForm(),
-            ),
-            if (sessao.logado) const TrocaDeConta(),
-            const Divider(),
-            const _Aparencia(),
-            if (sessao.conta case final conta?) ...[
-              ListTile(
-                key: const Key('perfil-conta'),
-                leading: AvatarConta(membro: conta.eu),
-                title: Text(conta.nome),
-                subtitle: Text(
-                  conta.escritorio.individual
-                      ? conta.eu.email
-                      : '${conta.eu.email} · ${conta.escritorio.nome}',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => const ContaPage()),
-                ),
-              ),
-              ListTile(
-                key: const Key('perfil-sair'),
-                leading: const Icon(Icons.logout),
-                title: const Text('Sair da conta'),
-                onTap: sessao.sair,
-              ),
-            ],
-            // Com login o servidor é sempre o padrão: a tela só serve para
-            // chave de acesso (administração) e para o modo demonstração.
-            if (sessao.conta == null)
-              ListTile(
-                leading: const Icon(Icons.settings_outlined),
-                title: const Text('Configuração do servidor'),
-                subtitle: Text(
-                  sessao.modoDemo
-                      ? 'Modo demonstração (dados fictícios)'
-                      : sessao.servidor,
-                ),
-                onTap: sessao.abrirConfiguracao,
-              ),
-            ListTile(
-              leading: Icon(
-                Icons.delete_outline,
-                color: tema.colorScheme.error,
-              ),
-              title: Text(
-                'Excluir este perfil',
-                style: TextStyle(color: tema.colorScheme.error),
-              ),
-              onTap: _excluir,
-            ),
-            const SizedBox(height: 16),
-            Center(
-              child: Text(
-                '${Constantes.nomeApp} · versão ${Constantes.versaoApp}',
-                style: tema.textTheme.bodySmall,
-              ),
-            ),
+          ),
+        ),
+        body: TabBarView(
+          children: [
+            LarguraLimitada(child: abaConta),
+            LarguraLimitada(child: _Monitorar(aoNovo: () => _abrirForm())),
+            const LarguraLimitada(child: _Personalizacao()),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Advogados que esta conta acompanha: trocar de um para outro e monitorar
+/// mais um. (Os colegas do escritório ficam na aba Escritório.)
+class _Monitorar extends StatelessWidget {
+  const _Monitorar({required this.aoNovo});
+  final VoidCallback aoNovo;
+
+  @override
+  Widget build(BuildContext context) {
+    final sessao = context.watch<SessaoController>();
+    final tema = Theme.of(context);
+    final atual = sessao.perfilOuNulo?.id;
+    return ListView(
+      key: const Key('perfil-lista-monitorar'),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Text(
+            sessao.logado
+                ? 'Acompanhe vários advogados com este mesmo e-mail e troque '
+                      'entre eles com um toque.'
+                : 'Acompanhe vários advogados e troque entre eles com um '
+                      'toque.',
+            style: tema.textTheme.bodyMedium,
+          ),
+        ),
+        for (final p in sessao.perfisMonitorados)
+          ListTile(
+            key: ValueKey('perfil-monitorado-${p.id}'),
+            leading: CircleAvatar(
+              child: Text(p.nome.isEmpty ? '?' : p.nome[0].toUpperCase()),
+            ),
+            title: Text(p.nome),
+            subtitle: Text(
+              [
+                if (p.oab.isNotEmpty) 'OAB ${p.oab}',
+                plural(p.naoLidas, 'não lida', 'não lidas'),
+              ].join(' · '),
+            ),
+            trailing: p.id == atual
+                ? const Chip(label: Text('Aberto'))
+                : const Icon(Icons.swap_horiz),
+            onTap: p.id == atual
+                ? null
+                : () {
+                    sessao.escolherPerfil(p);
+                    mostrarAviso(context, 'Perfil de ${p.nome} aberto.');
+                  },
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: OutlinedButton.icon(
+            key: const Key('perfil-monitorar-mais'),
+            onPressed: aoNovo,
+            icon: const Icon(Icons.person_add_alt_outlined),
+            label: const Text('Monitorar mais um advogado'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Desenho e cor do estagiário, e a aparência do app.
+class _Personalizacao extends StatefulWidget {
+  const _Personalizacao();
+
+  @override
+  State<_Personalizacao> createState() => _PersonalizacaoState();
+}
+
+class _PersonalizacaoState extends State<_Personalizacao> {
+  Estagiario? _valor;
+  bool _salvando = false;
+
+  Future<void> _salvar(Estagiario e) async {
+    final sessao = context.read<SessaoController>();
+    setState(() => _salvando = true);
+    try {
+      await sessao.escolherEstagiario(e);
+      if (!mounted) return;
+      setState(() => _valor = null);
+      mostrarAviso(context, '${e.titulo} às suas ordens, chefe.');
+    } on ApiException catch (erro) {
+      if (mounted) mostrarAviso(context, erro.mensagem, erro: true);
+    } finally {
+      if (mounted) setState(() => _salvando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sessao = context.watch<SessaoController>();
+    final valor = _valor ?? sessao.estagiario;
+    final mudou = valor != sessao.estagiario;
+    return ListView(
+      key: const Key('perfil-lista-personalizacao'),
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+          'Escolha seu estagiário',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 4),
+        const Text('O desenho e a cor valem para o app e para o e-mail.'),
+        const SizedBox(height: 12),
+        MontarEstagiario(
+          valor: valor,
+          aoMudar: (e) => setState(() => _valor = e),
+        ),
+        const SizedBox(height: 12),
+        FilledButton(
+          key: const Key('estagiario-salvar'),
+          style: FilledButton.styleFrom(
+            backgroundColor: valor.cor,
+            foregroundColor: Colors.white,
+            minimumSize: const Size.fromHeight(48),
+          ),
+          onPressed: _salvando || !mudou ? null : () => _salvar(valor),
+          child: const Text('Salvar'),
+        ),
+        const SizedBox(height: 8),
+        const _Aparencia(),
+      ],
     );
   }
 }

@@ -366,6 +366,15 @@ e (opcional) a anotação e os anexos (máx. 20 MB juntos). O app atual comparti
 Erros: 422 (e-mail não configurado, destinatário inválido, anexos grandes demais), 502 `email_falhou`.
 
 ### No app (sem rota nova)
+- **Detalhe da publicação** (v1.4): duas abas, como no Escritório. **Publicação**: título, as etiquetas logo abaixo,
+  o prazo, o número do processo (copiável), os itens que abrem (partes, advogados, mais detalhes) e o texto.
+  **Documento original**: o original desenhado página por página (fica montado ao trocar de aba). Sem perfil, só a
+  primeira. O app lembra a última aba aberta.
+- **Perfil** (v1.4): três abas. **Conta**: o advogado aberto, reler o Diário, a conta (e-mail) com "Adicionar conta"
+  e a troca entre as contas deste aparelho, sair. **Monitorar advogados**: os advogados desta conta (tocar troca) e
+  "Monitorar mais um advogado". **Personalização**: desenho e cor do estagiário (só aqui) e aparência.
+- **Foto do estagiário** (menu lateral e Últimas 24h, v1.4): tocar mostra a foto grande com "Digníssimo Estagiário"
+  ou "Digníssima Estagiária"; não edita.
 - **Últimas 24h** (v1.3.1): a aba "Hoje" virou "Últimas 24h" (`GET .../resumo?ultimas_24h=true`). Não há mais botões
   de atualizar: o app lê o Diário sozinho (`POST /sincronizar`, 3 dias) ao abrir, ao trocar de perfil e ao voltar para
   o app, no máximo a cada 30 minutos por perfil; recarregar a página no navegador faz o mesmo. Arrastar para baixo
@@ -407,10 +416,20 @@ com `nome` e `tipo: "escritorio"`; depois o dono convida pelo e-mail de cada adv
   "escritorio": { "id": 5, "nome": "Souza & Lima", "tipo": "escritorio",
                   "membros": [ { "id": "u_12", "nome": "Maria Souza", "email": "maria@ex.com", "foto_url": null,
                                  "papel": "dono", "perfil_id": 3 } ] },
+  "escritorios": [ { "id": 5, "nome": "Souza & Lima", "tipo": "escritorio", "papel": "dono", "aberto": true },
+                   { "id": 9, "nome": "Lima Advogados", "tipo": "escritorio", "papel": "membro", "aberto": false } ],
   "convites_recebidos": [ { "id": 7, "email": "maria@ex.com", "codigo": "K7M2QX9P", "criado_em": "...",
                             "escritorio": "Outro Escritório" } ] }
 ```
 `papel`: `dono` (administra) ou `membro`. `tipo`: `individual` ou `escritorio` (vira `escritorio` no 1º convite).
+
+**Vários escritórios (v1.4).** A pessoa pode estar em mais de um escritório. `escritorios` lista todos (o aberto
+com `aberto: true`); `escritorio`, `papel` e `perfil_id` são os do escritório **aberto**, e tudo que depende do
+escritório (perfis, colegas, convites, menções) usa o aberto. Cada escritório guarda a OAB (`perfil_id`) e o papel
+da pessoa nele. `membros` traz todas as pessoas do escritório, mesmo quem está com outro aberto. Aceitar um convite
+abre o escritório novo e mantém os outros; se o aberto era uma conta individual só da pessoa, ela some e os perfis
+vão junto (como antes). Sair do escritório aberto abre outro dos dela; sem nenhum, volta para uma conta individual
+nova.
 
 ### Convite
 ```json
@@ -424,11 +443,13 @@ Com SMTP configurado, o servidor manda o convite por e-mail (link `<APP_URL>/#/c
 | GET | `/api/conta` | — | `Conta` (cria a pessoa no 1º acesso) |
 | PUT | `/api/conta` | `{ "nome"?: str, "perfil_id"?: int \| null }` (`perfil_id` precisa ser do escritório e não ser de outra pessoa → 422) | `Conta` |
 | PUT | `/api/conta/escritorio` | `{ "nome"?: str, "tipo"?: "individual" \| "escritorio" }` (só dono) | `Conta` |
+| POST | `/api/conta/escritorios` | `{ "nome": str }` (v1.4) — cria um escritório com a pessoa como dona e abre. Se o aberto é uma conta individual só dela, ela vira o escritório (com os perfis); senão, é um escritório novo, vazio. | `Conta` |
+| PUT | `/api/conta/escritorio-aberto` | `{ "id": int }` (v1.4) — abre outro escritório da pessoa (`404` se não for dela) | `Conta` |
 | GET | `/api/conta/convites` | — (só dono) | `[Convite]` pendentes |
 | POST | `/api/conta/convites` | `{ "email": "..." }` (só dono; repetir devolve o mesmo convite) | `201 Convite` |
 | DELETE | `/api/conta/convites/{id}` | — (só dono) | `204` |
 | POST | `/api/conta/convites/aceitar` | `{ "codigo": "..." }` | `Conta` (agora no escritório; `404 convite_invalido` se não for do seu e-mail) |
-| DELETE | `/api/conta/membros/{id}` | — dono remove alguém, ou a pessoa sai (`id` = o dela). O dono não sai. | `204` |
+| DELETE | `/api/conta/membros/{id}` | — dono remove alguém do escritório aberto, ou a pessoa sai dele (`id` = o dela). O dono não sai. | `204` |
 | POST | `/api/conta/importar` | — exige token **e** `X-API-Key` (só dono) | `{ "importados": n }` |
 
 Ao aceitar um convite, quem era o único numa conta individual leva os perfis dela para o escritório; quem sai ou
@@ -477,9 +498,12 @@ ids de fora) e **uma só por anotação** (editar mantendo a menção não avisa
 | POST | `/api/conta/notificacoes/{id}/lida` | — | `{ "atualizadas": 1 }` (404 se não for da pessoa) |
 | POST | `/api/conta/notificacoes/lidas` | — | `{ "atualizadas": n }` |
 
-No app (v1.3.1): aba **Escritório** na barra (só com login), com selo de não lidas, e duas abas dentro:
-**Advogados** (o próprio, os colegas, convidar, "Monitorar mais um advogado" e as contas deste computador) e
-**Notificações** (confere ao trocar de aba e ao voltar para o app). Tocar numa notificação abre a publicação com as
+No app (v1.4): aba **Escritório** na barra (só com login), com selo de não lidas, e duas abas dentro:
+**Advogados** e **Notificações**. Em Advogados ficam só os escritórios: "Criar escritório", "Entrar em escritório"
+(código de convite) e, no escritório escolhido, a lista de advogados e "Convidar advogados". Com um escritório, a
+lista aparece direto; com mais de um, um cartão por escritório (tocar abre o escritório e mostra a lista). Na aba
+Buscar, Filtrar ganha "Escritório" para quem está em mais de um (escolher troca o escritório aberto). Monitorar mais
+advogados e trocar de conta ficam no Perfil. Em **Notificações** (confere ao trocar de aba e ao voltar para o app). Tocar numa notificação abre a publicação com as
 anotações abertas e rola até o comentário, que aparece destacado; marca como lida.
 
 ### No app (sem rota nova)
@@ -493,10 +517,9 @@ anotações abertas e rola até o comentário, que aparece destacado; marca como
   `prompt=select_account`/`login`; o app guarda as contas em `login_outras_contas`); e cada um pode usar o seu
   computador. "Sair" volta para outra conta guardada, se houver. O próprio advogado nunca aparece de novo pelo nome
   ("você"), mesmo se houver perfil repetido com a mesma OAB ou o mesmo nome.
-- **Detalhe da publicação** (v1.3.1): com perfil, o texto não aparece mais duas vezes. A tela mostra só os dados que
-  não estão no documento (processo, prazo, tribunal, partes, advogados, anotações) e o switch **Documento original**
-  troca para o original (`GET .../original`) desenhado página por página (`printing`). Busca uma vez por publicação;
-  sem original, mostra o aviso, "Tentar de novo" e o texto. O app lembra o switch enquanto está aberto.
+- **Detalhe da publicação** (v1.3.1, trocado na v1.4 pelas abas acima): o original (`GET .../original`) é desenhado
+  página por página (`printing`); busca uma vez por publicação; sem original, mostra o aviso, "Tentar de novo" e o
+  texto.
 - **PDF da publicação e PDF resumo/lista** (v1.3.1): para cada publicação, os dados e depois as páginas do documento
   original (como imagem); sem original, o texto. Várias publicações vão uma depois da outra, separadas por uma barra.
   Rodapé só com "Feito com o app Digníssimo Estagiário · página X de Y" (sem foto nem fala do estagiário).

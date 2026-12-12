@@ -9,8 +9,6 @@ import 'package:pje_publicacoes/core/texto_formatado.dart';
 import 'package:pje_publicacoes/data/models/publicacao.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
 import 'package:pje_publicacoes/features/exportar/pdf_publicacoes.dart';
-import 'package:pje_publicacoes/features/perfil/perfil_page.dart';
-import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
 import 'package:pje_publicacoes/features/publicacoes/visualizacao_original.dart';
 
 import '../data/modelos_test.dart' show publicacaoJson;
@@ -104,54 +102,50 @@ void main() {
   });
 
   group('no app', () {
-    testWidgets('partes por polo e detalhes ficam no fim, em abas', (
+    testWidgets('detalhe em abas: título, etiquetas, processo, itens e texto', (
       tester,
     ) async {
       await montarApp(tester);
       await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
-      // O texto fica no documento original (switch), não aparece 2x.
-      expect(find.byKey(const Key('detalhe-texto')), findsNothing);
-      expect(find.byKey(const Key('detalhe-ver-original')), findsOneWidget);
+      expect(find.byKey(const Key('detalhe-aba-publicacao')), findsOneWidget);
+      expect(find.byKey(const Key('detalhe-aba-original')), findsOneWidget);
+      expect(find.byKey(const Key('detalhe-ver-original')), findsNothing);
       expect(find.textContaining('polo ativo'), findsNothing);
+      final dados = find.byKey(const Key('detalhe-dados'));
+      final rolagem = find
+          .descendant(of: dados, matching: find.byType(Scrollable))
+          .first;
       final ativo = find.byKey(const Key('secao-polo-A'));
-      await tester.scrollUntilVisible(
-        ativo,
-        200,
-        scrollable: find
-            .descendant(
-              of: find.byType(PublicacaoDetalhePage),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
+      await tester.scrollUntilVisible(ativo, 200, scrollable: rolagem);
       expect(find.text('João da Silva'), findsNothing);
       await tocarVisivel(tester, ativo);
       expect(find.text('João da Silva'), findsOneWidget);
+      // o texto volta, depois dos itens que abrem
+      final texto = find.byKey(const Key('detalhe-texto'));
+      await tester.scrollUntilVisible(texto, 200, scrollable: rolagem);
+      expect(
+        tester.getTopLeft(texto).dy,
+        greaterThan(tester.getTopLeft(ativo).dy),
+      );
     });
 
     testWidgets('modo escuro e letra maior no Perfil', (tester) async {
       final sessao = await montarApp(tester);
       await irPara(tester, 'Perfil');
+      await abrirAbaDoPerfil(tester, 'perfil-aba-personalizacao');
+      final rolagem = find
+          .descendant(
+            of: find.byKey(const Key('perfil-lista-personalizacao')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
       await tester.scrollUntilVisible(
         find.text('Escuro'),
         200,
-        scrollable: find
-            .descendant(
-              of: find.byType(PerfilPage),
-              matching: find.byType(Scrollable),
-            )
-            .first,
+        scrollable: rolagem,
       );
       // Longe da barra de baixo, para o toque não cair nela.
-      await tester.drag(
-        find
-            .descendant(
-              of: find.byType(PerfilPage),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-        const Offset(0, -200),
-      );
+      await tester.drag(rolagem, const Offset(0, -200));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Escuro'));
       await tester.pumpAndSettle();
@@ -213,7 +207,7 @@ void main() {
       expect(arquivos.single.$1, endsWith('.pdf'));
     });
 
-    testWidgets('switch Original mostra o documento original na tela', (
+    testWidgets('aba Documento original mostra o original na tela', (
       tester,
     ) async {
       final png = base64Decode(
@@ -228,19 +222,23 @@ void main() {
       addTearDown(() => rasterizarPdf = antes);
       await montarApp(tester);
       await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
-      expect(find.byKey(const Key('detalhe-texto')), findsNothing);
-      final chave = find.byKey(const Key('detalhe-ver-original'));
-      await tocarVisivel(tester, chave);
+      final original = find.byKey(const Key('detalhe-aba-original'));
+      final publicacao = find.byKey(const Key('detalhe-aba-publicacao'));
+      await tester.tap(original);
+      await tester.pumpAndSettle();
       expect(recebidos, hasLength(1));
       expect(String.fromCharCodes(recebidos.single.take(4)), '%PDF');
       expect(find.byKey(const ValueKey('original-pagina-1')), findsOneWidget);
       expect(find.byKey(const ValueKey('original-pagina-2')), findsOneWidget);
       expect(find.byKey(const Key('original-baixar')), findsOneWidget);
-      // Volta para o texto e de novo para o original: não baixa outra vez.
-      await tocarVisivel(tester, chave);
-      expect(find.byKey(const Key('visualizacao-original')), findsNothing);
-      await tocarVisivel(tester, chave);
+      // Volta para a publicação e de novo para o original: não baixa outra vez.
+      await tester.tap(publicacao);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detalhe-dados')), findsOneWidget);
+      await tester.tap(original);
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('original-pagina-1')), findsOneWidget);
+      expect(recebidos, hasLength(1));
     });
 
     test('anotações: do servidor novo e da nota antiga', () {
@@ -332,21 +330,6 @@ void main() {
       }
       expect(find.text('um\n\ndois'), findsOneWidget);
       expect(repo.chamadas['criarAnotacao'], isNull);
-    });
-
-    testWidgets('celular: botão desce até as abas do fim', (tester) async {
-      await montarApp(tester);
-      await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
-      await tester.pumpAndSettle();
-      final descer = find.byKey(const Key('detalhe-descer'));
-      expect(descer, findsOneWidget);
-      await tester.tap(descer);
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('secao-detalhes')).hitTestable(),
-        findsOneWidget,
-      );
-      expect(descer, findsNothing);
     });
   });
 }

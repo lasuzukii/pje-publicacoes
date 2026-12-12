@@ -23,7 +23,6 @@ import '../../shared/widgets/publicacao_card.dart';
 import '../../shared/widgets/salvar.dart';
 import '../exportar/exportador_pdf.dart';
 import '../sessao/sessao_controller.dart';
-import '../../shared/widgets/acao_topo.dart';
 import 'anotacoes_painel.dart';
 import 'detalhe_widgets.dart';
 import 'encaminhar.dart';
@@ -79,22 +78,20 @@ class PublicacaoDetalhePage extends StatefulWidget {
   State<PublicacaoDetalhePage> createState() => _PublicacaoDetalhePageState();
 }
 
-class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
+class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
+    with SingleTickerProviderStateMixin {
   late Publicacao _p = widget.publicacao;
   List<Pasta> _pastas = const [];
   final _scaffold = GlobalKey<ScaffoldState>();
-  final _rolagem = ScrollController();
 
-  /// Falta bastante para o fim (celular mostra o botão de descer).
-  bool _longeDoFim = false;
+  late final SessaoController _sessao = context.read<SessaoController>();
 
-  late SessaoController _sessao;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _sessao = context.read<SessaoController>();
-  }
+  /// Abas "Publicação" e "Documento original"; o app lembra a última aberta.
+  late final TabController _abas = TabController(
+    length: 2,
+    vsync: this,
+    initialIndex: _sessao.verOriginal ? 1 : 0,
+  )..addListener(() => _sessao.verOriginal = _abas.index == 1);
 
   int? get _perfilId => _sessao.perfilOuNulo?.id;
 
@@ -113,7 +110,6 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _carregarPastas();
-      _medirRolagem();
       if (widget.anotacaoEmDestaque != null) _abrirAnotacoes();
     });
     // Abrir = ler. Marca como lida em segundo plano.
@@ -126,23 +122,9 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
 
   @override
   void dispose() {
-    _rolagem.dispose();
+    _abas.dispose();
     super.dispose();
   }
-
-  void _medirRolagem() {
-    if (!_rolagem.hasClients) return;
-    final pos = _rolagem.position;
-    final longe = pos.maxScrollExtent - pos.pixels > 120;
-    if (longe != _longeDoFim) setState(() => _longeDoFim = longe);
-  }
-
-  /// Celular: desce até as abas de partes, advogados e detalhes.
-  Future<void> _descer() => _rolagem.animateTo(
-    _rolagem.position.maxScrollExtent,
-    duration: const Duration(milliseconds: 450),
-    curve: Curves.easeOutCubic,
-  );
 
   void _abrirAnotacoes() => _scaffold.currentState?.openEndDrawer();
 
@@ -280,9 +262,6 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     }
   }
 
-  /// Mostrar o documento original no lugar do texto (switch "Original").
-  bool get _verOriginal => _sessao.verOriginal;
-  set _verOriginal(bool v) => _sessao.verOriginal = v;
   final _originais = <int, Future<Uint8List>>{};
 
   /// Busca o original uma vez só; se der erro, a próxima tentativa busca de
@@ -328,7 +307,6 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     final destaque = encontrarDestaque(p.texto);
     final estagiario = context.watch<SessaoController>().estagiario;
 
-    final celular = !telaLarga(context);
     return Scaffold(
       key: _scaffold,
       endDrawer: temPerfil
@@ -346,17 +324,23 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
           : null,
       // O Scaffold não abre a aba sozinho pelo ícone de menu.
       endDrawerEnableOpenDragGesture: false,
-      floatingActionButton: celular && _longeDoFim
-          ? FloatingActionButton.small(
-              key: const Key('detalhe-descer'),
-              tooltip: 'Ir para partes e detalhes',
-              onPressed: _descer,
-              child: const Icon(Icons.keyboard_double_arrow_down),
-            )
-          : null,
       appBar: AppBar(
         automaticallyImplyLeading: !widget.embutido,
         title: const Text('Publicação'),
+        // Como na aba Escritório: à esquerda os dados e o texto, à direita o
+        // documento oficial. Sem perfil não há original: só os dados.
+        bottom: temPerfil
+            ? TabBar(
+                controller: _abas,
+                tabs: const [
+                  Tab(key: Key('detalhe-aba-publicacao'), text: 'Publicação'),
+                  Tab(
+                    key: Key('detalhe-aba-original'),
+                    text: 'Documento original',
+                  ),
+                ],
+              )
+            : null,
         actions: [
           if (temPerfil)
             Padding(
@@ -412,20 +396,24 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
       body: LarguraLimitada(
         // Ocupa o painel todo; sozinha na tela larga, fica legível.
         largura: widget.embutido ? double.infinity : 1100,
-        child: NotificationListener<ScrollMetricsNotification>(
-          onNotification: (_) {
-            _medirRolagem();
-            return false;
-          },
-          child: NotificationListener<ScrollEndNotification>(
-            onNotification: (_) {
-              _medirRolagem();
-              return false;
-            },
-            child: ListView(
-              controller: _rolagem,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        child: Builder(
+          builder: (context) {
+            final dados = ListView(
+              key: const Key('detalhe-dados'),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
               children: [
+                Text(
+                  p.tipoDocumento.isEmpty ? p.categoria.nome : p.tipoDocumento,
+                  style: tema.textTheme.headlineSmall,
+                ),
+                if (p.classe.isNotEmpty)
+                  Text(
+                    p.classe,
+                    style: tema.textTheme.titleSmall?.copyWith(
+                      color: cores.onSurfaceVariant,
+                    ),
+                  ),
+                const SizedBox(height: 10),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
@@ -451,18 +439,6 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                       EtiquetaPasta(x),
                   ],
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  p.tipoDocumento.isEmpty ? p.categoria.nome : p.tipoDocumento,
-                  style: tema.textTheme.headlineSmall,
-                ),
-                if (p.classe.isNotEmpty)
-                  Text(
-                    p.classe,
-                    style: tema.textTheme.titleSmall?.copyWith(
-                      color: cores.onSurfaceVariant,
-                    ),
-                  ),
                 if (destaque != null) ...[
                   const SizedBox(height: 14),
                   Container(
@@ -560,49 +536,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
-                // O texto não aparece duas vezes: com perfil, o switch troca
-                // os dados (acima e abaixo) pelo documento original, que já
-                // traz o texto. Sem perfil não há original: mostra o texto.
-                if (_perfilId == null) ...[
-                  Text(
-                    'Texto da publicação',
-                    style: tema.textTheme.labelLarge?.copyWith(
-                      color: cores.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  TextoPublicacao(p),
-                ] else ...[
-                  Material(
-                    color: cores.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(12),
-                    clipBehavior: Clip.antiAlias,
-                    child: SwitchListTile(
-                      key: const Key('detalhe-ver-original'),
-                      secondary: const Icon(Icons.description_outlined),
-                      title: const Text('Documento original'),
-                      subtitle: Text(
-                        _verOriginal
-                            ? 'O documento oficial, como saiu no Diário'
-                            : 'Ligue para ler a publicação no documento oficial',
-                      ),
-                      value: _verOriginal,
-                      onChanged: (v) => setState(() => _verOriginal = v),
-                    ),
-                  ),
-                  if (_verOriginal) ...[
-                    const SizedBox(height: 8),
-                    VisualizacaoOriginal(
-                      key: ValueKey('original-${p.id}'),
-                      carregar: _carregarOriginal,
-                      aoBaixar: _baixarOriginal,
-                      alternativa: TextoPublicacao(p),
-                    ),
-                  ],
-                ],
-                // No fim, as abas que abrem: partes, advogados e detalhes.
+                // Depois, os itens que abrem: partes, advogados e detalhes.
                 const SizedBox(height: 14),
                 // Um bloco por polo: o nome aparece sozinho, sem "polo ativo".
                 for (final (polo, titulo, icone) in const [
@@ -675,11 +609,65 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                     ),
                   ],
                 ),
+                // Por último, o corpo do texto.
+                const SizedBox(height: 18),
+                Text(
+                  'Texto da publicação',
+                  style: tema.textTheme.labelLarge?.copyWith(
+                    color: cores.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextoPublicacao(p),
               ],
-            ),
-          ),
+            );
+            if (!temPerfil) return dados;
+            return TabBarView(
+              controller: _abas,
+              children: [
+                dados,
+                // Fica montada ao trocar de aba: não desenha o PDF de novo.
+                _ManterVivo(
+                  child: ListView(
+                    key: const Key('detalhe-original'),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                    children: [
+                      VisualizacaoOriginal(
+                        key: ValueKey('original-${p.id}'),
+                        carregar: _carregarOriginal,
+                        aoBaixar: _baixarOriginal,
+                        alternativa: TextoPublicacao(p),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
+  }
+}
+
+/// Mantém a aba montada quando sai da tela (TabBarView).
+class _ManterVivo extends StatefulWidget {
+  const _ManterVivo({required this.child});
+  final Widget child;
+
+  @override
+  State<_ManterVivo> createState() => _ManterVivoState();
+}
+
+class _ManterVivoState extends State<_ManterVivo>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }

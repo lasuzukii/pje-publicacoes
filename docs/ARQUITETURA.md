@@ -57,7 +57,7 @@ igual em qualquer lugar e em qualquer aparelho.
 | `app/routers/*` | Endpoints REST, um arquivo por assunto: `perfis`, `publicacoes`, `pastas`, `anexos`, `busca`, `email`, `sistema`. |
 | `app/deps.py` | Conexão por requisição, erros padronizados e `perfil_ou_404`/`publicacao_ou_404`. |
 | `app/auth.py` | Quem chama: token do Cognito (`Authorization: Bearer`, confere com as chaves públicas do Cognito) ou a chave de administração; bloqueia perfil de outro escritório. |
-| `app/repositories/contas.py` + `app/routers/conta.py` | Pessoas, escritórios (ou conta individual), convites e importação dos perfis antigos. |
+| `app/repositories/contas.py` + `app/routers/conta.py` | Pessoas, escritórios (ou conta individual; a pessoa pode estar em vários, tabela `participacoes`, um aberto por vez), convites e importação dos perfis antigos. |
 | `app/repositories/notificacoes.py` | Notificações de menção com @ nas anotações (aba Notificações do app). |
 | `app/main.py` | Monta o FastAPI, CORS, autenticação por chave, inicia o agendador. |
 
@@ -121,7 +121,7 @@ Regras do app:
 - Abrir uma publicação a marca como lida. Lista, resumo e selo de não lidas se atualizam sozinhos.
 - Modo offline: `CachePjeRepository` envolve o repositório HTTP. Guarda perfil, último resumo e publicações (últimos 90 dias por `data_disponibilizacao` + salvas de qualquer data; o resto é apagado a cada atualização). Sem internet mostra a faixa "Sem conexão, mostrando dados salvos em <data>", busca e lê localmente, gera PDF, e põe lida/salva/nota/pastas numa fila enviada quando a conexão volta. Busca ao vivo e Atualizar ficam desligadas com explicação.
 - PDF é gerado no próprio app (publicação, resumo do dia, lista filtrada ou pasta): dados de cada publicação seguidos das páginas do documento original (rasterizadas com `printing`, `exportar/rasterizar_pdf.dart`; sem original, o texto). "Compartilhar PDF" usa a aba do sistema; "Baixar" (PDF, documento original e ZIP) grava direto: Android na pasta Downloads (canal `dignissimo/downloads` em `MainActivity.kt`, MediaStore), Windows com "Salvar como", web como download.
-- Escritório (com login): cada pessoa fica sempre no próprio perfil; a janela Filtrar da aba Buscar tem "Advogado" com Todos, o próprio nome "(eu)" e o nome de cada colega, e pesquisa no escritório (`escritorio`/`advogados`). Anotações são do escritório e aceitam menções com @ (`features/publicacoes/mencoes.dart`), que viram notificações.
+- Escritório (com login): cada pessoa fica sempre no próprio perfil; a janela Filtrar da aba Buscar tem "Advogado" com Todos, o próprio nome "(eu)" e o nome de cada colega, e pesquisa no escritório (`escritorio`/`advogados`); quem está em mais de um escritório escolhe também o "Escritório" (troca o aberto). Anotações são do escritório e aceitam menções com @ (`features/publicacoes/mencoes.dart`), que viram notificações.
 
 Estado com `provider` + `ChangeNotifier` (simples e testável). A interface
 depende só da interface `PjeRepository`, então os testes usam um repositório

@@ -7,8 +7,8 @@ import '../../shared/widgets/estados.dart';
 import '../sessao/sessao_controller.dart';
 import 'conta_page.dart';
 
-/// Várias pessoas no mesmo computador, cada uma com o seu e-mail: lista as
-/// outras contas que já entraram aqui ("Trocar") e "Entrar com outra conta".
+/// Várias contas no mesmo aparelho, cada uma com o seu e-mail: lista as
+/// outras contas que já entraram aqui ("Trocar") e "Adicionar conta".
 /// A conta aberta continua guardada para voltar com um toque.
 class TrocaDeConta extends StatelessWidget {
   const TrocaDeConta({super.key});
@@ -39,9 +39,9 @@ class TrocaDeConta extends StatelessWidget {
         ListTile(
           key: const Key('entrar-outra-conta'),
           leading: const Icon(Icons.person_add_outlined),
-          title: const Text('Entrar com outra conta'),
+          title: const Text('Adicionar conta'),
           subtitle: const Text(
-            'Outra pessoa usa este computador com o e-mail dela',
+            'Entre com outro e-mail e troque entre as contas com um toque',
           ),
           onTap: () => entrarComOutraConta(context),
         ),
@@ -75,13 +75,13 @@ Future<void> entrarComOutraConta(BuildContext context) async {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Entrar com outra conta',
+              'Adicionar conta',
               style: Theme.of(ctx).textTheme.titleLarge,
             ),
             const SizedBox(height: 4),
             const Text(
               'A conta aberta agora fica guardada: dá para voltar para ela '
-              'em Perfil > Trocar de conta.',
+              'no Perfil, aba Conta.',
             ),
             const SizedBox(height: 16),
             FilledButton.icon(

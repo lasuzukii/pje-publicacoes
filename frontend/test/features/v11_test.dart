@@ -1,4 +1,3 @@
-
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,7 +12,6 @@ import 'package:pje_publicacoes/features/exportar/exportador_pdf.dart';
 import 'package:pje_publicacoes/features/publicacoes/encaminhar.dart';
 import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
 import 'package:pje_publicacoes/features/resumo/resumo_page.dart';
-import 'package:pje_publicacoes/shared/widgets/escolha_estagiario.dart';
 import 'package:pje_publicacoes/shared/widgets/publicacao_card.dart';
 
 import '../helpers.dart';
@@ -76,12 +74,24 @@ void main() {
   });
 
   group('no app', () {
-    testWidgets('tocar na foto do estagiário abre a edição', (tester) async {
+    testWidgets('tocar na foto do estagiário mostra a foto grande e o nome', (
+      tester,
+    ) async {
       await montarApp(tester);
       expect(find.byType(ResumoPage), findsOneWidget);
       await tester.tap(find.byKey(const Key('foto-estagiario')).first);
       await tester.pumpAndSettle();
-      expect(find.byType(EscolherEstagiarioPage), findsOneWidget);
+      final grande = find.byKey(const Key('foto-estagiario-grande'));
+      expect(grande, findsOneWidget);
+      expect(
+        find.descendant(
+          of: grande,
+          matching: find.text('Digníssimo Estagiário'),
+        ),
+        findsOneWidget,
+      );
+      // a edição fica só no Perfil, aba Personalização
+      expect(find.byKey(const Key('estagiario-salvar')), findsNothing);
     });
 
     testWidgets('anexar, abrir e tirar um documento da anotação', (
@@ -234,7 +244,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(arquivos, hasLength(1));
       expect(arquivos.single.$1, endsWith('.zip'));
-      expect(arquivos.single.$1, matches(RegExp(r'^\d\d-\d\d-\d{4} \d\dh\d\d\.zip$')));
+      expect(
+        arquivos.single.$1,
+        matches(RegExp(r'^\d\d-\d\d-\d{4} \d\dh\d\d\.zip$')),
+      );
       final zip = ZipDecoder().decodeBytes(arquivos.single.$2);
       final nomes = [for (final f in zip.files) f.name];
       // Só os documentos originais (os indisponíveis ficam de fora), cada um

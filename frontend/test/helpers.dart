@@ -179,6 +179,14 @@ Future<void> tocarVisivel(WidgetTester tester, Finder alvo, {Type? pagina}) asyn
   await tester.pumpAndSettle();
 }
 
+/// Abre uma das abas do Perfil (Conta, Monitorar advogados, Personalização).
+Future<void> abrirAbaDoPerfil(WidgetTester tester, String chave) async {
+  await tester.ensureVisible(find.byKey(Key(chave)));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(Key(chave)));
+  await tester.pumpAndSettle();
+}
+
 /// Rola o formulário de perfil até o botão e toca nele.
 Future<void> tocarNoFormulario(WidgetTester tester, Finder alvo) async {
   await tester.scrollUntilVisible(alvo, 200,

@@ -28,9 +28,11 @@ class _RepoComLogin extends FakePjeRepository {
 
 class _LoginFalso implements ServicoLogin {
   @override
-  Future<Tokens> entrar(ConfigLogin cfg, ProvedorLogin provedor,
-      {bool outraConta = false}) async =>
-      throw UnimplementedError();
+  Future<Tokens> entrar(
+    ConfigLogin cfg,
+    ProvedorLogin provedor, {
+    bool outraConta = false,
+  }) async => throw UnimplementedError();
   @override
   Future<Tokens> renovar(ConfigLogin cfg, Tokens tokens) async => tokens;
   @override
@@ -43,8 +45,11 @@ class _LoginOutraConta implements ServicoLogin {
   bool outraConta = false;
 
   @override
-  Future<Tokens> entrar(ConfigLogin cfg, ProvedorLogin provedor,
-      {bool outraConta = false}) async {
+  Future<Tokens> entrar(
+    ConfigLogin cfg,
+    ProvedorLogin provedor, {
+    bool outraConta = false,
+  }) async {
     this.outraConta = outraConta;
     aoEntrar();
     return Tokens(
@@ -130,18 +135,25 @@ void main() {
     expect(sessao.perfisMonitorados.map((p) => p.id), [1]);
     await irPara(tester, 'Perfil');
     expect(find.text('Trocar de perfil'), findsNothing);
+    // aba Monitorar advogados: só o próprio, e o "Monitorar mais um"
+    await abrirAbaDoPerfil(tester, 'perfil-aba-monitorar');
+    expect(find.byKey(const ValueKey('perfil-monitorado-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('perfil-monitorado-2')), findsNothing);
     expect(find.byKey(const Key('perfil-monitorar-mais')), findsOneWidget);
+    // aba Conta: "Adicionar conta" junto do e-mail
+    await abrirAbaDoPerfil(tester, 'perfil-aba-conta');
     await tester.scrollUntilVisible(
       find.byKey(const Key('entrar-outra-conta')),
       120,
       scrollable: find
           .descendant(
-            of: find.byType(PerfilPage),
+            of: find.byKey(const Key('perfil-lista-conta')),
             matching: find.byType(Scrollable),
           )
           .first,
     );
     expect(find.byKey(const Key('entrar-outra-conta')), findsOneWidget);
+    expect(find.text('Adicionar conta'), findsOneWidget);
     // Com login, o servidor é o padrão: sem a tela de configuração.
     expect(find.text('Configuração do servidor'), findsNothing);
     expect(find.text('Novo perfil'), findsNothing);
@@ -154,7 +166,11 @@ void main() {
     definirTamanho(tester, celular);
     final repo = _RepoComLogin();
     await repo.criarPerfil(
-      const PerfilEntrada(nome: 'Carlos Pereira', oabNumero: '98765', oabUf: 'RJ'),
+      const PerfilEntrada(
+        nome: 'Carlos Pereira',
+        oabNumero: '98765',
+        oabUf: 'RJ',
+      ),
     );
     final maria = FakeContaRepository(perfilId: 1);
     final carlos = FakeContaRepository(
@@ -333,21 +349,22 @@ void main() {
     expect(find.byKey(const Key('selo-notificacoes')), findsNothing);
   });
 
-  testWidgets('Escritório > Advogados: equipe, convite e outra conta', (
+  testWidgets('Escritório > Advogados: um escritório mostra a lista direto', (
     tester,
   ) async {
     await _montar(tester);
     await irPara(tester, 'Escritório');
     final lista = find.byKey(const Key('escritorio-lista'));
     expect(lista, findsOneWidget);
-    expect(find.byKey(const ValueKey('escritorio-advogado-1')), findsOneWidget);
-    expect(find.byKey(const ValueKey('escritorio-advogado-2')), findsOneWidget);
-    expect(find.textContaining('Você'), findsWidgets);
+    expect(find.text('Souza & Pereira'), findsOneWidget);
+    expect(find.byKey(const ValueKey('escritorio-membro-u_1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('escritorio-membro-u_2')), findsOneWidget);
+    expect(find.textContaining('(você)'), findsOneWidget);
     expect(find.textContaining('carlos@exemplo.com'), findsWidgets);
     for (final chave in [
-      'escritorio-monitorar-mais',
       'conta-convidar',
-      'entrar-outra-conta',
+      'conta-criar-escritorio',
+      'escritorio-entrar',
     ]) {
       await tester.scrollUntilVisible(
         find.byKey(Key(chave)),
@@ -358,6 +375,64 @@ void main() {
       );
       expect(find.byKey(Key(chave)), findsOneWidget, reason: chave);
     }
+    // isso ficou no Perfil
+    expect(find.byKey(const Key('escritorio-monitorar-mais')), findsNothing);
+    expect(find.byKey(const Key('entrar-outra-conta')), findsNothing);
+    expect(find.text('Neste computador'), findsNothing);
+  });
+
+  testWidgets('em dois escritórios: cartões para escolher e filtro na Buscar', (
+    tester,
+  ) async {
+    final (sessao, _, conta) = await _montar(tester);
+    conta.outrosEscritorios.add(
+      const EscritorioDaConta(id: 7, nome: 'Lima Advogados'),
+    );
+    await sessao.recarregarConta();
+    await irPara(tester, 'Escritório');
+    expect(find.byKey(const ValueKey('escritorio-cartao-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('escritorio-cartao-7')), findsOneWidget);
+    expect(find.byKey(const ValueKey('escritorio-membro-u_1')), findsNothing);
+    // escolher abre o escritório e mostra a lista e o convidar
+    await tester.tap(find.byKey(const ValueKey('escritorio-cartao-7')));
+    await tester.pumpAndSettle();
+    expect(sessao.conta!.escritorio.id, 7);
+    expect(find.byKey(const Key('escritorio-nome')), findsOneWidget);
+    expect(find.byKey(const ValueKey('escritorio-membro-u_1')), findsOneWidget);
+    // voltar para os cartões
+    await tester.tap(find.byKey(const Key('escritorio-voltar')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('escritorio-cartao-1')), findsOneWidget);
+    // Buscar > Filtrar: escolher o escritório troca o aberto
+    await irPara(tester, 'Buscar');
+    await tester.tap(find.byKey(const Key('botao-filtrar')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('filtro-escritorio')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('escritorio-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mostrar resultados'));
+    await tester.pumpAndSettle();
+    expect(sessao.conta!.escritorio.id, 1);
+  });
+
+  testWidgets('sem escritório: só criar e entrar', (tester) async {
+    final (sessao, _, conta) = await _montar(tester);
+    conta
+      ..tipo = 'individual'
+      ..outros.clear();
+    await sessao.recarregarConta();
+    await irPara(tester, 'Escritório');
+    expect(find.textContaining('ainda não está em nenhum'), findsOneWidget);
+    expect(find.byKey(const Key('conta-convidar')), findsNothing);
+    expect(find.byKey(const Key('conta-criar-escritorio')), findsOneWidget);
+    expect(find.byKey(const Key('escritorio-entrar')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('conta-criar-escritorio')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('escritorio-texto')), 'Novo');
+    await tester.tap(find.byKey(const Key('escritorio-texto-ok')));
+    await tester.pumpAndSettle();
+    expect(sessao.conta!.escritorio.nome, 'Novo');
+    expect(find.byKey(const Key('conta-convidar')), findsOneWidget);
   });
 
   testWidgets('cadastro repetido do próprio advogado não aparece como colega', (
@@ -381,10 +456,7 @@ void main() {
       find.descendant(of: noFiltro, matching: find.byType(ChoiceChip)),
       findsNWidgets(3), // Todos, eu e o Carlos
     );
-    expect(
-      find.byKey(ValueKey('advogado-${repetido.id}')),
-      findsNothing,
-    );
+    expect(find.byKey(ValueKey('advogado-${repetido.id}')), findsNothing);
   });
 
   testWidgets('barra com 6 abas cabe no celular pequeno', (tester) async {
