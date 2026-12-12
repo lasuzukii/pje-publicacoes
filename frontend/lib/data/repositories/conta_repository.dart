@@ -18,6 +18,11 @@ abstract interface class ContaRepository {
 
   /// Traz para a conta os perfis criados antes do login (exige a chave antiga).
   Future<int> importarPerfisAntigos();
+
+  /// Menções com @ que a pessoa recebeu, das mais novas para as mais antigas.
+  Future<PaginaNotificacoes> listarNotificacoes({int pagina = 1});
+  Future<void> marcarNotificacaoLida(int id);
+  Future<void> marcarTodasNotificacoesLidas();
 }
 
 class HttpContaRepository implements ContaRepository {
@@ -28,7 +33,8 @@ class HttpContaRepository implements ContaRepository {
   Map<String, dynamic> _mapa(dynamic j) => j as Map<String, dynamic>;
 
   @override
-  Future<Conta> obter() async => Conta.fromJson(_mapa(await _api.get('/conta')));
+  Future<Conta> obter() async =>
+      Conta.fromJson(_mapa(await _api.get('/conta')));
 
   @override
   Future<Conta> atualizar({
@@ -86,6 +92,22 @@ class HttpContaRepository implements ContaRepository {
   Future<int> importarPerfisAntigos() async =>
       ((await _api.post('/conta/importar') as Map)['importados'] as num)
           .toInt();
+
+  @override
+  Future<PaginaNotificacoes> listarNotificacoes({int pagina = 1}) async =>
+      PaginaNotificacoes.fromJson(
+        _mapa(
+          await _api.get('/conta/notificacoes', parametros: {'pagina': pagina}),
+        ),
+      );
+
+  @override
+  Future<void> marcarNotificacaoLida(int id) =>
+      _api.post('/conta/notificacoes/$id/lida');
+
+  @override
+  Future<void> marcarTodasNotificacoesLidas() =>
+      _api.post('/conta/notificacoes/lidas');
 }
 
 /// Conta simulada (testes). Uma pessoa, dona de uma conta individual.
@@ -108,6 +130,9 @@ class FakeContaRepository implements ContaRepository {
   int importados = 0;
   int _proximo = 1;
 
+  /// Menções recebidas (os testes põem aqui).
+  final List<Notificacao> notificacoes = [];
+
   Membro get _eu =>
       Membro(id: 'u_1', nome: nome, email: email, perfilId: perfilId);
 
@@ -120,6 +145,7 @@ class FakeContaRepository implements ContaRepository {
       membros: [_eu, ...outros],
     ),
     convitesRecebidos: List.of(recebidos),
+    notificacoesNaoLidas: notificacoes.where((n) => !n.lida).length,
   );
 
   @override
@@ -185,4 +211,27 @@ class FakeContaRepository implements ContaRepository {
 
   @override
   Future<int> importarPerfisAntigos() async => importados;
+
+  @override
+  Future<PaginaNotificacoes> listarNotificacoes({int pagina = 1}) async =>
+      PaginaNotificacoes(
+        itens: pagina == 1 ? List.of(notificacoes) : const [],
+        naoLidas: notificacoes.where((n) => !n.lida).length,
+      );
+
+  @override
+  Future<void> marcarNotificacaoLida(int id) async {
+    for (var i = 0; i < notificacoes.length; i++) {
+      if (notificacoes[i].id == id) {
+        notificacoes[i] = notificacoes[i].copyWith(lida: true);
+      }
+    }
+  }
+
+  @override
+  Future<void> marcarTodasNotificacoesLidas() async {
+    for (var i = 0; i < notificacoes.length; i++) {
+      notificacoes[i] = notificacoes[i].copyWith(lida: true);
+    }
+  }
 }

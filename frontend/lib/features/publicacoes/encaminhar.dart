@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constantes.dart';
 import '../../data/models/publicacao.dart';
@@ -29,56 +29,62 @@ Future<void> abrirExportar(
   final escolha = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
     constraints: const BoxConstraints(maxWidth: 560),
     builder: (ctx) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('Exportar', style: Theme.of(ctx).textTheme.titleLarge),
-          ),
-          if (podeCompartilharPdf)
-            ListTile(
-              key: const Key('compartilhar-pdf'),
-              leading: const Icon(Icons.picture_as_pdf_outlined),
-              title: const Text('Compartilhar PDF'),
-              subtitle: const Text(
-                'Publicação completa, com sua anotação e os anexos',
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                'Exportar',
+                style: Theme.of(ctx).textTheme.titleLarge,
               ),
-              onTap: () => Navigator.pop(ctx, 'pdf'),
             ),
-          ListTile(
-            key: const Key('exportar-baixar-pdf'),
-            leading: const Icon(Icons.download_outlined),
-            title: const Text('Baixar PDF'),
-            subtitle: const Text('Guarda o PDF completo neste aparelho'),
-            onTap: () => Navigator.pop(ctx, 'baixar'),
-          ),
-          if (baixarOriginal != null)
-            ListTile(
-              key: const Key('exportar-original'),
-              leading: const Icon(Icons.verified_outlined),
-              title: const Text('Baixar documento original'),
-              subtitle: const Text(
-                'PDF oficial da comunicação, como saiu no Diário',
+            if (podeCompartilharPdf)
+              ListTile(
+                key: const Key('compartilhar-pdf'),
+                leading: const Icon(Icons.picture_as_pdf_outlined),
+                title: const Text('Compartilhar PDF'),
+                subtitle: const Text(
+                  'Publicação completa, com sua anotação e os anexos',
+                ),
+                onTap: () => Navigator.pop(ctx, 'pdf'),
               ),
-              onTap: () => Navigator.pop(ctx, 'original'),
+            ListTile(
+              key: const Key('exportar-baixar-pdf'),
+              leading: const Icon(Icons.download_outlined),
+              title: const Text('Baixar PDF'),
+              subtitle: const Text('Guarda o PDF completo neste aparelho'),
+              onTap: () => Navigator.pop(ctx, 'baixar'),
             ),
-          ListTile(
-            key: const Key('compartilhar-link'),
-            leading: const Icon(Icons.link),
-            title: const Text('Compartilhar link'),
-            subtitle: Text(
-              p.link.isEmpty
-                  ? 'Título e processo (esta publicação não tem link)'
-                  : 'Só o título e o link',
+            if (baixarOriginal != null)
+              ListTile(
+                key: const Key('exportar-original'),
+                leading: const Icon(Icons.verified_outlined),
+                title: const Text('Baixar documento original'),
+                subtitle: const Text(
+                  'PDF oficial da comunicação, como saiu no Diário',
+                ),
+                onTap: () => Navigator.pop(ctx, 'original'),
+              ),
+            ListTile(
+              key: const Key('compartilhar-link'),
+              leading: const Icon(Icons.link),
+              title: const Text('Compartilhar link'),
+              subtitle: Text(
+                p.link.isEmpty
+                    ? 'WhatsApp, e-mail ou copiar (sem link)'
+                    : 'WhatsApp, e-mail ou copiar',
+              ),
+              onTap: () => Navigator.pop(ctx, 'link'),
             ),
-            onTap: () => Navigator.pop(ctx, 'link'),
-          ),
-          const SizedBox(height: 8),
-        ],
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     ),
   );
@@ -98,25 +104,120 @@ Future<void> abrirExportar(
   );
 }
 
-/// Abre o compartilhar do sistema com [texto]. Sem esse menu (alguns
-/// computadores), copia para a área de transferência e avisa.
+/// Endereço que abre o WhatsApp (app ou site) com [texto] pronto para
+/// enviar. Funciona sem o app instalado: abre o WhatsApp Web.
+Uri linkWhatsApp(String texto) =>
+    Uri.parse('https://wa.me/?text=${Uri.encodeComponent(texto)}');
+
+/// Endereço `mailto:` com assunto e corpo (espaço vira %20, não "+").
+Uri linkEmail(String texto, {required String assunto}) => Uri.parse(
+  'mailto:?subject=${Uri.encodeComponent(assunto)}'
+  '&body=${Uri.encodeComponent(texto)}',
+);
+
+/// "Compartilhar link": WhatsApp, e-mail ou copiar o texto com um toque,
+/// sem a aba de compartilhar do sistema (que exige o app instalado).
 Future<void> compartilharTexto(
   BuildContext context,
   String texto, {
   required String assunto,
   String avisoCopia = 'Copiei o título e o link, chefe.',
+  String titulo = 'Compartilhar link',
+}) async {
+  final escolha = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: 560),
+    builder: (ctx) => SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(titulo, style: Theme.of(ctx).textTheme.titleLarge),
+            ),
+            Container(
+              key: const Key('compartilhar-previa'),
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              padding: const EdgeInsets.all(12),
+              constraints: const BoxConstraints(maxHeight: 140),
+              decoration: BoxDecoration(
+                color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  texto,
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
+              ),
+            ),
+            ListTile(
+              key: const Key('compartilhar-copiar'),
+              leading: const Icon(Icons.copy_outlined),
+              title: const Text('Copiar texto'),
+              subtitle: const Text('Para colar onde quiser'),
+              onTap: () => Navigator.pop(ctx, 'copiar'),
+            ),
+            ListTile(
+              key: const Key('compartilhar-whatsapp'),
+              leading: const Icon(Icons.chat_outlined),
+              title: const Text('WhatsApp'),
+              subtitle: const Text(
+                'Abre o WhatsApp ou o WhatsApp Web com o texto pronto',
+              ),
+              onTap: () => Navigator.pop(ctx, 'whatsapp'),
+            ),
+            ListTile(
+              key: const Key('compartilhar-email'),
+              leading: const Icon(Icons.mail_outline),
+              title: const Text('E-mail'),
+              subtitle: const Text('Abre um e-mail novo com o texto'),
+              onTap: () => Navigator.pop(ctx, 'email'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (escolha == null || !context.mounted) return;
+  if (escolha == 'copiar') {
+    await copiarTexto(context, texto, aviso: avisoCopia);
+    return;
+  }
+  final uri = escolha == 'whatsapp'
+      ? linkWhatsApp(texto)
+      : linkEmail(texto, assunto: assunto);
+  var ok = false;
+  try {
+    ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } catch (_) {}
+  if (!ok && context.mounted) {
+    await copiarTexto(
+      context,
+      texto,
+      aviso: escolha == 'whatsapp'
+          ? 'Não consegui abrir o WhatsApp. Copiei o texto, chefe.'
+          : 'Não achei um app de e-mail. Copiei o texto, chefe.',
+    );
+  }
+}
+
+/// Copia [texto]; sem permissão (alguns navegadores), mostra para copiar à
+/// mão.
+Future<void> copiarTexto(
+  BuildContext context,
+  String texto, {
+  String aviso = 'Copiado, chefe.',
 }) async {
   try {
-    final r = await SharePlus.instance.share(
-      ShareParams(text: texto, subject: assunto),
-    );
-    if (r.status != ShareResultStatus.unavailable) return;
-  } catch (_) {}
-  try {
     await Clipboard.setData(ClipboardData(text: texto));
-    if (context.mounted) mostrarAviso(context, avisoCopia);
+    if (context.mounted) mostrarAviso(context, aviso);
   } catch (_) {
-    // Sem permissão para copiar (navegador): mostra o texto para copiar à mão.
     if (context.mounted) await mostrarTextoParaCopiar(context, texto);
   }
 }

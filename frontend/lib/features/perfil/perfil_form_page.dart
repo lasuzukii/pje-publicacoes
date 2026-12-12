@@ -175,6 +175,7 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
                         context.read<SessaoController>().logado) ...[
                       const ConvitesRecebidos(),
                       const SizedBox(height: 8),
+                      _PerfisSemDono(ocupado: _salvando),
                     ],
                     if (widget.primeiroAcesso) ...[
                       Text(
@@ -334,6 +335,86 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
                 ),
               ),
             ),
+    );
+  }
+}
+
+/// Perfis do escritório que ainda não são de ninguém (por exemplo, criados
+/// antes do login): a pessoa toca no dela em vez de cadastrar de novo.
+class _PerfisSemDono extends StatefulWidget {
+  const _PerfisSemDono({required this.ocupado});
+  final bool ocupado;
+
+  @override
+  State<_PerfisSemDono> createState() => _PerfisSemDonoState();
+}
+
+class _PerfisSemDonoState extends State<_PerfisSemDono> {
+  bool _ocupado = false;
+
+  Future<void> _assumir(Perfil p) async {
+    final sessao = context.read<SessaoController>();
+    setState(() => _ocupado = true);
+    try {
+      await sessao.assumirPerfil(p);
+    } on ApiException catch (e) {
+      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final livres = context.watch<SessaoController>().perfisSemDono;
+    if (livres.isEmpty) return const SizedBox.shrink();
+    final tema = Theme.of(context);
+    return Card(
+      key: const Key('perfis-sem-dono'),
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: Text(
+                'Algum destes perfis é o seu?',
+                style: tema.textTheme.titleMedium,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                'Cada pessoa fica sempre no próprio perfil. As publicações '
+                'dos colegas aparecem na aba Buscar.',
+                style: tema.textTheme.bodySmall,
+              ),
+            ),
+            for (final p in livres)
+              ListTile(
+                leading: const Icon(Icons.badge_outlined),
+                title: Text(p.nome),
+                subtitle: p.oab.isEmpty ? null : Text('OAB ${p.oab}'),
+                trailing: FilledButton.tonal(
+                  key: ValueKey('assumir-perfil-${p.id}'),
+                  onPressed: _ocupado || widget.ocupado
+                      ? null
+                      : () => _assumir(p),
+                  child: const Text('Sou eu'),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: Text(
+                'Se não for nenhum, cadastre sua OAB abaixo.',
+                style: tema.textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

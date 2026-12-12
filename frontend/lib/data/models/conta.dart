@@ -110,11 +110,21 @@ class Conta {
     required this.eu,
     required this.escritorio,
     this.convitesRecebidos = const [],
+    this.notificacoesNaoLidas = 0,
   });
 
   final Membro eu;
   final Escritorio escritorio;
   final List<Convite> convitesRecebidos;
+
+  /// Menções com @ ainda não vistas (aba Notificações).
+  final int notificacoesNaoLidas;
+
+  /// Os outros advogados do escritório (para mencionar com @).
+  List<Membro> get colegas => [
+    for (final m in escritorio.membros)
+      if (m.id != eu.id) m,
+  ];
 
   String get id => eu.id;
   String get nome => eu.nome;
@@ -134,5 +144,96 @@ class Conta {
       for (final c in (j['convites_recebidos'] as List? ?? const []))
         Convite.fromJson(c as Map<String, dynamic>),
     ],
+    notificacoesNaoLidas: (j['notificacoes_nao_lidas'] as num?)?.toInt() ?? 0,
   );
+}
+
+/// Aviso para a pessoa: hoje, um colega a mencionou com @ numa anotação
+/// (docs/API.md, "Notificações").
+class Notificacao {
+  const Notificacao({
+    required this.id,
+    required this.publicacaoId,
+    this.tipo = 'mencao',
+    this.criadaEm,
+    this.lida = false,
+    this.autorNome = '',
+    this.autorId,
+    this.perfilId,
+    this.anotacaoId,
+    this.texto = '',
+    this.titulo = '',
+  });
+
+  final int id;
+  final String tipo;
+  final DateTime? criadaEm;
+  final bool lida;
+  final String autorNome;
+  final String? autorId;
+
+  /// Perfil onde está a anotação.
+  final int? perfilId;
+  final int publicacaoId;
+  final int? anotacaoId;
+
+  /// Trecho da anotação.
+  final String texto;
+
+  /// "Intimação · TJSP · Processo 0001234-56..."
+  final String titulo;
+
+  Notificacao copyWith({bool? lida}) => Notificacao(
+    id: id,
+    publicacaoId: publicacaoId,
+    tipo: tipo,
+    criadaEm: criadaEm,
+    lida: lida ?? this.lida,
+    autorNome: autorNome,
+    autorId: autorId,
+    perfilId: perfilId,
+    anotacaoId: anotacaoId,
+    texto: texto,
+    titulo: titulo,
+  );
+
+  factory Notificacao.fromJson(Map<String, dynamic> j) {
+    final autor = j['autor'] as Map<String, dynamic>?;
+    return Notificacao(
+      id: (j['id'] as num).toInt(),
+      tipo: j['tipo'] as String? ?? 'mencao',
+      criadaEm: DateTime.tryParse(j['criada_em'] as String? ?? '')?.toLocal(),
+      lida: j['lida'] as bool? ?? false,
+      autorNome: autor?['nome'] as String? ?? '',
+      autorId: autor?['id'] as String?,
+      perfilId: (j['perfil_id'] as num?)?.toInt(),
+      publicacaoId: (j['publicacao_id'] as num).toInt(),
+      anotacaoId: (j['anotacao_id'] as num?)?.toInt(),
+      texto: j['texto'] as String? ?? '',
+      titulo: j['titulo'] as String? ?? '',
+    );
+  }
+}
+
+/// Página de notificações, com o total de não lidas.
+class PaginaNotificacoes {
+  const PaginaNotificacoes({
+    required this.itens,
+    this.naoLidas = 0,
+    this.temMais = false,
+  });
+
+  final List<Notificacao> itens;
+  final int naoLidas;
+  final bool temMais;
+
+  factory PaginaNotificacoes.fromJson(Map<String, dynamic> j) =>
+      PaginaNotificacoes(
+        itens: [
+          for (final n in (j['itens'] as List? ?? const []))
+            Notificacao.fromJson(n as Map<String, dynamic>),
+        ],
+        naoLidas: (j['nao_lidas'] as num?)?.toInt() ?? 0,
+        temMais: j['tem_mais'] as bool? ?? false,
+      );
 }

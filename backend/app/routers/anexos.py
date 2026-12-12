@@ -33,13 +33,18 @@ def _nome_seguro(nome: str) -> str:
 async def enviar_anexo(perfil_id: int, pub_id: int, arquivo: UploadFile = File(...),
                        anotacao_id: int | None = Form(None), conn=Depends(get_conn), estado=Depends(get_estado)):
     pub = publicacao_ou_404(conn, perfil_id, pub_id)
-    if anotacao_id is not None and repo.obter_anotacao(conn, perfil_id, pub_id, anotacao_id) is None:
-        raise nao_encontrado("Anotação")
+    anot = None
+    if anotacao_id is not None:
+        anot = repo.obter_anotacao(conn, perfil_id, pub_id, anotacao_id, escritorio=True)
+        if anot is None:
+            raise nao_encontrado("Anotação")
+    # anexo de anotação fica no perfil da anotação (pode ser o de um colega do escritório)
+    dono = anot["perfil_id"] if anot else perfil_id
     nome = _nome_seguro(arquivo.filename or "")
     ext = Path(nome).suffix.lower()
     if ext not in EXTENSOES:
         raise invalido("Tipo de arquivo não aceito. Use foto, PDF, Word, Excel ou texto.")
-    if len(repo.listar_anexos(conn, perfil_id, pub_id)) >= MAX_POR_PUBLICACAO:
+    if len(repo.listar_anexos(conn, dono, pub_id)) >= MAX_POR_PUBLICACAO:
         raise invalido(f"Limite de {MAX_POR_PUBLICACAO} anexos por publicação.")
     dados = await arquivo.read(TAMANHO_MAX + 1)
     if len(dados) > TAMANHO_MAX:
@@ -47,23 +52,24 @@ async def enviar_anexo(perfil_id: int, pub_id: int, arquivo: UploadFile = File(.
     if not dados:
         raise invalido("O arquivo está vazio.")
     agora = estado.relogio.agora_iso()
-    if not pub["salva"]:
-        repo.vincular(conn, perfil_id, [pub_id], agora)
-    pasta = Path(estado.config.anexos_dir) / str(perfil_id)
+    if anot is None:
+        from .anotacoes import perfil_para_anotar
+        dono = perfil_para_anotar(conn, perfil_id, pub, agora)
+    pasta = Path(estado.config.anexos_dir) / str(dono)
     pasta.mkdir(parents=True, exist_ok=True)
     nome_disco = f"{uuid.uuid4().hex}{ext}"
     arquivo_disco = pasta / nome_disco
     arquivo_disco.write_bytes(dados)
     tipo = mimetypes.guess_type(nome)[0] or "application/octet-stream"
     try:
-        anexo_id = repo.criar_anexo(conn, perfil_id, pub_id, nome, tipo, len(dados), nome_disco, agora,
+        anexo_id = repo.criar_anexo(conn, dono, pub_id, nome, tipo, len(dados), nome_disco, agora,
                                     anotacao_id)
     except Exception:
         arquivo_disco.unlink(missing_ok=True)  # não deixa arquivo órfão se o banco falhar
         raise
     a = repo.obter_anexo(conn, perfil_id, pub_id, anexo_id)
     return {"id": a["id"], "nome": a["nome"], "tipo": a["tipo"], "tamanho": a["tamanho"], "criado_em": a["criado_em"],
-            "anotacao_id": a["anotacao_id"]}
+            "anotacao_id": a["anotacao_id"], "perfil_id": a["perfil_id"]}
 
 
 @router.get("/{perfil_id}/publicacoes/{pub_id}/anexos/{anexo_id}")

@@ -22,7 +22,14 @@ import '../../data/repositories/http_pje_repository.dart';
 import '../../data/repositories/pje_repository.dart';
 
 /// Em que ponto do fluxo de entrada o app está (ver F1 em docs/ARQUITETURA.md).
-enum EtapaSessao { iniciando, entrar, configuracao, erroConexao, novoPerfil, pronto }
+enum EtapaSessao {
+  iniciando,
+  entrar,
+  configuracao,
+  erroConexao,
+  novoPerfil,
+  pronto,
+}
 
 typedef CriarRepositorio = PjeRepository Function(
   String servidor,
@@ -52,7 +59,8 @@ class SessaoController extends ChangeNotifier {
     ServicoLogin? login,
     CriarRepositorioConta? criarConta,
   }) : _login = login ?? LoginCognito(),
-       _criarConta = criarConta ??
+       _criarConta =
+           criarConta ??
            ((s, c, t) =>
                HttpContaRepository(ApiClient(servidor: s, chave: c, token: t)));
 
@@ -67,7 +75,8 @@ class SessaoController extends ChangeNotifier {
   final PjeRepository Function() _criarDemo;
 
   PjeRepository _montar(String servidor, String chave) {
-    final base = _criarRepositorio?.call(servidor, chave) ??
+    final base =
+        _criarRepositorio?.call(servidor, chave) ??
         HttpPjeRepository(
           ApiClient(servidor: servidor, chave: chave, token: _fonteToken),
         );
@@ -184,6 +193,7 @@ class SessaoController extends ChangeNotifier {
       conta = await repoConta.obter();
     }
     _conta = conta;
+    _naoLidasNotificacoes = conta.notificacoesNaoLidas;
     await _config.salvarConta(conta.toJson());
     _contaRepo = _criarConta(s, '', _fonteToken);
     _modoDemo = false;
@@ -195,6 +205,7 @@ class SessaoController extends ChangeNotifier {
     final r = _contaRepo;
     if (r == null) return;
     _conta = await r.obter();
+    _naoLidasNotificacoes = _conta!.notificacoesNaoLidas;
     await _config.salvarConta(_conta!.toJson());
     notifyListeners();
   }
@@ -221,6 +232,7 @@ class SessaoController extends ChangeNotifier {
     _tokens = null;
     _conta = null;
     _contaRepo = null;
+    _naoLidasNotificacoes = 0;
     _perfil = null;
     _perfis = const [];
     _pastas = const [];
@@ -337,6 +349,93 @@ class SessaoController extends ChangeNotifier {
   Perfil? _perfil;
   Perfil get perfil => _perfil!;
   Perfil? get perfilOuNulo => _perfil;
+
+  /// Com login não há troca de perfil: cada pessoa fica no seu.
+  bool get perfilFixo => logado;
+
+  /// Escritório com mais de um advogado: a aba Buscar pesquisa nas
+  /// publicações de todos e filtra por advogado.
+  bool get temColegas => logado && _perfis.length > 1;
+
+  /// Nome do advogado (perfil) do escritório; "" se não achar.
+  String nomeDoPerfil(int id) {
+    for (final p in _perfis) {
+      if (p.id == id) return p.nome;
+    }
+    return '';
+  }
+
+  /// "De João Lima" / "De você e Ana Reis" para publicações de colegas na
+  /// pesquisa do escritório; vazio quando é só sua (ou sem escritório).
+  String rotuloAdvogados(Publicacao p) {
+    if (!temColegas || p.perfisEscritorio.isEmpty) return '';
+    final meu = _perfil?.id;
+    if (p.perfisEscritorio.length == 1 && p.perfisEscritorio.first == meu) {
+      return '';
+    }
+    final nomes = [
+      if (p.perfisEscritorio.contains(meu)) 'você',
+      for (final id in p.perfisEscritorio)
+        if (id != meu && nomeDoPerfil(id).isNotEmpty) nomeDoPerfil(id),
+    ];
+    if (nomes.isEmpty) return '';
+    final ultimo = nomes.removeLast();
+    return 'De ${nomes.isEmpty ? ultimo : '${nomes.join(', ')} e $ultimo'}';
+  }
+
+  /// Perfis do escritório que ainda não são de ninguém (criados antes do
+  /// login): a pessoa pode dizer "este sou eu".
+  List<Perfil> get perfisSemDono {
+    final conta = _conta;
+    if (conta == null) return const [];
+    final usados = {
+      for (final m in conta.escritorio.membros)
+        if (m.perfilId != null && m.id != conta.id) m.perfilId,
+    };
+    return [
+      for (final p in _perfis)
+        if (!usados.contains(p.id)) p,
+    ];
+  }
+
+  /// "Este perfil é meu": vira a OAB da pessoa e o app passa a abrir nele.
+  Future<void> assumirPerfil(Perfil p) async {
+    final c = await contaRepo.atualizar(perfilId: p.id, mudarPerfil: true);
+    definirConta(c);
+    await escolherPerfil(p);
+  }
+
+  // ------------------------------------------------------- notificações
+
+  int _naoLidasNotificacoes = 0;
+
+  /// Menções com @ ainda não vistas (selo da aba Notificações).
+  int get notificacoesNaoLidas => _naoLidasNotificacoes;
+
+  /// Muda quando chegam notificações novas (a aba recarrega).
+  int _versaoNotificacoes = 0;
+  int get versaoNotificacoes => _versaoNotificacoes;
+
+  /// Relê quantas notificações faltam ver (o app chama ao trocar de aba e ao
+  /// voltar para a frente). Falhas são ignoradas.
+  Future<void> atualizarNotificacoes() async {
+    final r = _contaRepo;
+    if (r == null || offline) return;
+    try {
+      final pag = await r.listarNotificacoes();
+      definirNotificacoesNaoLidas(pag.naoLidas);
+    } on ApiException {
+      // só informativo
+    }
+  }
+
+  void definirNotificacoesNaoLidas(int n) {
+    if (n == _naoLidasNotificacoes) return;
+    if (n > _naoLidasNotificacoes) _versaoNotificacoes++;
+    _naoLidasNotificacoes = n;
+    notifyListeners();
+  }
+
 
   /// "Procurar no Diário oficial": leva o termo para a aba Geral.
   String? _buscaPendente;
@@ -524,13 +623,21 @@ class SessaoController extends ChangeNotifier {
   Future<void> _carregarPerfis([Future<List<Perfil>>? pedido]) async {
     final lista = await (pedido ?? repo.listarPerfis());
     _perfis = lista;
+    // Com login, cada pessoa fica sempre no próprio perfil (a OAB dela).
+    // Sem ele ainda: cadastra a OAB ou diz qual perfil do escritório é o seu.
+    final conta = _conta;
+    if (conta != null && !lista.any((p) => p.id == conta.perfilId)) {
+      _perfil = null;
+      _ir(EtapaSessao.novoPerfil);
+      return;
+    }
     if (lista.isEmpty) {
       _perfil = null;
       _ir(EtapaSessao.novoPerfil);
       return;
     }
     // com login, o app abre na OAB da pessoa (o resumo do dia é o dela)
-    final salvo = _conta?.perfilId ?? _config.perfilId;
+    final salvo = conta?.perfilId ?? _config.perfilId;
     _perfil = lista.firstWhere((p) => p.id == salvo, orElse: () => lista.first);
     _versaoDados++;
     _ir(EtapaSessao.pronto);

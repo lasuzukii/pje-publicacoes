@@ -22,7 +22,6 @@ import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/publicacao_card.dart';
 import '../../shared/widgets/salvar.dart';
 import '../exportar/exportador_pdf.dart';
-import '../exportar/pdf_publicacoes.dart';
 import '../sessao/sessao_controller.dart';
 import '../../shared/widgets/acao_topo.dart';
 import 'anotacoes_painel.dart';
@@ -259,10 +258,10 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     try {
       final bytes = await _sessao.repo.baixarOriginal(id, _p.id);
       if (!mounted) return;
-      await exportador.arquivo(
+      await exportador.baixar(
         context,
         bytes,
-        'original-${PdfPublicacoes.nomeArquivoPublicacao(_p)}',
+        nomeArquivoOriginal(_p),
         tipo: 'application/pdf',
       );
     } on ApiException catch (e) {
@@ -404,6 +403,13 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                     ),
                     EtiquetaDetalhe(dataCurta(p.dataDisponibilizacao)),
                     if (p.salva) EtiquetaDetalhe(p.lida ? 'Lida' : 'Não lida'),
+                    if (context.watch<SessaoController>().rotuloAdvogados(p)
+                        case final deQuem when deQuem.isNotEmpty)
+                      EtiquetaDetalhe(
+                        deQuem,
+                        fundo: cores.secondaryContainer,
+                        frente: cores.onSecondaryContainer,
+                      ),
                     for (final x in _pastas.where(
                       (x) => p.pastas.contains(x.id),
                     ))

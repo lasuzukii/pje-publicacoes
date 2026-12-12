@@ -371,15 +371,19 @@ são feitos no próprio app. O perfil do estagiário é editado tocando na foto 
 OAB dela (`perfil_id`). Perfis criados com login pertencem ao escritório de quem criou; com a chave, ficam sem
 escritório até alguém importar.
 
-**Escritório.** Todas as pessoas do mesmo escritório veem os mesmos perfis, publicações, pastas e anotações.
-Cada anotação guarda o autor (`autor.id` = `Conta.id`). O app abre o resumo do dia na OAB da pessoa logada
-(`perfil_id`) e usa `escritorio.membros` para o filtro "Advogado" (`perfil_id` do membro nas publicações,
-`autor_id` nas anotações). Perfil de outro escritório → `404 nao_encontrado` (também em `GET /api/busca?perfil_id=`).
+**Escritório (v1.3).** Cada pessoa tem **o próprio perfil** (`Conta.perfil_id`, a OAB dela) e o app fica sempre
+nele: não há troca de perfil com login. Sem `perfil_id` (ou com um perfil que não está na lista), o app pede para
+cadastrar a OAB ou escolher, entre os perfis do escritório que não são de ninguém, qual é o dela ("Sou eu" →
+`PUT /api/conta {perfil_id}`; perfil que já é de outra pessoa → `422`). As publicações e anotações dos colegas
+aparecem na aba **Buscar** (`escritorio=true` e `advogados` em `GET /api/perfis/{id}/publicacoes`, ver "Escritório:
+pesquisa e anotações" abaixo). Cada anotação guarda o autor (`autor.id` = `Conta.id`). Perfil de outro escritório →
+`404 nao_encontrado` (também em `GET /api/busca?perfil_id=`). "Criar escritório" no app = `PUT /api/conta/escritorio`
+com `nome` e `tipo: "escritorio"`; depois o dono convida pelo e-mail de cada advogado.
 
 ### Conta
 ```json
 { "id": "u_12", "nome": "Maria Souza", "email": "maria@ex.com", "foto_url": "https://...", "papel": "dono",
-  "perfil_id": 3,
+  "perfil_id": 3, "notificacoes_nao_lidas": 2,
   "escritorio": { "id": 5, "nome": "Souza & Lima", "tipo": "escritorio",
                   "membros": [ { "id": "u_12", "nome": "Maria Souza", "email": "maria@ex.com", "foto_url": null,
                                  "papel": "dono", "perfil_id": 3 } ] },
@@ -398,7 +402,7 @@ Com SMTP configurado, o servidor manda o convite por e-mail (link `<APP_URL>/#/c
 | Método | Rota | Corpo | Resposta |
 |---|---|---|---|
 | GET | `/api/conta` | — | `Conta` (cria a pessoa no 1º acesso) |
-| PUT | `/api/conta` | `{ "nome"?: str, "perfil_id"?: int \| null }` (`perfil_id` precisa ser do escritório) | `Conta` |
+| PUT | `/api/conta` | `{ "nome"?: str, "perfil_id"?: int \| null }` (`perfil_id` precisa ser do escritório e não ser de outra pessoa → 422) | `Conta` |
 | PUT | `/api/conta/escritorio` | `{ "nome"?: str, "tipo"?: "individual" \| "escritorio" }` (só dono) | `Conta` |
 | GET | `/api/conta/convites` | — (só dono) | `[Convite]` pendentes |
 | POST | `/api/conta/convites` | `{ "email": "..." }` (só dono; repetir devolve o mesmo convite) | `201 Convite` |
@@ -409,3 +413,61 @@ Com SMTP configurado, o servidor manda o convite por e-mail (link `<APP_URL>/#/c
 
 Ao aceitar um convite, quem era o único numa conta individual leva os perfis dela para o escritório; quem sai ou
 é removido volta para uma conta individual nova e vazia (a OAB fica no escritório).
+
+## v1.3: escritório, menções e notificações
+
+### Escritório: pesquisa e anotações
+`GET /api/perfis/{id}/publicacoes` ganha:
+- `escritorio=true`: publicações de **todos os perfis do escritório** do perfil `{id}` (o de quem pesquisa). `lida`,
+  `favorita`, `salva` e `pastas` continuam sendo as do perfil `{id}` (publicação só de um colega vem com
+  `salva=false`, `lida=false`); `somente_nao_lidas`/`somente_favoritas`/`pasta_id` valem para o perfil `{id}`.
+- `advogados=3,7`: só publicações destes perfis do escritório (implica a pesquisa no escritório). Id de fora do
+  escritório é ignorado (nada vem); valor que não é número → 422.
+- `q` e `autor_id` olham as anotações de todo o escritório.
+
+Toda `Publicacao` de perfil ganha `"perfis_escritorio": [3, 7]`: ids dos perfis do escritório que têm a publicação
+(o app mostra "De João Lima" no cartão). Na busca ao vivo vem `[]`.
+
+**Anotações são do escritório:** `anotacoes` (e `anexos`) de uma publicação trazem as de todos os perfis do
+escritório que a têm; cada `Anotacao` e cada `Anexo` ganham `perfil_id` (onde estão guardados).
+`GET /api/perfis/{id}/publicacoes/{pub_id}` funciona para publicação de colega (com `salva=false`). O app sempre usa
+o **próprio** `{id}` nas rotas; o servidor resolve:
+- `POST .../anotacoes`: se a publicação está no perfil `{id}`, grava nele; se está só no de um colega, grava no do
+  colega (a publicação **não** entra na lista de quem anotou); se não está em nenhum (busca ao vivo), guarda no `{id}`.
+- `PATCH`/`DELETE .../anotacoes/{anot_id}` e anexos (`GET`/`DELETE .../anexos/{anexo_id}`, `POST .../anexos` com
+  `anotacao_id`): acham a anotação/anexo em qualquer perfil do escritório.
+
+### Menções com @
+`AnotacaoEntrada` (POST/PATCH de anotação) aceita `"mencoes": ["u_12", ...]` (até 30): ids de `Conta` dos colegas
+citados. O texto leva "@Nome Completo" (o app também reconhece "@PrimeiroNome" quando só um colega tem esse nome e
+manda os ids). O servidor cria uma notificação para cada colega **do mesmo escritório** (ignora o próprio autor e
+ids de fora) e **uma só por anotação** (editar mantendo a menção não avisa de novo). Apagar a anotação apaga os avisos.
+
+### Notificacao
+```json
+{ "id": 4, "tipo": "mencao", "criada_em": "2026-12-11T15:02:03-03:00", "lida": false,
+  "autor": { "id": "u_12", "nome": "Joao Lima" }, "perfil_id": 3, "publicacao_id": 456789012, "anotacao_id": 9,
+  "texto": "@Maria Souza confere o prazo?", "titulo": "Intimação · TJSP · Processo 0001234-56.2026.8.26.0100" }
+```
+`texto` = trecho da anotação (até 200 caracteres).
+
+| Método | Rota | Corpo / parâmetros | Resposta |
+|---|---|---|---|
+| GET | `/api/conta/notificacoes` | `pagina` (1..), `itens_por_pagina` (1–100, padrão 30) | `{ "itens": [Notificacao], "pagina", "itens_por_pagina", "total", "tem_mais", "nao_lidas" }` (mais novas primeiro) |
+| POST | `/api/conta/notificacoes/{id}/lida` | — | `{ "atualizadas": 1 }` (404 se não for da pessoa) |
+| POST | `/api/conta/notificacoes/lidas` | — | `{ "atualizadas": n }` |
+
+No app: aba **Notificações** na barra (só com login), com selo de não lidas; confere ao trocar de aba e ao voltar
+para o app. Tocar abre a publicação e marca como lida.
+
+### No app (sem rota nova)
+- **Baixar documento original / Baixar PDF / ZIP**: baixa direto para o aparelho, sem a aba de compartilhar (Android:
+  pasta Downloads pela MediaStore, com "Abrir"; Windows: "Salvar como"; navegador: download; iPhone: "Salvar em
+  Arquivos" do sistema, que não tem pasta Downloads). O original se chama `<título> - <processo>.pdf`.
+- **ZIP** (pasta, seleção): só os documentos originais, cada um `<título> - <processo>.pdf` (repetido ganha " (2)");
+  o ZIP se chama com a data e o horário em que foi gerado (`11-12-2026 20h13.zip`). Original indisponível fica de fora
+  e é avisado.
+- **Compartilhar link**: opções próprias, sem a aba do sistema: WhatsApp (`https://wa.me/?text=...`, abre o app ou o
+  WhatsApp Web), e-mail (`mailto:?subject=...&body=...`) e "Copiar texto" (1 toque). O convite do escritório usa as
+  mesmas opções.
+- Link do convite na versão web (`<APP_URL>/#/convite/<codigo>`) abre o "Código de convite" já preenchido.

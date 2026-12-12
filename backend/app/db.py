@@ -155,6 +155,22 @@ CREATE TABLE IF NOT EXISTS convites (
     aceito_em TEXT
 );
 
+CREATE TABLE IF NOT EXISTS notificacoes (   -- avisos para a pessoa: hoje, menção com @ numa anotação
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,   -- quem recebe
+    tipo TEXT NOT NULL DEFAULT 'mencao',
+    autor_id TEXT,                         -- quem mencionou, ex. "u_12"
+    autor_nome TEXT NOT NULL DEFAULT '',
+    perfil_id INTEGER,                     -- perfil onde está a anotação
+    publicacao_id INTEGER NOT NULL,
+    anotacao_id INTEGER REFERENCES anotacoes(id) ON DELETE CASCADE,
+    trecho TEXT NOT NULL DEFAULT '',
+    criada_em TEXT NOT NULL,
+    lida_em TEXT,
+    UNIQUE (usuario_id, anotacao_id)
+);
+CREATE INDEX IF NOT EXISTS idx_notificacoes_usuario ON notificacoes(usuario_id, lida_em);
+
 CREATE TABLE IF NOT EXISTS migracoes (nome TEXT PRIMARY KEY, feita_em TEXT NOT NULL);  -- passos que rodam uma vez só
 
 CREATE TABLE IF NOT EXISTS execucoes_perfil (   -- resumo automático já rodou para o perfil neste dia

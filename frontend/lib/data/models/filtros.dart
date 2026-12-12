@@ -27,7 +27,16 @@ class FiltroPublicacoes {
     this.semPasta = false,
     this.ordem = OrdemPublicacoes.dataDesc,
     this.categorias = const {},
+    this.escritorio = false,
+    this.advogados = const {},
   });
+
+  /// Pesquisa no escritório: publicações de todos os advogados (perfis) do
+  /// escritório, com as marcas (lida, salva) do perfil de quem pesquisa.
+  final bool escritorio;
+
+  /// Só destes advogados (ids de perfil do escritório). Vazio = todos.
+  final Set<int> advogados;
 
   /// Só destas categorias (ids de `Categoria`, ex.: intimacao). Vazio = todas.
   final Set<String> categorias;
@@ -71,6 +80,9 @@ class FiltroPublicacoes {
     if (ordem != OrdemPublicacoes.dataDesc) 'ordem': ordem.api,
     if (categorias.isNotEmpty)
       'categoria': (categorias.toList()..sort()).join(','),
+    if (escritorio) 'escritorio': true,
+    if (advogados.isNotEmpty)
+      'advogados': (advogados.toList()..sort()).join(','),
   };
 
   FiltroPublicacoes copyWith({
@@ -83,6 +95,8 @@ class FiltroPublicacoes {
     OrdemPublicacoes? ordem,
     int? Function()? pastaId,
     Set<String>? categorias,
+    bool? escritorio,
+    Set<int>? advogados,
   }) => FiltroPublicacoes(
     q: q ?? this.q,
     inicio: inicio != null ? inicio() : this.inicio,
@@ -94,6 +108,8 @@ class FiltroPublicacoes {
     semPasta: semPasta,
     ordem: ordem ?? this.ordem,
     categorias: categorias ?? this.categorias,
+    escritorio: escritorio ?? this.escritorio,
+    advogados: advogados ?? this.advogados,
   );
 
   /// Quantos filtros estão ligados (para o selo do botão Filtrar).

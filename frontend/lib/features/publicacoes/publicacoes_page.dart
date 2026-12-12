@@ -42,9 +42,32 @@ class _PublicacoesPageState extends State<PublicacoesPage>
 
   SessaoController get _sessao => context.read<SessaoController>();
 
+  /// Advogado escolhido no escritório: null = todos; o id do próprio perfil
+  /// = só as suas; outro id = só as daquele colega.
+  int? _advogado;
+
+  /// O filtro com a escolha de advogado (só vale em escritório com colegas).
+  FiltroPublicacoes get _filtroEfetivo {
+    final s = _sessao;
+    if (!s.temColegas) return _filtro;
+    final a = _advogado;
+    if (a == null) return _filtro.copyWith(escritorio: true);
+    if (a == s.perfil.id) return _filtro;
+    return _filtro.copyWith(advogados: {a});
+  }
+
+  void _escolherAdvogado(int? id) {
+    setState(() => _advogado = id);
+    _lista.carregar();
+  }
+
   Future<Pagina> _buscarPagina(int pagina) {
     final s = _sessao;
-    return s.repo.listarPublicacoes(s.perfil.id, _filtro, pagina: pagina);
+    return s.repo.listarPublicacoes(
+      s.perfil.id,
+      _filtroEfetivo,
+      pagina: pagina,
+    );
   }
 
   @override
@@ -107,7 +130,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       for (var pagina = 1; pagina <= 5; pagina++) {
         final pag = await s.repo.listarPublicacoes(
           s.perfil.id,
-          _filtro,
+          _filtroEfetivo,
           pagina: pagina,
           itensPorPagina: 100,
         );
@@ -119,9 +142,14 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       return;
     }
     if (!mounted) return;
+    final a = _advogado;
     await exportador.lista(
       context,
-      titulo: 'Publicações de ${s.perfil.nome}',
+      titulo: !s.temColegas || a == s.perfil.id
+          ? 'Publicações de ${s.perfil.nome}'
+          : a == null
+          ? 'Publicações do escritório'
+          : 'Publicações de ${s.nomeDoPerfil(a)}',
       subtitulo: descreverFiltro(_filtro),
       publicacoes: todas,
     );
@@ -214,6 +242,13 @@ class _PublicacoesPageState extends State<PublicacoesPage>
               ),
             ),
           ),
+          if (context.watch<SessaoController>().temColegas) ...[
+            const SizedBox(height: 8),
+            _EscolhaAdvogado(
+              escolhido: _advogado,
+              aoEscolher: _escolherAdvogado,
+            ),
+          ],
           const SizedBox(height: 8),
           BotoesFiltrarOrdenar(
             filtrosLigados: f.quantosFiltros,
@@ -316,6 +351,49 @@ class _PublicacoesPageState extends State<PublicacoesPage>
           ),
         ),
       ],
+    );
+  }
+}
+
+/// "Todos · Eu · Dr. João...": de quem são as publicações na pesquisa do
+/// escritório. Cada pessoa continua no próprio perfil.
+class _EscolhaAdvogado extends StatelessWidget {
+  const _EscolhaAdvogado({required this.escolhido, required this.aoEscolher});
+
+  final int? escolhido;
+  final ValueChanged<int?> aoEscolher;
+
+  @override
+  Widget build(BuildContext context) {
+    final sessao = context.watch<SessaoController>();
+    final meu = sessao.perfil.id;
+    final colegas = [
+      for (final p in sessao.perfis)
+        if (p.id != meu) p,
+    ];
+    Widget opcao(String rotulo, int? id, Key key) => Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: ChoiceChip(
+        key: key,
+        label: Text(rotulo),
+        selected: escolhido == id,
+        onSelected: (_) => aoEscolher(id),
+      ),
+    );
+    return Semantics(
+      label: 'Advogado',
+      child: SingleChildScrollView(
+        key: const Key('filtro-advogado'),
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            opcao('Todos', null, const Key('advogado-todos')),
+            opcao('Minhas', meu, const Key('advogado-eu')),
+            for (final p in colegas)
+              opcao(p.nome, p.id, ValueKey('advogado-${p.id}')),
+          ],
+        ),
+      ),
     );
   }
 }

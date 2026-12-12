@@ -7,6 +7,9 @@ import 'package:provider/provider.dart';
 
 import '../../data/models/publicacao.dart';
 import '../../shared/widgets/estados.dart';
+import 'baixar_arquivo.dart';
+import 'baixar_arquivo_io.dart'
+    if (dart.library.js_interop) 'baixar_arquivo_web.dart' as downloads;
 import 'pdf_publicacoes.dart';
 import 'salvar_arquivo_io.dart'
     if (dart.library.js_interop) 'salvar_arquivo_web.dart' as arquivos;
@@ -16,6 +19,10 @@ import 'salvar_pdf_io.dart' if (dart.library.js_interop) 'salvar_pdf_web.dart'
 typedef SalvarArquivo = Future<String?> Function(Uint8List bytes, String nome);
 typedef SalvarArquivoTipo = Future<String?> Function(
     Uint8List bytes, String nome, String tipo);
+
+/// Guarda o arquivo no aparelho sem abrir a aba de compartilhar.
+typedef BaixarArquivo = Future<ArquivoBaixado?> Function(
+    List<int> bytes, String nome, String tipo);
 
 /// Baixa os bytes de um anexo (para pôr no ZIP).
 typedef BaixarAnexo = Future<Uint8List> Function(Publicacao p, Anexo a);
@@ -29,14 +36,25 @@ class ExportadorPdf {
     SalvarArquivo? salvar,
     SalvarArquivo? baixar,
     SalvarArquivoTipo? salvarArquivo,
+    BaixarArquivo? baixarArquivo,
     bool? podeCompartilhar,
   })  : _salvar = salvar ?? plataforma.salvarPdf,
-        _baixar = baixar ?? salvar ?? plataforma.baixarPdf,
+        _baixar = baixar ?? salvar,
         _salvarArquivo = salvarArquivo ?? arquivos.salvarArquivo,
+        _baixarArquivo = baixarArquivo ??
+            (salvarArquivo == null
+                ? downloads.baixarArquivo
+                : (bytes, nome, tipo) async {
+                    final onde = await salvarArquivo(
+                        Uint8List.fromList(bytes), nome, tipo);
+                    return onde == null ? null : ArquivoBaixado(onde);
+                  }),
         podeCompartilhar =
             podeCompartilhar ?? plataforma.podeCompartilharArquivo;
 
-  final SalvarArquivo _baixar;
+  /// Só nos testes: troca o "Baixar PDF".
+  final SalvarArquivo? _baixar;
+  final BaixarArquivo _baixarArquivo;
 
   /// No celular o PDF pode ir direto para outro app (WhatsApp, e-mail...).
   final bool podeCompartilhar;
@@ -44,7 +62,7 @@ class ExportadorPdf {
   final SalvarArquivo _salvar;
   final SalvarArquivoTipo _salvarArquivo;
 
-  /// Entrega um arquivo qualquer (anexo baixado, ZIP).
+  /// Entrega um arquivo qualquer (anexo aberto pela anotação).
   Future<String?> arquivo(BuildContext context, Uint8List bytes, String nome,
       {String tipo = 'application/octet-stream'}) async {
     final onde = await _salvarArquivo(bytes, nome, tipo);
@@ -52,54 +70,71 @@ class ExportadorPdf {
     return onde;
   }
 
-  /// ZIP com a lista em PDF, um PDF por publicação (com anotação), o
-  /// documento original de cada uma (pasta `originais/`) e os anexos.
-  /// Original ou anexo que não der para baixar fica de fora e é avisado.
+  /// Baixa direto para o aparelho (pasta Downloads no celular), sem a aba
+  /// de compartilhar, e oferece "Abrir". [aviso] recebe onde ficou.
+  Future<String?> baixar(BuildContext context, List<int> bytes, String nome,
+      {String tipo = 'application/octet-stream',
+      String Function(String onde)? aviso}) async {
+    final r = await _baixarArquivo(bytes, nome, tipo);
+    if (!context.mounted) return r?.onde;
+    if (r == null) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      return null;
+    }
+    final abrir = r.abrir;
+    mostrarAviso(
+      context,
+      aviso?.call(r.onde) ?? 'Baixado em ${r.onde}',
+      rotuloAcao: abrir == null ? null : 'Abrir',
+      acao: abrir == null ? null : () => abrir(),
+    );
+    return r.onde;
+  }
+
+  /// ZIP só com os documentos originais (PDF oficial do Diário), cada um
+  /// nomeado com o título e o número do processo
+  /// ([nomeArquivoOriginal]). O ZIP leva a data e o horário ([nomeZip]). Original que não der para baixar fica de fora
+  /// e é avisado. [subtitulo] e [baixarAnexo] ficam por compatibilidade.
   Future<void> zip(BuildContext context,
       {required String titulo,
       String subtitulo = '',
       required List<Publicacao> publicacoes,
-      required BaixarAnexo baixarAnexo,
+      BaixarAnexo? baixarAnexo,
       BaixarOriginal? baixarOriginal}) async {
-    mostrarAviso(context, 'Preparando o ZIP, patrão...');
-    var anexosFora = 0;
+    if (baixarOriginal == null) {
+      mostrarAviso(context,
+          'Os documentos originais precisam do servidor, chefe.', erro: true);
+      return;
+    }
+    mostrarAviso(context, 'Baixando os documentos originais, patrão...');
     var originaisFora = 0;
     try {
-      final pdf = await PdfPublicacoes.carregar();
       final zip = Archive();
-      final base = PdfPublicacoes.nomeArquivo(titulo).replaceAll('.pdf', '');
-      zip.addFile(ArchiveFile.bytes('$base/00-lista.pdf',
-          await pdf.lista(titulo: titulo, subtitulo: subtitulo, publicacoes: publicacoes)));
+      final base = nomeZip(DateTime.now());
+      final usados = <String>{};
       for (final p in publicacoes) {
-        final nomePdf = PdfPublicacoes.nomeArquivoPublicacao(p);
-        zip.addFile(ArchiveFile.bytes('$base/$nomePdf', await pdf.publicacao(p)));
-        final pasta = nomePdf.replaceAll('.pdf', '');
-        if (baixarOriginal != null) {
-          try {
-            final bytes = await baixarOriginal(p);
-            zip.addFile(ArchiveFile.bytes('$base/originais/$nomePdf', bytes));
-          } catch (_) {
-            originaisFora++;
-          }
+        try {
+          final bytes = await baixarOriginal(p);
+          zip.addFile(ArchiveFile.bytes(
+              '$base/${nomeUnico(nomeArquivoOriginal(p), usados)}', bytes));
+        } catch (_) {
+          originaisFora++;
         }
-        for (final a in p.anexos) {
-          try {
-            final bytes = await baixarAnexo(p, a);
-            zip.addFile(ArchiveFile.bytes('$base/anexos/$pasta/${a.id}-${a.nome}', bytes));
-          } catch (_) {
-            anexosFora++;
-          }
-        }
+      }
+      if (!context.mounted) return;
+      if (zip.isEmpty) {
+        mostrarAviso(
+            context,
+            publicacoes.length == 1
+                ? 'O PJe não entregou o documento original desta publicação.'
+                : 'O PJe não entregou nenhum dos documentos originais.',
+            erro: true);
+        return;
       }
       final bytes = ZipEncoder().encodeBytes(zip);
-      if (!context.mounted) return;
-      final onde = await _salvarArquivo(bytes, '$base.zip', 'application/zip');
-      if (!context.mounted) return;
-      if (onde == null) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      } else {
-        mostrarAviso(context, textoZipPronto(onde, anexosFora, originaisFora));
-      }
+      await baixar(context, bytes, '$base.zip',
+          tipo: 'application/zip',
+          aviso: (onde) => textoZipPronto(onde, 0, originaisFora));
     } catch (_) {
       if (context.mounted) {
         mostrarAviso(context, 'Não foi possível gerar o ZIP.', erro: true);
@@ -115,7 +150,13 @@ class ExportadorPdf {
     try {
       final pdf = await PdfPublicacoes.carregar();
       final bytes = Uint8List.fromList(await gerar(pdf));
-      final onde = await (baixar ? _baixar : _salvar)(bytes, nome);
+      if (!context.mounted) return;
+      if (baixar && _baixar == null) {
+        await this.baixar(context, bytes, nome,
+            tipo: 'application/pdf', aviso: (onde) => 'PDF baixado em $onde');
+        return;
+      }
+      final onde = await (baixar ? _baixar! : _salvar)(bytes, nome);
       if (!context.mounted) return;
       if (onde == null) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -165,4 +206,41 @@ String textoZipPronto(String onde, int anexosFora, int originaisFora) {
     if (anexosFora > 1) '$anexosFora anexos ficaram de fora (precisa de internet)',
   ];
   return fora.isEmpty ? 'ZIP pronto: $onde' : 'ZIP pronto: $onde. ${fora.join('; ')}.';
+}
+
+/// Nome do documento original: título e número do processo, ex.
+/// "Intimação - Despacho - 0001234-56.2026.8.26.0100.pdf". Sem os
+/// caracteres que o Windows não aceita.
+String nomeArquivoOriginal(Publicacao p) {
+  final titulo = p.titulo.isEmpty ? 'Publicação' : p.titulo;
+  final processo = p.processo.isNotEmpty ? p.processo : 'id ${p.id}';
+  final nome = '$titulo - $processo'
+      .replaceAll(' · ', ' - ')
+      .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '-')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  final curto = nome.length > 150 ? nome.substring(0, 150).trim() : nome;
+  return '$curto.pdf';
+}
+
+/// [nome] ou "nome (2).pdf", "nome (3).pdf"... se já foi usado no ZIP.
+String nomeUnico(String nome, Set<String> usados) {
+  var n = 1;
+  var candidato = nome;
+  final ponto = nome.lastIndexOf('.');
+  final base = ponto < 0 ? nome : nome.substring(0, ponto);
+  final ext = ponto < 0 ? '' : nome.substring(ponto);
+  while (!usados.add(candidato.toLowerCase())) {
+    n++;
+    candidato = '$base ($n)$ext';
+  }
+  return candidato;
+}
+
+/// Nome do ZIP (sem ".zip"): data e horário em que foi gerado, ex.
+/// "11-12-2026 20h13" (sem ":" e "/", que o Windows não aceita).
+String nomeZip(DateTime quando) {
+  String d(int n) => n.toString().padLeft(2, '0');
+  return '${d(quando.day)}-${d(quando.month)}-${quando.year} '
+      '${d(quando.hour)}h${d(quando.minute)}';
 }

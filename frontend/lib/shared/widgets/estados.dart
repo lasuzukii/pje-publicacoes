@@ -129,7 +129,13 @@ class LarguraLimitada extends StatelessWidget {
   );
 }
 
-void mostrarAviso(BuildContext context, String texto, {bool erro = false}) {
+void mostrarAviso(
+  BuildContext context,
+  String texto, {
+  bool erro = false,
+  String? rotuloAcao,
+  VoidCallback? acao,
+}) {
   final m = ScaffoldMessenger.of(context);
   m.hideCurrentSnackBar();
   m.showSnackBar(
@@ -137,6 +143,9 @@ void mostrarAviso(BuildContext context, String texto, {bool erro = false}) {
       content: Text(Voz.tratar(texto)),
       behavior: SnackBarBehavior.floating,
       backgroundColor: erro ? Theme.of(context).colorScheme.error : null,
+      action: acao == null || rotuloAcao == null
+          ? null
+          : SnackBarAction(label: rotuloAcao, onPressed: acao),
     ),
   );
 }

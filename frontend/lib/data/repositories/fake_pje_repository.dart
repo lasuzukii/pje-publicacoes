@@ -98,6 +98,55 @@ class FakePjeRepository implements PjeRepository {
 
   /// Autor das anotações novas. Sem login, usa o nome do perfil.
   AutorAnotacao? autor;
+
+  /// Menções com @ recebidas nas anotações (ids de conta), para os testes.
+  final List<String> mencoes = [];
+
+  /// Perfil do escritório (diferente de [perfilId]) que tem a publicação.
+  _PerfilFake? _colegaCom(int perfilId, int publicacaoId) {
+    for (final p in _perfis.values) {
+      if (p.dados.id != perfilId && p.vinculos.containsKey(publicacaoId)) {
+        return p;
+      }
+    }
+    return null;
+  }
+
+  /// Ids dos perfis (todos os do repositório = um escritório) que têm a
+  /// publicação.
+  List<int> _donos(int publicacaoId) => [
+    for (final p in _perfis.values)
+      if (p.vinculos.containsKey(publicacaoId)) p.dados.id,
+  ]..sort();
+
+  /// A publicação vista por [perfilId]: com as marcas dele, ou (se for só de
+  /// um colega) sem marcas e com as anotações do colega.
+  Publicacao _vistaDoEscritorio(Publicacao pub, int perfilId) {
+    final p = _perfil(perfilId);
+    if (p.vinculos.containsKey(pub.id)) {
+      return _comVinculo(pub, p).copyWith(perfisEscritorio: _donos(pub.id));
+    }
+    final colega = _colegaCom(perfilId, pub.id);
+    if (colega == null) return pub.copyWith(salva: false);
+    final dela = _comVinculo(pub, colega);
+    return dela.copyWith(
+      lida: false,
+      favorita: false,
+      salva: false,
+      pastas: const [],
+      perfisEscritorio: _donos(pub.id),
+    );
+  }
+
+  /// Vínculo onde mexer numa anotação: o do perfil, ou o do colega que tem
+  /// a publicação (as anotações são do escritório).
+  _Vinculo _vinculoDaAnotacao(int perfilId, int publicacaoId) {
+    final v = _perfil(perfilId).vinculos[publicacaoId];
+    if (v != null) return v;
+    final colega = _colegaCom(perfilId, publicacaoId);
+    return _vinculoOu404(colega ?? _perfil(perfilId), publicacaoId);
+  }
+
   int _proximaAnotacao = 1;
 
   /// Quantas vezes cada operação foi chamada (útil nos testes).
@@ -277,9 +326,7 @@ class FakePjeRepository implements PjeRepository {
       salva: true,
       pastas: v.pastas.toList()..sort(),
       anexos: anexos,
-      anotacoes: [
-        for (final a in v.anotacoes.reversed) _anotacao(a, anexos),
-      ],
+      anotacoes: [for (final a in v.anotacoes.reversed) _anotacao(a, anexos)],
     );
   }
 
@@ -328,8 +375,9 @@ class FakePjeRepository implements PjeRepository {
   Future<Anotacao> criarAnotacao(
     int perfilId,
     int publicacaoId,
-    String texto,
-  ) => _executar('criarAnotacao', () {
+    String texto, {
+    List<String> mencoes = const [],
+  }) => _executar('criarAnotacao', () {
     final p = _perfil(perfilId);
     if (servidorAntigo || _universo[publicacaoId] == null) {
       throw const ApiException(
@@ -338,7 +386,11 @@ class FakePjeRepository implements PjeRepository {
         status: 404,
       );
     }
-    final v = p.vinculos.putIfAbsent(publicacaoId, _Vinculo.new);
+    this.mencoes.addAll(mencoes);
+    final v =
+        p.vinculos[publicacaoId] ??
+        _colegaCom(perfilId, publicacaoId)?.vinculos[publicacaoId] ??
+        p.vinculos.putIfAbsent(publicacaoId, _Vinculo.new);
     _migrarNota(v);
     final a = _AnotacaoFake(
       _proximaAnotacao++,
@@ -355,9 +407,11 @@ class FakePjeRepository implements PjeRepository {
     int perfilId,
     int publicacaoId,
     int anotacaoId,
-    String texto,
-  ) => _executar('editarAnotacao', () {
-    final v = _vinculoOu404(_perfil(perfilId), publicacaoId);
+    String texto, {
+    List<String> mencoes = const [],
+  }) => _executar('editarAnotacao', () {
+    this.mencoes.addAll(mencoes);
+    final v = _vinculoDaAnotacao(perfilId, publicacaoId);
     final a = _anotacaoOu404(v, anotacaoId);
     a
       ..texto = texto.trim()
@@ -371,7 +425,7 @@ class FakePjeRepository implements PjeRepository {
     int publicacaoId,
     int anotacaoId,
   ) => _executar('excluirAnotacao', () {
-    final v = _vinculoOu404(_perfil(perfilId), publicacaoId);
+    final v = _vinculoDaAnotacao(perfilId, publicacaoId);
     final a = _anotacaoOu404(v, anotacaoId);
     v.anexos.removeWhere((x) => a.anexos.contains(x.$1.id));
     v.anotacoes.remove(a);
@@ -395,7 +449,7 @@ class FakePjeRepository implements PjeRepository {
   Future<Saude> saude({bool verificarPje = false}) => _executar(
     'saude',
     () => Saude(
-      versao: '1.2.0 (demonstração)',
+      versao: '1.3.0 (demonstração)',
       horaServidor: DateTime.now(),
       fuso: 'America/Sao_Paulo',
       emailAtivo: true,
@@ -490,6 +544,19 @@ class FakePjeRepository implements PjeRepository {
       throw _invalido('A data inicial deve ser antes da final.');
     }
     final p = _perfil(perfilId);
+    if (f.escritorio || f.advogados.isNotEmpty) {
+      final alvo = f.advogados.isEmpty ? _perfis.keys.toSet() : f.advogados;
+      final ids = <int>{
+        for (final x in _perfis.values)
+          if (alvo.contains(x.dados.id)) ...x.vinculos.keys,
+      };
+      return filtrarEPaginar(
+        [for (final id in ids) _vistaDoEscritorio(_universo[id]!, perfilId)],
+        f,
+        pagina: pagina,
+        itensPorPagina: itensPorPagina,
+      );
+    }
     return filtrarEPaginar(
       [for (final id in p.vinculos.keys) _comVinculo(_universo[id]!, p)],
       f,
@@ -503,14 +570,16 @@ class FakePjeRepository implements PjeRepository {
       _executar('obterPublicacao', () {
         final p = _perfil(perfilId);
         final pub = _universo[publicacaoId];
-        if (pub == null || !p.vinculos.containsKey(publicacaoId)) {
+        if (pub == null ||
+            (!p.vinculos.containsKey(publicacaoId) &&
+                _colegaCom(perfilId, publicacaoId) == null)) {
           throw const ApiException(
             CodigosErro.naoEncontrado,
             MensagensErro.naoEncontrado,
             status: 404,
           );
         }
-        return _comVinculo(pub, p);
+        return _vistaDoEscritorio(pub, perfilId);
       });
 
   @override

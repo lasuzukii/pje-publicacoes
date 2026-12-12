@@ -182,17 +182,19 @@ class HttpPjeRepository implements PjeRepository {
 
   @override
   Future<Anotacao> criarAnotacao(
-          int perfilId, int publicacaoId, String texto) async =>
+          int perfilId, int publicacaoId, String texto,
+          {List<String> mencoes = const []}) async =>
       Anotacao.fromJson(_mapa(await _api.post(
           '${_pub(perfilId, publicacaoId)}/anotacoes',
-          corpo: {'texto': texto})));
+          corpo: {'texto': texto, if (mencoes.isNotEmpty) 'mencoes': mencoes})));
 
   @override
   Future<Anotacao> editarAnotacao(int perfilId, int publicacaoId,
-          int anotacaoId, String texto) async =>
+          int anotacaoId, String texto,
+          {List<String> mencoes = const []}) async =>
       Anotacao.fromJson(_mapa(await _api.patch(
           '${_pub(perfilId, publicacaoId)}/anotacoes/$anotacaoId',
-          corpo: {'texto': texto})));
+          corpo: {'texto': texto, if (mencoes.isNotEmpty) 'mencoes': mencoes})));
 
   @override
   Future<void> excluirAnotacao(
