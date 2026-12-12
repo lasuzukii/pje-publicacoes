@@ -50,16 +50,20 @@ abstract final class Ajudas {
   ];
 
   static const perfil = [
-    'Aqui ficam os seus dados e os meus, chefe. Toque na minha foto para '
-        'mudar meu desenho ou minha cor.',
-    'Eu leio o Diário sozinho. Aqui dá para eu reler um período maior.',
+    'Aqui ficam as configurações, chefe. Em Conta: o advogado aberto, a sua '
+        'conta e "Adicionar conta", para trocar de e-mail com um toque.',
+    'Em Monitorar advogados você acompanha vários advogados com o mesmo '
+        'e-mail. Em Personalização você escolhe o meu desenho e a minha cor.',
+    'Eu leio o Diário sozinho. Na aba Conta dá para eu reler um período '
+        'maior.',
     'Todo dia, no horário escolhido, mando por e-mail tudo o que saiu desde o '
         'último e-mail.',
   ];
 
   static const detalhe = [
-    'Aqui ficam os dados da publicação, patrão.',
-    'Ligue Documento original para ler a publicação no documento oficial, do '
+    'Na aba Publicação ficam os dados, os itens que abrem e o texto, '
+        'patrão. O botão ao lado do número do processo copia ele.',
+    'Na aba Documento original você lê a publicação no documento oficial, do '
         'jeitinho que saiu.',
     'Em Exportar você compartilha ou baixa o PDF completo, com anotação e '
         'anexos, ou manda só o link.',

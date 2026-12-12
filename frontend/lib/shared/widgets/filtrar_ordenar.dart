@@ -137,7 +137,8 @@ class EscolhaAdvogado {
   final ValueChanged<int?> aoEscolher;
 }
 
-/// Janela "Filtrar": advogado (em escritório), categorias, período,
+/// Janela "Filtrar": escritório (quem está em mais de um), advogado (em
+/// escritório), categorias, período,
 /// tribunal e não lidas.
 /// [semTribunalEPeriodo] esconde o que não se aplica (ex.: na busca Geral,
 /// que já tem esses campos no formulário). Devolve o filtro novo.
@@ -147,6 +148,7 @@ Future<FiltroPublicacoes?> abrirFiltrar(
   bool semTribunalEPeriodo = false,
   bool mostrarNaoLidas = true,
   EscolhaAdvogado? advogado,
+  EscolhaAdvogado? escritorio,
 }) => showModalBottomSheet<FiltroPublicacoes>(
   context: context,
   showDragHandle: true,
@@ -157,6 +159,7 @@ Future<FiltroPublicacoes?> abrirFiltrar(
     semTribunalEPeriodo: semTribunalEPeriodo,
     mostrarNaoLidas: mostrarNaoLidas,
     advogado: advogado,
+    escritorio: escritorio,
   ),
 );
 
@@ -166,11 +169,15 @@ class _JanelaFiltrar extends StatefulWidget {
     required this.semTribunalEPeriodo,
     required this.mostrarNaoLidas,
     this.advogado,
+    this.escritorio,
   });
   final FiltroPublicacoes atual;
   final bool semTribunalEPeriodo;
   final bool mostrarNaoLidas;
   final EscolhaAdvogado? advogado;
+
+  /// Escritório aberto (sempre um; não sai no "Limpar").
+  final EscolhaAdvogado? escritorio;
 
   @override
   State<_JanelaFiltrar> createState() => _JanelaFiltrarState();
@@ -179,6 +186,7 @@ class _JanelaFiltrar extends StatefulWidget {
 class _JanelaFiltrarState extends State<_JanelaFiltrar> {
   late FiltroPublicacoes _f = widget.atual;
   late int? _advogado = widget.advogado?.escolhido;
+  late int? _escritorio = widget.escritorio?.escolhido;
 
   Future<void> _periodo() async {
     final r = await escolherPeriodo(context, inicio: _f.inicio, fim: _f.fim);
@@ -203,7 +211,10 @@ class _JanelaFiltrarState extends State<_JanelaFiltrar> {
   });
 
   void _aplicar() {
-    widget.advogado?.aoEscolher(_advogado);
+    widget.escritorio?.aoEscolher(_escritorio);
+    widget.advogado?.aoEscolher(
+      _escritorio == widget.escritorio?.escolhido ? _advogado : null,
+    );
     Navigator.pop(context, _f);
   }
 
@@ -226,7 +237,28 @@ class _JanelaFiltrarState extends State<_JanelaFiltrar> {
                 children: [
                   Text('Filtrar', style: tema.textTheme.titleLarge),
                   const SizedBox(height: 12),
-                  if (widget.advogado case final a?) ...[
+                  if (widget.escritorio case final e?) ...[
+                    Text('Escritório', style: tema.textTheme.titleSmall),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      key: const Key('filtro-escritorio'),
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final o in e.opcoes)
+                          ChoiceChip(
+                            key: o.chave,
+                            label: Text(o.nome),
+                            selected: _escritorio == o.id,
+                            onSelected: (_) =>
+                                setState(() => _escritorio = o.id),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  if (widget.advogado case final a?
+                      when _escritorio == widget.escritorio?.escolhido) ...[
                     Text('Advogado', style: tema.textTheme.titleSmall),
                     const SizedBox(height: 8),
                     Wrap(

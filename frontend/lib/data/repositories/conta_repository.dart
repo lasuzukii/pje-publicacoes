@@ -8,6 +8,12 @@ abstract interface class ContaRepository {
   Future<Conta> obter();
   Future<Conta> atualizar({String? nome, int? perfilId, bool mudarPerfil});
   Future<Conta> atualizarEscritorio({String? nome, String? tipo});
+
+  /// Cria um escritório com a pessoa como dona e abre ele.
+  Future<Conta> criarEscritorio(String nome);
+
+  /// Abre outro dos escritórios da pessoa.
+  Future<Conta> abrirEscritorio(int id);
   Future<List<Convite>> listarConvites();
   Future<Convite> convidar(String email);
   Future<void> cancelarConvite(int id);
@@ -60,6 +66,16 @@ class HttpContaRepository implements ContaRepository {
           ),
         ),
       );
+
+  @override
+  Future<Conta> criarEscritorio(String nome) async => Conta.fromJson(
+    _mapa(await _api.post('/conta/escritorios', corpo: {'nome': nome})),
+  );
+
+  @override
+  Future<Conta> abrirEscritorio(int id) async => Conta.fromJson(
+    _mapa(await _api.put('/conta/escritorio-aberto', corpo: {'id': id})),
+  );
 
   @override
   Future<List<Convite>> listarConvites() async => [
@@ -132,16 +148,44 @@ class FakeContaRepository implements ContaRepository {
   int importados = 0;
   int _proximo = 1;
 
+  /// Escritório aberto e os outros da pessoa (os testes põem aqui).
+  int idAberto = 1;
+  String papel = 'dono';
+  final List<EscritorioDaConta> outrosEscritorios = [];
+  int _proximoEscritorio = 100;
+
   /// Menções recebidas (os testes põem aqui).
   final List<Notificacao> notificacoes = [];
 
-  Membro get _eu =>
-      Membro(id: id, nome: nome, email: email, perfilId: perfilId);
+  Membro get _eu => Membro(
+    id: id,
+    nome: nome,
+    email: email,
+    perfilId: perfilId,
+    papel: papel,
+  );
+
+  EscritorioDaConta get _aberto => EscritorioDaConta(
+    id: idAberto,
+    nome: nomeEscritorio,
+    tipo: tipo,
+    papel: papel,
+    aberto: true,
+  );
+
+  void _guardarAberto() {
+    if (tipo != 'individual') outrosEscritorios.add(_aberto);
+  }
 
   Conta get _conta => Conta(
     eu: _eu,
+    escritorios: [
+      _aberto,
+      for (final e in outrosEscritorios)
+        EscritorioDaConta(id: e.id, nome: e.nome, tipo: e.tipo, papel: e.papel),
+    ],
     escritorio: Escritorio(
-      id: 1,
+      id: idAberto,
       nome: nomeEscritorio,
       tipo: tipo,
       membros: [_eu, ...outros],
@@ -168,6 +212,39 @@ class FakeContaRepository implements ContaRepository {
   Future<Conta> atualizarEscritorio({String? nome, String? tipo}) async {
     if (nome != null) nomeEscritorio = nome;
     if (tipo != null) this.tipo = tipo;
+    return _conta;
+  }
+
+  @override
+  Future<Conta> criarEscritorio(String nome) async {
+    if (tipo != 'individual') {
+      _guardarAberto();
+      idAberto = _proximoEscritorio++;
+      outros.clear();
+      perfilId = null;
+    }
+    nomeEscritorio = nome;
+    tipo = 'escritorio';
+    papel = 'dono';
+    return _conta;
+  }
+
+  @override
+  Future<Conta> abrirEscritorio(int id) async {
+    final i = outrosEscritorios.indexWhere((e) => e.id == id);
+    if (i < 0) {
+      throw const ApiException(
+        CodigosErro.naoEncontrado,
+        'Escritório não encontrado.',
+      );
+    }
+    final alvo = outrosEscritorios.removeAt(i);
+    _guardarAberto();
+    idAberto = alvo.id;
+    nomeEscritorio = alvo.nome;
+    tipo = alvo.tipo;
+    papel = alvo.papel;
+    outros.clear();
     return _conta;
   }
 
@@ -201,8 +278,15 @@ class FakeContaRepository implements ContaRepository {
         'Convite não encontrado para o seu e-mail. Confira o código.',
       );
     }
+    _guardarAberto();
+    if (tipo != 'individual') {
+      idAberto = _proximoEscritorio++;
+      outros.clear();
+      perfilId = null;
+    }
     nomeEscritorio = c.first.escritorio;
     tipo = 'escritorio';
+    papel = 'membro';
     recebidos.clear();
     return _conta;
   }

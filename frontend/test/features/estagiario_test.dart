@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pje_publicacoes/core/estagiarios.dart';
 import 'package:pje_publicacoes/data/models/perfil.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
-import 'package:pje_publicacoes/shared/widgets/escolha_estagiario.dart';
 
 import '../helpers.dart';
 
@@ -85,7 +84,7 @@ void main() {
         final repo = FakePjeRepository();
         final sessao = await montarApp(tester, repo: repo);
         await irPara(tester, 'Perfil');
-        await tocarVisivel(tester, find.byKey(const Key('perfil-estagiario')));
+        await abrirAbaDoPerfil(tester, 'perfil-aba-personalizacao');
 
         expect(find.byKey(const Key('estagiario-nome')), findsNothing);
         expect(find.byType(TextField), findsNothing);
@@ -94,12 +93,10 @@ void main() {
         await tocarVisivel(
           tester,
           find.byKey(const Key('estagiario-icone-trancas')),
-          pagina: EscolherEstagiarioPage,
         );
         await tocarVisivel(
           tester,
           find.byKey(const Key('estagiario-cor-vinho')),
-          pagina: EscolherEstagiarioPage,
         );
         expect(
           find.textContaining('Eu sou a Digníssima Estagiária'),
@@ -109,7 +106,6 @@ void main() {
         await tocarVisivel(
           tester,
           find.byKey(const Key('estagiario-salvar')),
-          pagina: EscolherEstagiarioPage,
         );
 
         expect(
@@ -123,13 +119,7 @@ void main() {
         expect(perfis.first.estagiario.icone.id, 'trancas');
         final contexto = tester.element(find.byType(Scaffold).first);
         expect(Theme.of(contexto).colorScheme.primary, CorEstagiario.vinho.cor);
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('perfil-cartao-estagiario')),
-            matching: find.text('Digníssima Estagiária'),
-          ),
-          findsOneWidget,
-        );
+        expect(find.text('Sua Digníssima Estagiária'), findsWidgets);
       },
     );
   });

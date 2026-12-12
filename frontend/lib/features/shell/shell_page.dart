@@ -189,7 +189,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
                 labelType: NavigationRailLabelType.all,
                 leading: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: const FotoEstagiarioEditavel(tamanho: 48),
+                  child: const FotoEstagiario(tamanho: 48),
                 ),
                 destinations: [
                   for (final (icone, sel, rotulo) in destinos)

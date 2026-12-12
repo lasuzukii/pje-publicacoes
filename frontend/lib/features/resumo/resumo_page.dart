@@ -363,7 +363,7 @@ class _Cabecalho extends StatelessWidget {
             ),
           ),
           FalaEstagiario(
-            foto: const FotoEstagiarioEditavel(tamanho: 48),
+            foto: const FotoEstagiario(tamanho: 48),
             tamanhoFoto: 48,
             grande: true,
             titulo: Voz.saudacao(

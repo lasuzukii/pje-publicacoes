@@ -1,11 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/erros.dart';
 import '../../core/estagiarios.dart';
 import '../../core/tema.dart';
 import '../../features/sessao/sessao_controller.dart';
-import 'estados.dart';
 
 /// "Escolha seu estagiário": prévia, desenho e cor principal. O nome é fixo
 /// ("Digníssimo Estagiário" / "Digníssima Estagiária").
@@ -222,123 +220,61 @@ class _OpcaoRedonda extends StatelessWidget {
   }
 }
 
-/// Tela "Seu estagiário" (aberta pelo Perfil): muda desenho e cor.
-class EscolherEstagiarioPage extends StatefulWidget {
-  const EscolherEstagiarioPage({super.key});
+/// Foto do estagiário (menu lateral e Últimas 24h). Tocar mostra a foto
+/// grande com o nome; o desenho e a cor mudam só no Perfil, aba
+/// Personalização.
+class FotoEstagiario extends StatelessWidget {
+  const FotoEstagiario({super.key, this.tamanho = 48});
+  final double tamanho;
 
-  @override
-  State<EscolherEstagiarioPage> createState() => _EscolherEstagiarioPageState();
-}
-
-class _EscolherEstagiarioPageState extends State<EscolherEstagiarioPage> {
-  late Estagiario _valor = context.read<SessaoController>().estagiario;
-  bool _salvando = false;
-
-  Future<void> _salvar() async {
-    final sessao = context.read<SessaoController>();
-    final nav = Navigator.of(context);
-    setState(() => _salvando = true);
-    try {
-      await sessao.escolherEstagiario(_valor);
-      if (!mounted) return;
-      mostrarAviso(context, '${_valor.titulo} às suas ordens, chefe.');
-      nav.pop();
-    } on ApiException catch (e) {
-      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
-    } finally {
-      if (mounted) setState(() => _salvando = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Seu estagiário')),
-      body: LarguraLimitada(
-        largura: 560,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(
-              'Escolha seu estagiário',
-              style: tema.textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Escolha o desenho e a cor. Dá para mudar quando quiser.',
-            ),
-            const SizedBox(height: 16),
-            MontarEstagiario(
-              valor: _valor,
-              aoMudar: (e) => setState(() => _valor = e),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              key: const Key('estagiario-salvar'),
-              style: FilledButton.styleFrom(
-                backgroundColor: _valor.cor,
-                foregroundColor: Colors.white,
-                minimumSize: const Size.fromHeight(48),
+  static Future<void> ampliar(BuildContext context) {
+    final e = context.read<SessaoController>().estagiario;
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        key: const Key('foto-estagiario-grande'),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              RostoEstagiario(e, tamanho: 220),
+              const SizedBox(height: 16),
+              Text(
+                e.nome,
+                textAlign: TextAlign.center,
+                style: Theme.of(ctx).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-              onPressed: _salvando ? null : _salvar,
-              child: const Text('Salvar'),
-            ),
-          ],
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Fechar'),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
-}
-
-/// Foto do estagiário que abre "Seu estagiário" ao tocar (desenho e cor).
-class FotoEstagiarioEditavel extends StatelessWidget {
-  const FotoEstagiarioEditavel({super.key, this.tamanho = 48});
-  final double tamanho;
-
-  static void abrir(BuildContext context) => Navigator.of(context)
-      .push(MaterialPageRoute(builder: (_) => const EscolherEstagiarioPage()));
 
   @override
   Widget build(BuildContext context) {
     final e = context.watch<SessaoController>().estagiario;
-    final tema = Theme.of(context);
     return Tooltip(
-      message: 'Editar estagiário',
+      message: e.titulo,
       child: Semantics(
         button: true,
-        label: '${e.titulo}. Toque para editar.',
+        label: '${e.titulo}. Toque para ver a foto.',
         excludeSemantics: true,
         child: InkResponse(
           key: const Key('foto-estagiario'),
-          onTap: () => abrir(context),
+          onTap: () => ampliar(context),
           radius: tamanho / 2 + 6,
           child: SizedBox.square(
             dimension: tamanho < 48 ? 48 : tamanho,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                RostoEstagiario(e, tamanho: tamanho),
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    width: 18,
-                    height: 18,
-                    decoration: BoxDecoration(
-                      color: tema.colorScheme.primary,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 1.5),
-                    ),
-                    child: const Icon(
-                      Icons.edit,
-                      size: 10,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            child: Center(child: RostoEstagiario(e, tamanho: tamanho)),
           ),
         ),
       ),

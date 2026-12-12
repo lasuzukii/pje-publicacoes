@@ -86,9 +86,22 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     final s = _sessao;
     final antes = _advogado;
     var escolhido = _advogado;
+    final escritorios = s.conta?.escritoriosDeVerdade ?? const [];
+    final escritorioAntes = s.conta?.escritorio.id;
+    var escritorio = escritorioAntes;
     final f = await abrirFiltrar(
       context,
       _filtro,
+      escritorio: escritorios.length > 1
+          ? EscolhaAdvogado(
+              opcoes: [
+                for (final e in escritorios)
+                  OpcaoAdvogado(e.id, e.nome, ValueKey('escritorio-${e.id}')),
+              ],
+              escolhido: escritorioAntes,
+              aoEscolher: (id) => escritorio = id,
+            )
+          : null,
       advogado: s.temColegas
           ? EscolhaAdvogado(
               opcoes: opcoesDeAdvogado(s),
@@ -98,7 +111,18 @@ class _PublicacoesPageState extends State<PublicacoesPage>
           : null,
     );
     if (f == null || !mounted) return;
-    if (escolhido != antes) setState(() => _advogado = escolhido);
+    if (escritorio != null && escritorio != escritorioAntes) {
+      // Outro escritório: os perfis e os colegas mudam.
+      setState(() => _advogado = null);
+      try {
+        await s.abrirEscritorio(escritorio!);
+      } on ApiException catch (e) {
+        if (mounted) mostrarAviso(context, e.mensagem, erro: true);
+      }
+      if (!mounted) return;
+    } else if (escolhido != antes) {
+      setState(() => _advogado = escolhido);
+    }
     _aplicar(f);
   }
 
