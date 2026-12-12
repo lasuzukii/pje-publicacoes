@@ -28,8 +28,8 @@ def notificar_mencoes(conn: sqlite3.Connection, *, escritorio_id: int | None, au
         uid = m.removeprefix("u_")
         if not uid.isdigit() or m == autor_id:
             continue
-        r = conn.execute("SELECT id FROM usuarios WHERE id=? AND escritorio_id=?", (int(uid), escritorio_id)
-                         ).fetchone()
+        r = conn.execute("SELECT usuario_id AS id FROM participacoes WHERE usuario_id=? AND escritorio_id=?",
+                         (int(uid), escritorio_id)).fetchone()
         if r is None:
             continue
         cur = conn.execute(

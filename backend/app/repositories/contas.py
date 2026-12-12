@@ -32,6 +32,7 @@ def entrar_usuario(conn: sqlite3.Connection, *, sub: str, email: str, nome: str,
             " VALUES (?,?,?,?,?, 'dono', ?, ?)",
             (sub, email, nome, foto_url, esc, agora, agora),
         )
+        _guardar_participacao(conn, int(cur.lastrowid))  # type: ignore[arg-type]
         conn.commit()
         return obter_usuario(conn, int(cur.lastrowid))  # type: ignore[arg-type,return-value]
     conn.execute(
@@ -41,6 +42,48 @@ def entrar_usuario(conn: sqlite3.Connection, *, sub: str, email: str, nome: str,
     )
     conn.commit()
     return obter_usuario(conn, r["id"])  # type: ignore[return-value]
+
+
+def _guardar_participacao(conn: sqlite3.Connection, usuario_id: int) -> None:
+    """Copia o escritório aberto agora (usuarios) para a lista de escritórios da pessoa."""
+    conn.execute(
+        "INSERT INTO participacoes (usuario_id, escritorio_id, papel, perfil_id)"
+        " SELECT id, escritorio_id, papel, perfil_id FROM usuarios WHERE id=?"
+        " ON CONFLICT (usuario_id, escritorio_id) DO UPDATE SET papel=excluded.papel, perfil_id=excluded.perfil_id",
+        (usuario_id,))
+
+
+def participa(conn: sqlite3.Connection, usuario_id: int, escritorio_id: int) -> bool:
+    return conn.execute("SELECT 1 FROM participacoes WHERE usuario_id=? AND escritorio_id=?",
+                        (usuario_id, escritorio_id)).fetchone() is not None
+
+
+def abrir_escritorio(conn: sqlite3.Connection, usuario_id: int, escritorio_id: int, guardar: bool = True) -> None:
+    """Passa a pessoa para outro dos escritórios dela (o app mostra os perfis e colegas de lá)."""
+    if guardar:
+        _guardar_participacao(conn, usuario_id)
+    r = conn.execute("SELECT * FROM participacoes WHERE usuario_id=? AND escritorio_id=?",
+                     (usuario_id, escritorio_id)).fetchone()
+    conn.execute("UPDATE usuarios SET escritorio_id=?, papel=?, perfil_id=? WHERE id=?",
+                 (escritorio_id, r["papel"], r["perfil_id"], usuario_id))
+    conn.commit()
+
+
+def criar_escritorio(conn: sqlite3.Connection, usuario_id: int, nome: str, agora: str) -> None:
+    """Escritório novo, com a pessoa como dona. Uma conta individual só dela vira o escritório (leva os perfis)."""
+    u = obter_usuario(conn, usuario_id)
+    assert u is not None
+    esc = conn.execute("SELECT tipo FROM escritorios WHERE id=?", (u["escritorio_id"],)).fetchone()
+    sozinha = conn.execute("SELECT COUNT(*) FROM participacoes WHERE escritorio_id=? AND usuario_id<>?",
+                           (u["escritorio_id"], usuario_id)).fetchone()[0] == 0
+    if esc["tipo"] == "individual" and u["papel"] == "dono" and sozinha:
+        atualizar_escritorio(conn, u["escritorio_id"], nome, "escritorio")
+        return
+    novo = _novo_escritorio(conn, nome, agora, "escritorio")
+    _guardar_participacao(conn, usuario_id)
+    conn.execute("UPDATE usuarios SET escritorio_id=?, papel='dono', perfil_id=NULL WHERE id=?", (novo, usuario_id))
+    _guardar_participacao(conn, usuario_id)
+    conn.commit()
 
 
 def perfil_do_escritorio(conn: sqlite3.Connection, perfil_id: int, escritorio_id: int | None) -> bool:
@@ -59,15 +102,30 @@ def _membro(r: sqlite3.Row) -> dict[str, Any]:
             "papel": r["papel"], "perfil_id": r["perfil_id"]}
 
 
+def membros_do_escritorio(conn: sqlite3.Connection, escritorio_id: int) -> list[dict[str, Any]]:
+    """Todas as pessoas do escritório, com o papel e a OAB que têm nele (mesmo quem está com outro aberto)."""
+    return [_membro(r) for r in conn.execute(
+        "SELECT u.id, u.nome, u.email, u.foto_url, p.papel, p.perfil_id FROM participacoes p"
+        " JOIN usuarios u ON u.id = p.usuario_id WHERE p.escritorio_id=?"
+        " ORDER BY p.papel = 'membro', u.nome COLLATE NOCASE", (escritorio_id,))]
+
+
 def montar_conta(conn: sqlite3.Connection, usuario: dict[str, Any]) -> dict[str, Any]:
     """Objeto `Conta` de docs/API.md."""
+    _guardar_participacao(conn, usuario["id"])
+    conn.commit()
     esc = conn.execute("SELECT * FROM escritorios WHERE id=?", (usuario["escritorio_id"],)).fetchone()
-    membros = [_membro(r) for r in conn.execute(
-        "SELECT * FROM usuarios WHERE escritorio_id=? ORDER BY papel = 'membro', nome COLLATE NOCASE",
-        (usuario["escritorio_id"],))]
+    escritorios = [
+        {"id": r["id"], "nome": r["nome"], "tipo": r["tipo"], "papel": r["papel"],
+         "aberto": r["id"] == usuario["escritorio_id"]}
+        for r in conn.execute(
+            "SELECT e.id, e.nome, e.tipo, p.papel FROM participacoes p JOIN escritorios e ON e.id = p.escritorio_id"
+            " WHERE p.usuario_id=? ORDER BY e.tipo = 'individual', e.nome COLLATE NOCASE", (usuario["id"],))]
     return {
         **_membro(conn.execute("SELECT * FROM usuarios WHERE id=?", (usuario["id"],)).fetchone()),
-        "escritorio": {"id": esc["id"], "nome": esc["nome"], "tipo": esc["tipo"], "membros": membros},
+        "escritorio": {"id": esc["id"], "nome": esc["nome"], "tipo": esc["tipo"],
+                       "membros": membros_do_escritorio(conn, esc["id"])},
+        "escritorios": escritorios,
     }
 
 
@@ -77,6 +135,7 @@ def atualizar_usuario(conn: sqlite3.Connection, usuario_id: int, *, nome: str | 
         conn.execute("UPDATE usuarios SET nome=? WHERE id=?", (nome, usuario_id))
     if mudar_perfil:
         conn.execute("UPDATE usuarios SET perfil_id=? WHERE id=?", (perfil_id, usuario_id))
+        _guardar_participacao(conn, usuario_id)
     conn.commit()
 
 
@@ -138,18 +197,26 @@ def convites_para_email(conn: sqlite3.Connection, email: str) -> list[dict[str, 
 
 
 def mudar_de_escritorio(conn: sqlite3.Connection, usuario_id: int, escritorio_id: int, papel: str) -> None:
-    """Leva a pessoa (e os perfis da conta individual de onde saiu, se ela era a única ali) para outro escritório."""
+    """Põe a pessoa em mais um escritório e abre esse. Se o escritório aberto era uma conta individual só dela,
+    a conta individual some e os perfis dela vão junto; os outros escritórios continuam na lista."""
     u = obter_usuario(conn, usuario_id)
     assert u is not None
     antigo = u["escritorio_id"]
-    conn.execute("UPDATE usuarios SET escritorio_id=?, papel=? WHERE id=?", (escritorio_id, papel, usuario_id))
-    sobrou = conn.execute("SELECT COUNT(*) FROM usuarios WHERE escritorio_id=?", (antigo,)).fetchone()[0]
-    if sobrou == 0:
+    _guardar_participacao(conn, usuario_id)
+    tipo = conn.execute("SELECT tipo FROM escritorios WHERE id=?", (antigo,)).fetchone()["tipo"]
+    sozinha = conn.execute("SELECT COUNT(*) FROM participacoes WHERE escritorio_id=? AND usuario_id<>?",
+                           (antigo, usuario_id)).fetchone()[0] == 0
+    perfil = None
+    if tipo == "individual" and sozinha:
+        perfil = u["perfil_id"]
         conn.execute("UPDATE perfis SET escritorio_id=? WHERE escritorio_id=?", (escritorio_id, antigo))
+    conn.execute("UPDATE usuarios SET escritorio_id=?, papel=?, perfil_id=? WHERE id=?",
+                 (escritorio_id, papel, perfil, usuario_id))
+    if tipo == "individual" and sozinha:
         conn.execute("DELETE FROM convites WHERE escritorio_id=?", (antigo,))
+        conn.execute("DELETE FROM participacoes WHERE escritorio_id=?", (antigo,))
         conn.execute("DELETE FROM escritorios WHERE id=?", (antigo,))
-    elif u["perfil_id"] is not None:  # a OAB da pessoa vai junto com ela
-        conn.execute("UPDATE perfis SET escritorio_id=? WHERE id=?", (escritorio_id, u["perfil_id"]))
+    _guardar_participacao(conn, usuario_id)
     conn.commit()
 
 
@@ -160,10 +227,21 @@ def aceitar_convite(conn: sqlite3.Connection, convite_id: int, usuario_id: int, 
     conn.commit()
 
 
-def remover_membro(conn: sqlite3.Connection, usuario_id: int, agora: str) -> None:
-    """Tira a pessoa do escritório: ela volta para uma conta individual nova (os perfis ficam no escritório)."""
+def remover_membro(conn: sqlite3.Connection, usuario_id: int, escritorio_id: int, agora: str) -> None:
+    """Tira a pessoa de um escritório (os perfis ficam lá). Se era o aberto, abre outro dos dela; sem nenhum,
+    ela volta para uma conta individual nova."""
     u = obter_usuario(conn, usuario_id)
     assert u is not None
-    esc = _novo_escritorio(conn, u["nome"] or u["email"] or "Minha conta", agora)
-    conn.execute("UPDATE usuarios SET escritorio_id=?, papel='dono', perfil_id=NULL WHERE id=?", (esc, usuario_id))
+    _guardar_participacao(conn, usuario_id)
+    conn.execute("DELETE FROM participacoes WHERE usuario_id=? AND escritorio_id=?", (usuario_id, escritorio_id))
+    if u["escritorio_id"] == escritorio_id:
+        outro = conn.execute("SELECT escritorio_id FROM participacoes WHERE usuario_id=? ORDER BY escritorio_id",
+                             (usuario_id,)).fetchone()
+        if outro is not None:
+            abrir_escritorio(conn, usuario_id, outro["escritorio_id"], guardar=False)
+            return
+        esc = _novo_escritorio(conn, u["nome"] or u["email"] or "Minha conta", agora)
+        conn.execute("UPDATE usuarios SET escritorio_id=?, papel='dono', perfil_id=NULL WHERE id=?",
+                     (esc, usuario_id))
+        _guardar_participacao(conn, usuario_id)
     conn.commit()

@@ -41,6 +41,14 @@ class EscritorioEntrada(BaseModel):
     tipo: Literal["individual", "escritorio"] | None = None
 
 
+class NovoEscritorioEntrada(BaseModel):
+    nome: str = Field(min_length=2, max_length=120)
+
+
+class AbrirEntrada(BaseModel):
+    id: int
+
+
 class ConviteEntrada(BaseModel):
     email: str = Field(max_length=200)
 
@@ -73,7 +81,7 @@ def atualizar(dados: ContaEntrada, ator: Ator = Depends(_pessoa), conn=Depends(g
             not repo.perfil_do_escritorio(conn, dados.perfil_id, ator.escritorio_id):
         raise nao_encontrado("Perfil")
     if mudar_perfil and dados.perfil_id is not None and conn.execute(
-            "SELECT 1 FROM usuarios WHERE perfil_id=? AND id<>?",
+            "SELECT 1 FROM participacoes WHERE perfil_id=? AND usuario_id<>?",
             (dados.perfil_id, ator.usuario["id"])).fetchone():  # type: ignore[index]
         raise invalido("Esse perfil já é de outra pessoa do escritório.")
     nome = " ".join(dados.nome.split()) if dados.nome else None
@@ -87,6 +95,24 @@ def atualizar_escritorio(dados: EscritorioEntrada, ator: Ator = Depends(_dono), 
     nome = " ".join(dados.nome.split()) if dados.nome else None
     repo.atualizar_escritorio(conn, ator.escritorio_id, nome, dados.tipo)  # type: ignore[arg-type]
     return obter(ator, conn)
+
+
+@router.post("/escritorios")
+def criar_escritorio(dados: NovoEscritorioEntrada, ator: Ator = Depends(_pessoa), conn=Depends(get_conn),
+                     estado=Depends(get_estado)):
+    """Cria um escritório com a pessoa como dona e abre ele. A conta individual só dela vira o escritório."""
+    repo.criar_escritorio(conn, ator.usuario["id"], " ".join(dados.nome.split()),  # type: ignore[index]
+                          estado.relogio.agora_iso())
+    return obter(Ator(repo.obter_usuario(conn, ator.usuario["id"])), conn)  # type: ignore[index]
+
+
+@router.put("/escritorio-aberto")
+def abrir_escritorio(dados: AbrirEntrada, ator: Ator = Depends(_pessoa), conn=Depends(get_conn)):
+    """Troca o escritório aberto por outro em que a pessoa está."""
+    if not repo.participa(conn, ator.usuario["id"], dados.id):  # type: ignore[index]
+        raise nao_encontrado("Escritório")
+    repo.abrir_escritorio(conn, ator.usuario["id"], dados.id)  # type: ignore[index]
+    return obter(Ator(repo.obter_usuario(conn, ator.usuario["id"])), conn)  # type: ignore[index]
 
 
 @router.post("/importar")
@@ -106,7 +132,8 @@ def convites(ator: Ator = Depends(_dono), conn=Depends(get_conn)):
 @router.post("/convites", status_code=201)
 def convidar(dados: ConviteEntrada, ator: Ator = Depends(_dono), conn=Depends(get_conn), estado=Depends(get_estado)):
     u = ator.usuario
-    ja = conn.execute("SELECT 1 FROM usuarios WHERE escritorio_id=? AND lower(email)=lower(?)",
+    ja = conn.execute("SELECT 1 FROM participacoes p JOIN usuarios u ON u.id = p.usuario_id"
+                      " WHERE p.escritorio_id=? AND lower(u.email)=lower(?)",
                       (u["escritorio_id"], dados.email)).fetchone()  # type: ignore[index]
     if ja:
         raise invalido("Essa pessoa já faz parte do escritório.")
@@ -150,12 +177,8 @@ def aceitar(dados: CodigoEntrada, ator: Ator = Depends(_pessoa), conn=Depends(ge
     u = ator.usuario
     if c is None or c["email"].lower() != (u["email"] or "").lower():  # type: ignore[index]
         raise erro(404, "convite_invalido", "Convite não encontrado para o seu e-mail. Confira o código.")
-    if c["escritorio_id"] == u["escritorio_id"]:  # type: ignore[index]
+    if repo.participa(conn, u["id"], c["escritorio_id"]):  # type: ignore[index]
         raise invalido("Você já faz parte deste escritório.")
-    outros = conn.execute("SELECT COUNT(*) FROM usuarios WHERE escritorio_id=? AND id<>?",
-                          (u["escritorio_id"], u["id"])).fetchone()[0]  # type: ignore[index]
-    if u["papel"] == "dono" and outros:  # type: ignore[index]
-        raise invalido("Você administra um escritório com outras pessoas. Remova-as antes de entrar em outro.")
     repo.aceitar_convite(conn, c["id"], u["id"], estado.relogio.agora_iso())  # type: ignore[index]
     return obter(Ator(repo.obter_usuario(conn, u["id"])), conn)  # type: ignore[index]
 
@@ -164,15 +187,16 @@ def aceitar(dados: CodigoEntrada, ator: Ator = Depends(_pessoa), conn=Depends(ge
 def remover(membro_id: str, ator: Ator = Depends(_pessoa), conn=Depends(get_conn), estado=Depends(get_estado)):
     """O dono remove alguém; qualquer membro pode remover a si mesmo (sair do escritório)."""
     uid = int(membro_id.removeprefix("u_")) if membro_id.removeprefix("u_").isdigit() else -1
-    alvo = repo.obter_usuario(conn, uid)
     u = ator.usuario
-    if alvo is None or alvo["escritorio_id"] != u["escritorio_id"]:  # type: ignore[index]
+    esc = u["escritorio_id"]  # type: ignore[index]
+    alvo = conn.execute("SELECT * FROM participacoes WHERE usuario_id=? AND escritorio_id=?", (uid, esc)).fetchone()
+    if alvo is None:
         raise nao_encontrado("Pessoa")
-    if alvo["id"] != u["id"] and u["papel"] != "dono":  # type: ignore[index]
+    if alvo["usuario_id"] != u["id"] and u["papel"] != "dono":  # type: ignore[index]
         raise erro(403, "somente_dono", "Só quem administra o escritório pode fazer isso.")
     if alvo["papel"] == "dono":
         raise invalido("Quem administra o escritório não pode sair dele.")
-    repo.remover_membro(conn, alvo["id"], estado.relogio.agora_iso())
+    repo.remover_membro(conn, alvo["usuario_id"], esc, estado.relogio.agora_iso())
     return Response(status_code=204)
 
 

@@ -248,3 +248,38 @@ def test_anotacao_com_mencao_vai_para_o_perfil_da_colega_e_notifica(app_factory)
         assert c.delete(f"/api/perfis/{pj['id']}/publicacoes/{pub}/anotacoes/{anot['id']}",
                         headers=JOAO).status_code == 204
         assert c.get("/api/conta/notificacoes", headers=MARIA).json()["total"] == 0
+
+
+def test_pessoa_em_mais_de_um_escritorio(app_factory):
+    with TestClient(app_factory()) as c:
+        pm, pj, maria, joao = _escritorio_maria_joao(c)
+        esc1 = maria["escritorio"]["id"]
+        # a Ana cria o escritório dela (a conta individual vira o escritório) e convida o João
+        pa = _perfil(c, ANA, "Ana Reis", "777777")
+        r = c.post("/api/conta/escritorios", json={"nome": "Reis Advocacia"}, headers=ANA)
+        assert r.status_code == 200 and r.json()["escritorio"]["tipo"] == "escritorio"
+        esc2 = r.json()["escritorio"]["id"]
+        assert [e["nome"] for e in r.json()["escritorios"]] == ["Reis Advocacia"]
+        codigo = c.post("/api/conta/convites", json={"email": "joao@ex.com"}, headers=ANA).json()["codigo"]
+        conta = c.post("/api/conta/convites/aceitar", json={"codigo": codigo}, headers=JOAO).json()
+        # o João continua no primeiro e abre o segundo
+        assert conta["escritorio"]["id"] == esc2 and conta["papel"] == "membro" and conta["perfil_id"] is None
+        assert {(e["id"], e["papel"], e["aberto"]) for e in conta["escritorios"]} == {
+            (esc1, "membro", False), (esc2, "membro", True)}
+        assert {p["id"] for p in c.get("/api/perfis", headers=JOAO).json()} == {pa["id"]}
+        # o primeiro escritório ainda mostra o João como membro, com a OAB dele
+        membros = c.get("/api/conta", headers=MARIA).json()["escritorio"]["membros"]
+        assert {m["perfil_id"] for m in membros} == {pm["id"], pj["id"]}
+        # trocar de escritório volta a OAB e os perfis de lá
+        r = c.put("/api/conta/escritorio-aberto", json={"id": esc1}, headers=JOAO)
+        assert r.json()["perfil_id"] == pj["id"]
+        assert {p["id"] for p in c.get("/api/perfis", headers=JOAO).json()} == {pm["id"], pj["id"]}
+        assert c.put("/api/conta/escritorio-aberto", json={"id": 999}, headers=JOAO).status_code == 404
+        # sair do aberto abre o outro, sem perder a lista
+        assert c.delete(f"/api/conta/membros/{joao['id']}", headers=JOAO).status_code == 204
+        conta = c.get("/api/conta", headers=JOAO).json()
+        assert conta["escritorio"]["id"] == esc2 and [e["id"] for e in conta["escritorios"]] == [esc2]
+        # quem já tem escritório e cria outro ganha um escritório novo, vazio, como dono
+        r = c.post("/api/conta/escritorios", json={"nome": "Lima Consultoria"}, headers=JOAO)
+        assert r.json()["papel"] == "dono" and len(r.json()["escritorios"]) == 2
+        assert c.get("/api/perfis", headers=JOAO).json() == []

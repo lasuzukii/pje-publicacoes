@@ -145,6 +145,16 @@ CREATE TABLE IF NOT EXISTS usuarios (      -- pessoa que entra no app (login pel
 );
 CREATE INDEX IF NOT EXISTS idx_usuarios_escritorio ON usuarios(escritorio_id);
 
+CREATE TABLE IF NOT EXISTS participacoes (   -- escritórios de cada pessoa (v1.3.2: pode estar em mais de um);
+    -- usuarios.escritorio_id/papel/perfil_id guardam o escritório aberto agora, copiado daqui
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    escritorio_id INTEGER NOT NULL REFERENCES escritorios(id) ON DELETE CASCADE,
+    papel TEXT NOT NULL DEFAULT 'membro',
+    perfil_id INTEGER REFERENCES perfis(id) ON DELETE SET NULL,
+    PRIMARY KEY (usuario_id, escritorio_id)
+);
+CREATE INDEX IF NOT EXISTS idx_participacoes_escritorio ON participacoes(escritorio_id);
+
 CREATE TABLE IF NOT EXISTS convites (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     escritorio_id INTEGER NOT NULL REFERENCES escritorios(id) ON DELETE CASCADE,
@@ -261,6 +271,9 @@ def _migrar(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE anexos ADD COLUMN anotacao_id INTEGER REFERENCES anotacoes(id) ON DELETE CASCADE")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_anexos_anotacao ON anexos(anotacao_id)")
     _uma_vez(conn, "nota_vira_anotacao", _nota_vira_anotacao)
+    conn.execute(  # v1.3.2: cada pessoa passa a ter a lista dos seus escritórios
+        "INSERT OR IGNORE INTO participacoes (usuario_id, escritorio_id, papel, perfil_id)"
+        " SELECT id, escritorio_id, papel, perfil_id FROM usuarios")
     if "estagiario" in colunas:  # versão com personagens fixos: converte e remove o campo antigo
         for antigo, (nome, icone, cor) in MIGRACAO.items():
             conn.execute(
