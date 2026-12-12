@@ -23,12 +23,16 @@ class PainelAnotacoes extends StatefulWidget {
     required this.aoAlterar,
     required this.aoAbrirAnexo,
     required this.aoExcluirAnexo,
+    this.destaque,
   });
 
   final Publicacao publicacao;
   final ValueChanged<Publicacao> aoAlterar;
   final ValueChanged<Anexo> aoAbrirAnexo;
   final ValueChanged<Anexo> aoExcluirAnexo;
+
+  /// Anotação em destaque (vindo de uma notificação): rola até ela.
+  final int? destaque;
 
   @override
   State<PainelAnotacoes> createState() => _PainelAnotacoesState();
@@ -38,6 +42,25 @@ class _PainelAnotacoesState extends State<PainelAnotacoes> {
   final _nova = TextEditingController();
   final _edicao = TextEditingController();
   final List<ArquivoEscolhido> _arquivosNovos = [];
+  final _chaveDestaque = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.destaque != null) {
+      // rola até a anotação da notificação assim que a aba é desenhada
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final c = _chaveDestaque.currentContext;
+        if (mounted && c != null && c.mounted) {
+          Scrollable.ensureVisible(
+            c,
+            alignment: .2,
+            duration: const Duration(milliseconds: 300),
+          );
+        }
+      });
+    }
+  }
 
   /// Anotação em edição (id) ou null.
   int? _editando;
@@ -356,7 +379,10 @@ class _PainelAnotacoesState extends State<PainelAnotacoes> {
                   ),
                 for (final a in anotacoes)
                   _CartaoAnotacao(
-                    key: ValueKey('anotacao-${a.id}'),
+                    key: a.id == widget.destaque
+                        ? _chaveDestaque
+                        : ValueKey('anotacao-${a.id}'),
+                    destacada: a.id == widget.destaque,
                     anotacao: a,
                     editando: _editando == a.id,
                     edicao: _edicao,
@@ -395,6 +421,7 @@ class _CartaoAnotacao extends StatelessWidget {
     required this.bloqueado,
     this.colegas = const [],
     this.pessoas = const [],
+    this.destacada = false,
     required this.aoEditar,
     required this.aoSalvarEdicao,
     required this.aoCancelarEdicao,
@@ -405,6 +432,7 @@ class _CartaoAnotacao extends StatelessWidget {
   });
 
   final Anotacao anotacao;
+  final bool destacada;
   final bool editando;
   final TextEditingController edicao;
   final bool bloqueado;
@@ -437,8 +465,11 @@ class _CartaoAnotacao extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(14, 10, 6, 6),
       decoration: BoxDecoration(
-        color: fixas.cartao,
-        border: Border.all(color: fixas.borda),
+        color: destacada ? cores.primaryContainer : fixas.cartao,
+        border: Border.all(
+          color: destacada ? cores.primary : fixas.borda,
+          width: destacada ? 2 : 1,
+        ),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(

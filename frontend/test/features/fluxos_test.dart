@@ -470,7 +470,11 @@ void main() {
     testWidgets('criar segundo perfil e trocar', (tester) async {
       final sessao = await montarApp(tester);
       await irPara(tester, 'Perfil');
-      await tocarVisivel(tester, find.text('Novo perfil'), pagina: PerfilPage);
+      await tocarVisivel(
+        tester,
+        find.byKey(const Key('perfil-monitorar-mais')),
+        pagina: PerfilPage,
+      );
       await tester.enterText(
         find.byKey(const Key('perfil-nome')),
         'Carlos Pereira',

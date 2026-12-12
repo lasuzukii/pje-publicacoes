@@ -33,7 +33,11 @@ class AvatarConta extends StatelessWidget {
 
 /// Minha conta: dados, OAB, escritório, convites e "Sair".
 class ContaPage extends StatefulWidget {
-  const ContaPage({super.key});
+  const ContaPage({super.key, this.soEscritorio = false});
+
+  /// Só a parte do escritório (equipe, convites), sem tela própria: usada na
+  /// aba Escritório.
+  final bool soEscritorio;
 
   @override
   State<ContaPage> createState() => _ContaPageState();
@@ -260,15 +264,7 @@ class _ContaPageState extends State<ContaPage> {
     }
     final esc = conta.escritorio;
     final perfisValidos = {for (final p in sessao.perfis) p.id};
-    return Scaffold(
-      appBar: AppBar(title: const Text('Minha conta')),
-      body: LarguraLimitada(
-        largura: 640,
-        child: AbsorbPointer(
-          absorbing: _ocupado,
-          child: ListView(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            children: [
+    final pessoais = <Widget>[
               ListTile(
                 leading: AvatarConta(membro: conta.eu, raio: 24),
                 title: Text(conta.nome, style: tema.textTheme.titleMedium),
@@ -317,6 +313,8 @@ class _ContaPageState extends State<ContaPage> {
                   ),
                 ),
               const Divider(),
+    ];
+    final escritorio = <Widget>[
               _Titulo(esc.individual ? 'Conta individual' : 'Escritório'),
               ListTile(
                 leading: Icon(
@@ -431,9 +429,32 @@ class _ContaPageState extends State<ContaPage> {
                     await _sessao.contaRepo.removerMembro(conta.id);
                     final nova = await _sessao.contaRepo.obter();
                     await _sessao.contaMudouDeEscritorio(nova);
-                    if (mounted) Navigator.of(this.context).pop();
+                    if (mounted && !widget.soEscritorio) {
+                      Navigator.of(this.context).pop();
+                    }
                   }),
                 ),
+    ];
+    if (widget.soEscritorio) {
+      return AbsorbPointer(
+        absorbing: _ocupado,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: escritorio,
+        ),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('Minha conta')),
+      body: LarguraLimitada(
+        largura: 640,
+        child: AbsorbPointer(
+          absorbing: _ocupado,
+          child: ListView(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            children: [
+              ...pessoais,
+              ...escritorio,
               const Divider(),
               ListTile(
                 key: const Key('conta-sair'),

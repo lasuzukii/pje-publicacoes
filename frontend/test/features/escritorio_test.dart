@@ -278,7 +278,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('aba Notificações: selo, abrir a publicação e marcar lida', (
+  testWidgets('Escritório > Notificações: selo e abre no comentário', (
     tester,
   ) async {
     final (sessao, repo, conta) = await _montar(tester);
@@ -286,10 +286,12 @@ void main() {
       1,
       const FiltroPublicacoes(),
     )).itens.first;
+    final nota = await repo.criarAnotacao(1, pub.id, '@Maria Souza confere?');
     conta.notificacoes.add(
       Notificacao(
         id: 1,
         publicacaoId: pub.id,
+        anotacaoId: nota.id,
         autorNome: 'Carlos Pereira',
         autorId: 'u_2',
         perfilId: 1,
@@ -300,22 +302,57 @@ void main() {
     );
     await sessao.atualizarNotificacoes();
     await tester.pumpAndSettle();
-    expect(naNavegacao('Notificações'), findsOneWidget);
+    expect(naNavegacao('Notificações'), findsNothing);
+    expect(naNavegacao('Escritório'), findsOneWidget);
     expect(find.byKey(const Key('selo-notificacoes')), findsOneWidget);
-    await irPara(tester, 'Notificações');
+    await irPara(tester, 'Escritório');
+    await tester.tap(find.byKey(const Key('escritorio-notificacoes')));
+    await tester.pumpAndSettle();
     expect(find.text('Carlos Pereira mencionou você'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('notificacao-1')));
     await tester.pumpAndSettle();
     expect(find.byType(PublicacaoDetalhePage), findsOneWidget);
+    // já abre nas anotações, com o comentário em destaque
+    expect(find.byKey(const Key('anotacoes-aba')), findsOneWidget);
+    expect(find.text('@Maria Souza confere?'), findsWidgets);
     expect(conta.notificacoes.single.lida, isTrue);
+    await tester.tap(find.byKey(const Key('anotacoes-fechar')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Voltar').last);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('selo-notificacoes')), findsNothing);
   });
 
+  testWidgets('Escritório > Advogados: equipe, convite e outra conta', (
+    tester,
+  ) async {
+    await _montar(tester);
+    await irPara(tester, 'Escritório');
+    final lista = find.byKey(const Key('escritorio-lista'));
+    expect(lista, findsOneWidget);
+    expect(find.byKey(const ValueKey('escritorio-advogado-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('escritorio-advogado-2')), findsOneWidget);
+    expect(find.textContaining('Você'), findsWidgets);
+    expect(find.textContaining('carlos@exemplo.com'), findsWidgets);
+    for (final chave in [
+      'escritorio-monitorar-mais',
+      'conta-convidar',
+      'entrar-outra-conta',
+    ]) {
+      await tester.scrollUntilVisible(
+        find.byKey(Key(chave)),
+        200,
+        scrollable: find
+            .descendant(of: lista, matching: find.byType(Scrollable))
+            .first,
+      );
+      expect(find.byKey(Key(chave)), findsOneWidget, reason: chave);
+    }
+  });
+
   testWidgets('barra com 6 abas cabe no celular pequeno', (tester) async {
     await _montar(tester, tamanho: celularPequeno);
-    expect(naNavegacao('Notificações'), findsOneWidget);
+    expect(naNavegacao('Escritório'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

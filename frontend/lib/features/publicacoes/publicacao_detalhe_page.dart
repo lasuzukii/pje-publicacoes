@@ -39,16 +39,20 @@ Future<void> abrirDetalhe(
   BuildContext context,
   Publicacao p, {
   ValueChanged<Publicacao>? aoAlterar,
+  int? anotacao,
 }) async {
   final painel = PainelDetalhe.ativo(context);
   if (painel != null) {
-    painel.abrir(p, aoAlterar);
+    painel.abrir(p, aoAlterar, anotacao: anotacao);
     return;
   }
   await Navigator.of(context).push(
     MaterialPageRoute(
-      builder: (_) =>
-          PublicacaoDetalhePage(publicacao: p, aoAlterar: aoAlterar),
+      builder: (_) => PublicacaoDetalhePage(
+        publicacao: p,
+        aoAlterar: aoAlterar,
+        anotacaoEmDestaque: anotacao,
+      ),
     ),
   );
 }
@@ -59,7 +63,11 @@ class PublicacaoDetalhePage extends StatefulWidget {
     required this.publicacao,
     this.aoAlterar,
     this.embutido = false,
+    this.anotacaoEmDestaque,
   });
+
+  /// Abre já na aba de anotações, mostrando esta (vindo de uma notificação).
+  final int? anotacaoEmDestaque;
 
   final Publicacao publicacao;
   final ValueChanged<Publicacao>? aoAlterar;
@@ -106,6 +114,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
       if (!mounted) return;
       _carregarPastas();
       _medirRolagem();
+      if (widget.anotacaoEmDestaque != null) _abrirAnotacoes();
     });
     // Abrir = ler. Marca como lida em segundo plano.
     if (_p.salva && !_p.lida) {
@@ -328,6 +337,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
               width: math.min(460, MediaQuery.sizeOf(context).width * .92),
               child: PainelAnotacoes(
                 publicacao: p,
+                destaque: widget.anotacaoEmDestaque,
                 aoAlterar: _aplicar,
                 aoAbrirAnexo: _abrirAnexo,
                 aoExcluirAnexo: _excluirAnexo,
