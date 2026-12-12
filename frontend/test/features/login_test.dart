@@ -37,7 +37,8 @@ class _LoginFalso implements ServicoLogin {
   ProvedorLogin? ultimo;
 
   @override
-  Future<Tokens> entrar(ConfigLogin cfg, ProvedorLogin provedor) async {
+  Future<Tokens> entrar(ConfigLogin cfg, ProvedorLogin provedor,
+      {bool outraConta = false}) async {
     entradas++;
     ultimo = provedor;
     return Tokens(

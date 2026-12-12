@@ -28,8 +28,32 @@ class _RepoComLogin extends FakePjeRepository {
 
 class _LoginFalso implements ServicoLogin {
   @override
-  Future<Tokens> entrar(ConfigLogin cfg, ProvedorLogin provedor) async =>
+  Future<Tokens> entrar(ConfigLogin cfg, ProvedorLogin provedor,
+      {bool outraConta = false}) async =>
       throw UnimplementedError();
+  @override
+  Future<Tokens> renovar(ConfigLogin cfg, Tokens tokens) async => tokens;
+  @override
+  Future<void> sair(ConfigLogin cfg, Tokens tokens) async {}
+}
+
+class _LoginOutraConta implements ServicoLogin {
+  _LoginOutraConta(this.aoEntrar);
+  final VoidCallback aoEntrar;
+  bool outraConta = false;
+
+  @override
+  Future<Tokens> entrar(ConfigLogin cfg, ProvedorLogin provedor,
+      {bool outraConta = false}) async {
+    this.outraConta = outraConta;
+    aoEntrar();
+    return Tokens(
+      idToken: 'carlos',
+      refreshToken: 'r2',
+      expiraEm: DateTime.now().add(const Duration(hours: 1)),
+    );
+  }
+
   @override
   Future<Tokens> renovar(ConfigLogin cfg, Tokens tokens) async => tokens;
   @override
@@ -96,19 +120,92 @@ Future<(SessaoController, _RepoComLogin, FakeContaRepository)> _montar(
 void main() {
   setUpAll(prepararFormatos);
 
-  testWidgets('cada um fica no próprio perfil: sem trocar de perfil', (
+  testWidgets('colega com e-mail próprio não entra na troca de perfil', (
     tester,
   ) async {
     final (sessao, _, _) = await _montar(tester);
     expect(sessao.etapa, EtapaSessao.pronto);
     expect(sessao.perfil.id, 1);
-    expect(sessao.perfilFixo, isTrue);
+    // o perfil do Carlos é dele: aparece só na aba Buscar
+    expect(sessao.perfisMonitorados.map((p) => p.id), [1]);
     await irPara(tester, 'Perfil');
     expect(find.text('Trocar de perfil'), findsNothing);
+    expect(find.byKey(const Key('perfil-monitorar-mais')), findsOneWidget);
+    expect(find.byKey(const Key('entrar-outra-conta')), findsOneWidget);
     // Com login, o servidor é o padrão: sem a tela de configuração.
     expect(find.text('Configuração do servidor'), findsNothing);
     expect(find.text('Novo perfil'), findsNothing);
     expect(find.byType(PerfilPage), findsOneWidget);
+  });
+
+  testWidgets('duas pessoas no mesmo computador trocam de conta', (
+    tester,
+  ) async {
+    definirTamanho(tester, celular);
+    final repo = _RepoComLogin();
+    await repo.criarPerfil(
+      const PerfilEntrada(nome: 'Carlos Pereira', oabNumero: '98765', oabUf: 'RJ'),
+    );
+    final maria = FakeContaRepository(perfilId: 1);
+    final carlos = FakeContaRepository(
+      id: 'u_2',
+      nome: 'Carlos Pereira',
+      email: 'carlos@exemplo.com',
+      perfilId: 2,
+    );
+    var atual = maria;
+    final login = _LoginOutraConta(() => atual = carlos);
+    SharedPreferences.setMockInitialValues({});
+    final config = ConfigStore(await SharedPreferences.getInstance());
+    await config.salvarServidor('https://servidor-teste');
+    await config.salvarLogin(
+      _cfg,
+      Tokens(
+        idToken: 'maria',
+        refreshToken: 'r',
+        expiraEm: DateTime.now().add(const Duration(hours: 1)),
+      ),
+    );
+    final sessao = SessaoController(
+      config: config,
+      criarRepositorio: (_, _) => repo,
+      criarDemo: FakePjeRepository.new,
+      login: login,
+      criarConta: (_, _, _) => atual,
+    );
+    await tester.pumpWidget(
+      PjeApp(sessao: sessao, exportador: ExportadorPdf(podeCompartilhar: true)),
+    );
+    await sessao.iniciar();
+    await tester.pumpAndSettle();
+    expect(sessao.conta!.nome, 'Maria Souza');
+    expect(sessao.outrasContas, isEmpty);
+
+    // Entra o Carlos; a Maria fica guardada para a troca rápida.
+    await irPara(tester, 'Perfil');
+    await tocarVisivel(
+      tester,
+      find.byKey(const Key('entrar-outra-conta')),
+      pagina: PerfilPage,
+    );
+    await tester.tap(find.byKey(const Key('outra-conta-email')));
+    await tester.pumpAndSettle();
+    expect(login.outraConta, isTrue);
+    expect(sessao.conta!.nome, 'Carlos Pereira');
+    expect(sessao.perfil.id, 2);
+    expect(sessao.outrasContas.map((c) => c.nome), ['Maria Souza']);
+
+    // Volta para a Maria com um toque.
+    atual = maria;
+    await irPara(tester, 'Perfil');
+    await tocarVisivel(
+      tester,
+      find.byKey(const ValueKey('trocar-conta-u_1')),
+      pagina: PerfilPage,
+    );
+    expect(sessao.conta!.nome, 'Maria Souza');
+    expect(sessao.perfil.id, 1);
+    expect(sessao.outrasContas.map((c) => c.nome), ['Carlos Pereira']);
   });
 
   testWidgets('sem OAB ligada: diz qual perfil é o seu', (tester) async {

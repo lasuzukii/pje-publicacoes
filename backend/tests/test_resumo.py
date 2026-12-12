@@ -28,6 +28,19 @@ def test_resumo_inclui_novas_desde_o_anterior(client, perfil, relogio):
     assert {p["id"] for p in r["publicacoes"]} == {900001, 900002, 900006}
 
 
+def test_ultimas_24h(client, perfil):
+    pid = perfil["id"]
+    r = client.get(f"/api/perfis/{pid}/resumo", params={"ultimas_24h": True}).json()
+    assert r["ultimas_24h"] is True and r["data"] == "2026-12-10" and r["total"] == len(r["publicacoes"])
+    datas = {p["id"]: p["data_disponibilizacao"] for p in r["publicacoes"]}
+    # ontem (09/12) e hoje (10/12) sempre; as encontradas nas últimas 24h só se forem dos últimos 7 dias
+    assert {900001, 900002, 900003} <= set(datas)
+    assert all(d >= "2026-12-03" for d in datas.values())
+    # com data, continua o resumo daquele dia
+    r = client.get(f"/api/perfis/{pid}/resumo", params={"data": "2026-12-09", "ultimas_24h": True}).json()
+    assert [p["id"] for p in r["publicacoes"]] == [900003] and "ultimas_24h" not in r
+
+
 def test_envio_email_e_validacoes(app_factory, emails):
     with TestClient(app_factory(), headers={"X-API-Key": CHAVE}) as c:
         pid = c.post("/api/perfis", json={"nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP",

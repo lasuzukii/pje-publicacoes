@@ -150,17 +150,95 @@ class SessaoController extends ChangeNotifier {
       );
     }
     final t = await _login.entrar(cfg, provedor);
+    await _abrirComTokens(t);
+  }
+
+  /// Abre a conta destes tokens (login novo ou troca de conta).
+  Future<void> _abrirComTokens(Tokens t, {int? perfilId}) async {
     _tokens = t;
-    await _config.salvarLogin(cfg, t);
+    _conta = null;
+    _contaRepo = null;
+    _perfil = null;
+    _perfis = const [];
+    _pastas = const [];
+    _naoLidasNotificacoes = 0;
+    await _config.salvarLogin(_cfgLogin, t);
+    await _config.salvarPerfil(perfilId);
     _erro = null;
     _ir(EtapaSessao.iniciando);
     try {
       await _abrirConta();
+      // a conta aberta não fica na lista das outras
+      final id = _conta?.id;
+      final outras = _config.outrasContas;
+      if (outras.any((m) => _idDaGuardada(m) == id)) {
+        await _config.salvarOutrasContas([
+          for (final m in outras)
+            if (_idDaGuardada(m) != id) m,
+        ]);
+      }
       await _carregarPerfis();
     } on ApiException catch (e) {
       _erro = e;
       _ir(e.sessaoExpirada ? EtapaSessao.entrar : EtapaSessao.erroConexao);
     }
+  }
+
+  // ------------------------------------------- várias contas no aparelho
+
+  static String? _idDaGuardada(Map<String, dynamic> m) =>
+      (m['conta'] as Map?)?['id'] as String?;
+
+  /// Outras contas que entraram neste aparelho (troca rápida, cada pessoa
+  /// com o seu e-mail).
+  List<Conta> get outrasContas => [
+    for (final m in _config.outrasContas)
+      if (m['conta'] case final Map<String, dynamic> c) Conta.fromJson(c),
+  ];
+
+  /// Guarda a conta aberta na lista das outras (antes de trocar).
+  Future<void> _guardarContaAtual() async {
+    final conta = _conta;
+    final t = _tokens;
+    if (conta == null || t == null) return;
+    await _config.salvarOutrasContas([
+      for (final m in _config.outrasContas)
+        if (_idDaGuardada(m) != conta.id) m,
+      {
+        'tokens': t.toJson(),
+        'conta': conta.toJson(),
+        'perfil_id': _perfil?.id,
+      },
+    ]);
+  }
+
+  /// "Entrar com outra conta": a atual continua guardada para trocar depois.
+  /// Lança [LoginCancelado] (nada muda) ou [ApiException].
+  Future<void> entrarComOutraConta(ProvedorLogin provedor) async {
+    final cfg = _cfgLogin;
+    if (cfg == null) {
+      throw const ApiException(
+        CodigosErro.erroServidor,
+        'Este servidor ainda não tem login.',
+      );
+    }
+    final t = await _login.entrar(cfg, provedor, outraConta: true);
+    await _guardarContaAtual();
+    await _abrirComTokens(t);
+  }
+
+  /// Troca para outra conta já guardada neste aparelho.
+  Future<void> trocarConta(String contaId) async {
+    final guardada = _config.outrasContas
+        .where((m) => _idDaGuardada(m) == contaId)
+        .firstOrNull;
+    final t = Tokens.fromJson(guardada?['tokens']);
+    if (guardada == null || t == null) return;
+    await _guardarContaAtual();
+    await _abrirComTokens(
+      t,
+      perfilId: (guardada['perfil_id'] as num?)?.toInt(),
+    );
   }
 
   /// Lê a conta, importa os perfis antigos (se o aparelho tinha a chave) e
@@ -240,8 +318,14 @@ class SessaoController extends ChangeNotifier {
     await _config.salvarConta(null);
     await _config.salvarPerfil(null);
     _erro = null;
-    _ir(EtapaSessao.entrar);
     if (cfg != null && t != null) unawaited(_login.sair(cfg, t));
+    // outra pessoa também entrou neste aparelho: abre a conta dela
+    final outra = outrasContas.firstOrNull;
+    if (outra != null) {
+      await trocarConta(outra.id);
+      return;
+    }
+    _ir(EtapaSessao.entrar);
   }
 
   /// "Usar chave de acesso": abre a configuração antiga (servidor + chave).
@@ -350,8 +434,11 @@ class SessaoController extends ChangeNotifier {
   Perfil get perfil => _perfil!;
   Perfil? get perfilOuNulo => _perfil;
 
-  /// Com login não há troca de perfil: cada pessoa fica no seu.
-  bool get perfilFixo => logado;
+  /// Perfis que esta conta pode abrir ("Trocar de perfil"): sem login,
+  /// todos; com login, os que não são de outra pessoa do escritório (uma
+  /// pessoa pode monitorar vários advogados com um e-mail só). Os colegas com
+  /// e-mail próprio aparecem na aba Buscar, com filtro por advogado.
+  List<Perfil> get perfisMonitorados => logado ? perfisSemDono : _perfis;
 
   /// Escritório com mais de um advogado: a aba Buscar pesquisa nas
   /// publicações de todos e filtra por advogado.
@@ -648,9 +735,14 @@ class SessaoController extends ChangeNotifier {
       _ir(EtapaSessao.novoPerfil);
       return;
     }
-    // com login, o app abre na OAB da pessoa (o resumo do dia é o dela)
-    final salvo = conta?.perfilId ?? _config.perfilId;
-    _perfil = lista.firstWhere((p) => p.id == salvo, orElse: () => lista.first);
+    // abre no último perfil escolhido (se ainda puder); senão, com login,
+    // na OAB da pessoa
+    final salvo = _config.perfilId;
+    final padrao = conta?.perfilId;
+    _perfil =
+        perfisMonitorados.where((p) => p.id == salvo).firstOrNull ??
+        lista.where((p) => p.id == padrao).firstOrNull ??
+        lista.first;
     _versaoDados++;
     _ir(EtapaSessao.pronto);
     _preCarregar();

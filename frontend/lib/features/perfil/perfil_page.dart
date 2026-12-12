@@ -13,6 +13,7 @@ import '../../shared/widgets/escolha_estagiario.dart';
 import '../sessao/sessao_controller.dart';
 import 'perfil_form_page.dart';
 import '../conta/conta_page.dart';
+import '../conta/troca_de_conta.dart';
 
 /// Aba "Perfil": dados do advogado, sincronização, troca de perfil e
 /// configurações.
@@ -115,7 +116,9 @@ class _PerfilPageState extends State<PerfilPage> {
     final sessao = context.watch<SessaoController>();
     final perfil = sessao.perfil;
     final tema = Theme.of(context);
-    final outros = sessao.perfis.where((p) => p.id != perfil.id).toList();
+    final outros = sessao.perfisMonitorados
+        .where((p) => p.id != perfil.id)
+        .toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -273,9 +276,9 @@ class _PerfilPageState extends State<PerfilPage> {
               onTap: _escolherSincronizacao,
             ),
             const Divider(),
-            // Com login cada pessoa fica no próprio perfil: os colegas do
-            // escritório aparecem na aba Buscar, com filtro por advogado.
-            if (outros.isNotEmpty && !sessao.perfilFixo) ...[
+            // Advogados monitorados por esta conta (os colegas com e-mail
+            // próprio aparecem na aba Buscar, com filtro por advogado).
+            if (outros.isNotEmpty) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: Text(
@@ -299,13 +302,18 @@ class _PerfilPageState extends State<PerfilPage> {
                   },
                 ),
             ],
-            if (!sessao.perfilFixo)
-              ListTile(
-                leading: const Icon(Icons.person_add_alt_outlined),
-                title: const Text('Novo perfil'),
-                subtitle: const Text('Acompanhar outro advogado'),
-                onTap: () => _abrirForm(),
+            ListTile(
+              key: const Key('perfil-monitorar-mais'),
+              leading: const Icon(Icons.person_add_alt_outlined),
+              title: const Text('Monitorar mais um advogado'),
+              subtitle: Text(
+                sessao.logado
+                    ? 'Acompanhe outro advogado com este mesmo e-mail'
+                    : 'Acompanhar outro advogado',
               ),
+              onTap: () => _abrirForm(),
+            ),
+            if (sessao.logado) const TrocaDeConta(),
             const Divider(),
             const _Aparencia(),
             if (sessao.conta case final conta?) ...[

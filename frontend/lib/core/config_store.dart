@@ -19,6 +19,27 @@ class ConfigStore {
   static const _kTokens = 'login_tokens';
   static const _kLogin = 'login_config';
   static const _kConta = 'login_conta';
+  static const _kOutras = 'login_outras_contas';
+
+  /// Outras contas que entraram neste aparelho (troca rápida): cada uma com
+  /// `tokens`, `conta` e `perfil_id` (o perfil que estava aberto).
+  List<Map<String, dynamic>> get outrasContas {
+    final t = _prefs.getString(_kOutras);
+    if (t == null) return const [];
+    try {
+      return [
+        for (final x in jsonDecode(t) as List)
+          if (x is Map<String, dynamic>) x,
+      ];
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  Future<void> salvarOutrasContas(List<Map<String, Object?>> contas) =>
+      contas.isEmpty
+      ? _prefs.remove(_kOutras)
+      : _prefs.setString(_kOutras, jsonEncode(contas));
 
   /// Última conta lida do servidor (para abrir sem internet).
   Map<String, dynamic>? get contaGuardada => _json(_kConta);
