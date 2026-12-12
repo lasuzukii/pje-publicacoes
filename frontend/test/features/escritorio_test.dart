@@ -105,6 +105,8 @@ void main() {
     expect(sessao.perfilFixo, isTrue);
     await irPara(tester, 'Perfil');
     expect(find.text('Trocar de perfil'), findsNothing);
+    // Com login, o servidor é o padrão: sem a tela de configuração.
+    expect(find.text('Configuração do servidor'), findsNothing);
     expect(find.text('Novo perfil'), findsNothing);
     expect(find.byType(PerfilPage), findsOneWidget);
   });

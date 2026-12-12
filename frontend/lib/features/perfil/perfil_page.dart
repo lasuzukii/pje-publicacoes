@@ -319,16 +319,19 @@ class _PerfilPageState extends State<PerfilPage> {
                 onTap: sessao.sair,
               ),
             ],
-            ListTile(
-              leading: const Icon(Icons.settings_outlined),
-              title: const Text('Configuração do servidor'),
-              subtitle: Text(
-                sessao.modoDemo
-                    ? 'Modo demonstração (dados fictícios)'
-                    : sessao.servidor,
+            // Com login o servidor é sempre o padrão: a tela só serve para
+            // chave de acesso (administração) e para o modo demonstração.
+            if (sessao.conta == null)
+              ListTile(
+                leading: const Icon(Icons.settings_outlined),
+                title: const Text('Configuração do servidor'),
+                subtitle: Text(
+                  sessao.modoDemo
+                      ? 'Modo demonstração (dados fictícios)'
+                      : sessao.servidor,
+                ),
+                onTap: sessao.abrirConfiguracao,
               ),
-              onTap: sessao.abrirConfiguracao,
-            ),
             ListTile(
               leading: Icon(
                 Icons.delete_outline,
