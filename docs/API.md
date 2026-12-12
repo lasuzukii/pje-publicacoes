@@ -356,9 +356,6 @@ e (opcional) a anotação e os anexos (máx. 20 MB juntos). O app atual comparti
 Erros: 422 (e-mail não configurado, destinatário inválido, anexos grandes demais), 502 `email_falhou`.
 
 ### No app (sem rota nova)
-- **Switch "Original"** (v1.3.1) no detalhe da publicação, ao lado de "Texto da publicação": troca o texto pelo
-  documento original (`GET .../original`) desenhado página por página na própria tela (`printing`). Busca uma vez
-  por publicação enquanto a tela está aberta; sem original, mostra o aviso e "Tentar de novo".
 WhatsApp (compartilhar/wa.me), abrir no site (`link`), PDF da publicação e **zip da pasta** (PDFs + anexos baixados)
 são feitos no próprio app. O perfil do estagiário é editado tocando na foto dele.
 
@@ -464,9 +461,13 @@ No app: aba **Notificações** na barra (só com login), com selo de não lidas;
 para o app. Tocar abre a publicação e marca como lida.
 
 ### No app (sem rota nova)
-- **Switch "Original"** (v1.3.1) no detalhe da publicação, ao lado de "Texto da publicação": troca o texto pelo
-  documento original (`GET .../original`) desenhado página por página na própria tela (`printing`). Busca uma vez
-  por publicação enquanto a tela está aberta; sem original, mostra o aviso e "Tentar de novo".
+- **Detalhe da publicação** (v1.3.1): com perfil, o texto não aparece mais duas vezes. A tela mostra só os dados que
+  não estão no documento (processo, prazo, tribunal, partes, advogados, anotações) e o switch **Documento original**
+  troca para o original (`GET .../original`) desenhado página por página (`printing`). Busca uma vez por publicação;
+  sem original, mostra o aviso, "Tentar de novo" e o texto. O app lembra o switch enquanto está aberto.
+- **PDF da publicação e PDF resumo/lista** (v1.3.1): para cada publicação, os dados e depois as páginas do documento
+  original (como imagem); sem original, o texto. Várias publicações vão uma depois da outra, separadas por uma barra.
+  Rodapé só com "Feito com o app Digníssimo Estagiário · página X de Y" (sem foto nem fala do estagiário).
 - **Baixar documento original / Baixar PDF / ZIP**: baixa direto para o aparelho, sem a aba de compartilhar (Android:
   pasta Downloads pela MediaStore, com "Abrir"; Windows: "Salvar como"; navegador: download; iPhone: "Salvar em
   Arquivos" do sistema, que não tem pasta Downloads). O original se chama `<título> - <processo>.pdf`.

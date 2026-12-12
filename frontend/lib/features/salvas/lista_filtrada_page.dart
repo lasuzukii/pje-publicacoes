@@ -71,6 +71,7 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
       titulo: widget.titulo,
       subtitulo: s.perfil.nome,
       publicacoes: todas,
+      baixarOriginal: s.baixarOriginal,
     );
   }
 

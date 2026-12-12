@@ -60,8 +60,8 @@ abstract final class Ajudas {
   ];
 
   static const detalhe = [
-    'Este é o texto completo da publicação, patrão.',
-    'Ligue o botão Original para ver o documento oficial aqui mesmo, do '
+    'Aqui ficam os dados da publicação, patrão.',
+    'Ligue Documento original para ler a publicação no documento oficial, do '
         'jeitinho que saiu.',
     'Em Exportar você compartilha ou baixa o PDF completo, com anotação e '
         'anexos, ou manda só o link.',

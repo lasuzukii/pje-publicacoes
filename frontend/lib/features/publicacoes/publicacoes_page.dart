@@ -163,6 +163,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
           : 'Publicações de ${s.nomeDoPerfil(a)}',
       subtitulo: descreverFiltro(_filtro),
       publicacoes: todas,
+      baixarOriginal: s.baixarOriginal,
     );
   }
 

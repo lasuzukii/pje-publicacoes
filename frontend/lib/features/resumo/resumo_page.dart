@@ -161,6 +161,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
         if (perfil.oab.isNotEmpty) 'OAB ${perfil.oab}',
       ].join(' · '),
       publicacoes: r.publicacoes,
+      baixarOriginal: context.read<SessaoController>().baixarOriginal,
     );
   }
 

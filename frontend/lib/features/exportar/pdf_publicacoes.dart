@@ -52,7 +52,7 @@ class PdfPublicacoes {
     alignment: pw.Alignment.centerRight,
     margin: const pw.EdgeInsets.only(top: 8),
     child: pw.Text(
-      '${Constantes.nomeApp} · Fonte: ${Constantes.fonteDados} · gerado em ${dataHora(DateTime.now())} · '
+      'Feito com o app ${Constantes.nomeApp} · '
       'página ${ctx.pageNumber} de ${ctx.pagesCount}',
       style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
     ),
@@ -192,7 +192,13 @@ class PdfPublicacoes {
   }
 
   /// Blocos de uma publicação (usado no PDF individual e nas listas).
-  List<pw.Widget> _blocos(Publicacao p, {required bool completo}) => [
+  /// Dados da publicação e, depois, o documento original ([original]: uma
+  /// imagem por página). Sem original, entra o texto da publicação.
+  List<pw.Widget> _blocos(
+    Publicacao p, {
+    required bool completo,
+    List<Uint8List> original = const [],
+  }) => [
     pw.Text(
       [
         dataCurta(p.dataDisponibilizacao),
@@ -214,14 +220,6 @@ class PdfPublicacoes {
     _linha('Classe', p.classe),
     _linha('Tipo', p.titulo),
     _linha('Disponibilizada em', dataCurta(p.dataDisponibilizacao)),
-    pw.SizedBox(height: 6),
-    if (completo)
-      pw.Text(
-        'Texto da publicação',
-        style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-      ),
-    if (completo) pw.SizedBox(height: 4),
-    ..._texto(p),
     // Uma caixa por anotação (mais antiga primeiro), com autor e data.
     for (final a in p.anotacoes.reversed)
       if (a.texto.isNotEmpty) ...[
@@ -264,13 +262,43 @@ class PdfPublicacoes {
             ? nomeProprio(a.nome)
             : '${nomeProprio(a.nome)} — ${a.oab}',
     ]),
+    pw.SizedBox(height: 10),
+    pw.Text(
+      original.isEmpty ? 'Texto da publicação' : 'Documento original',
+      style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+    ),
+    pw.SizedBox(height: 4),
+    if (original.isEmpty)
+      ..._texto(p)
+    else
+      for (final pagina in original) ..._paginaOriginal(pagina),
   ];
+
+  /// Uma página do original, do tamanho que couber na folha.
+  List<pw.Widget> _paginaOriginal(Uint8List png) {
+    try {
+      return [
+        pw.Container(
+          alignment: pw.Alignment.center,
+          margin: const pw.EdgeInsets.only(bottom: 6),
+          constraints: const pw.BoxConstraints(maxHeight: 700),
+          decoration: pw.BoxDecoration(
+            border: pw.Border.all(color: PdfColors.grey400, width: .5),
+          ),
+          child: pw.Image(pw.MemoryImage(png), fit: pw.BoxFit.contain),
+        ),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
 
   /// PDF de uma publicação com a anotação e os anexos: fotos entram como
   /// imagem; documentos aparecem pelo nome (vão junto no ZIP da pasta).
   Future<List<int>> publicacao(
     Publicacao p, {
     List<(Anexo, Uint8List)> anexos = const [],
+    List<Uint8List> original = const [],
   }) {
     final doc = pw.Document(
       theme: _tema,
@@ -284,7 +312,7 @@ class PdfPublicacoes {
         margin: const pw.EdgeInsets.all(40),
         footer: _rodape,
         build: (_) => [
-          ..._blocos(p, completo: true),
+          ..._blocos(p, completo: true, original: original),
           if (p.anexos.isNotEmpty) ...[
             pw.SizedBox(height: 12),
             pw.Text(
@@ -327,12 +355,14 @@ class PdfPublicacoes {
     ];
   }
 
-  /// Lista (resumo do dia, pasta ou resultado filtrado), com o texto inteiro
-  /// de cada publicação.
+  /// Lista (resumo do dia, pasta ou resultado filtrado): os dados de cada
+  /// publicação seguidos do documento original ([originais], por id; sem
+  /// ele, o texto), uma depois da outra, separadas por uma barra.
   Future<List<int>> lista({
     required String titulo,
     String subtitulo = '',
     required List<Publicacao> publicacoes,
+    Map<int, List<Uint8List>> originais = const {},
   }) {
     final doc = pw.Document(
       theme: _tema,
@@ -360,9 +390,13 @@ class PdfPublicacoes {
           ),
           pw.Divider(),
           if (publicacoes.isEmpty) pw.Text('Nenhuma publicação.'),
-          for (final p in publicacoes) ...[
-            ..._blocos(p, completo: false),
-            pw.Divider(color: PdfColors.grey400),
+          for (final (i, p) in publicacoes.indexed) ...[
+            if (i > 0) pw.Divider(thickness: 2, color: PdfColors.grey600),
+            ..._blocos(
+              p,
+              completo: false,
+              original: originais[p.id] ?? const [],
+            ),
           ],
         ],
       ),

@@ -410,6 +410,14 @@ class SessaoController extends ChangeNotifier {
   int _naoLidasNotificacoes = 0;
 
   /// Menções com @ ainda não vistas (selo da aba Notificações).
+  /// Busca o documento original de uma publicação pelo perfil atual (para
+  /// os PDFs); null sem perfil.
+  Future<Uint8List> Function(Publicacao)? get baixarOriginal {
+    final id = perfilOuNulo?.id;
+    if (id == null) return null;
+    return (p) => repo.baixarOriginal(id, p.id);
+  }
+
   /// Switch "Documento original" do detalhe: lembra a escolha ao abrir a
   /// próxima publicação (enquanto o app estiver aberto).
   bool verOriginal = false;

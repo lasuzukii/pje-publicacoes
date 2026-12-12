@@ -11,6 +11,7 @@ import 'baixar_arquivo.dart';
 import 'baixar_arquivo_io.dart'
     if (dart.library.js_interop) 'baixar_arquivo_web.dart' as downloads;
 import 'pdf_publicacoes.dart';
+import 'rasterizar_pdf.dart';
 import 'salvar_arquivo_io.dart'
     if (dart.library.js_interop) 'salvar_arquivo_web.dart' as arquivos;
 import 'salvar_pdf_io.dart' if (dart.library.js_interop) 'salvar_pdf_web.dart'
@@ -170,10 +171,26 @@ class ExportadorPdf {
     }
   }
 
-  /// PDF da publicação com anotação e anexos (baixados por [baixarAnexo]).
+  /// Páginas do documento original como imagens; vazio quando não há
+  /// original (o PDF usa o texto da publicação no lugar).
+  static Future<List<Uint8List>> paginasDoOriginal(
+      Publicacao p, BaixarOriginal? baixarOriginal) async {
+    if (baixarOriginal == null) return const [];
+    try {
+      final pdf = await baixarOriginal(p);
+      return await rasterizarPdf(pdf).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// PDF da publicação com anotação, anexos (baixados por [baixarAnexo]) e o
+  /// documento original ([baixarOriginal]).
   /// [baixar]: guarda no aparelho em vez de compartilhar.
   Future<void> publicacao(BuildContext context, Publicacao p,
-          {BaixarAnexo? baixarAnexo, bool baixar = false}) =>
+          {BaixarAnexo? baixarAnexo,
+          BaixarOriginal? baixarOriginal,
+          bool baixar = false}) =>
       _entregar(context, (pdf) async {
         final anexos = <(Anexo, Uint8List)>[];
         if (baixarAnexo != null) {
@@ -183,16 +200,30 @@ class ExportadorPdf {
             } catch (_) {}
           }
         }
-        return pdf.publicacao(p, anexos: anexos);
+        return pdf.publicacao(p,
+            anexos: anexos,
+            original: await paginasDoOriginal(p, baixarOriginal));
       }, PdfPublicacoes.nomeArquivoPublicacao(p), baixar: baixar);
 
   Future<void> lista(BuildContext context,
           {required String titulo,
           String subtitulo = '',
-          required List<Publicacao> publicacoes}) =>
+          required List<Publicacao> publicacoes,
+          BaixarOriginal? baixarOriginal}) =>
       _entregar(
         context,
-        (pdf) => pdf.lista(titulo: titulo, subtitulo: subtitulo, publicacoes: publicacoes),
+        (pdf) async {
+          final originais = <int, List<Uint8List>>{};
+          for (final p in publicacoes) {
+            final paginas = await paginasDoOriginal(p, baixarOriginal);
+            if (paginas.isNotEmpty) originais[p.id] = paginas;
+          }
+          return pdf.lista(
+              titulo: titulo,
+              subtitulo: subtitulo,
+              publicacoes: publicacoes,
+              originais: originais);
+        },
         PdfPublicacoes.nomeArquivo(titulo),
       );
 }

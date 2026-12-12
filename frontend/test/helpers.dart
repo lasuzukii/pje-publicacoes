@@ -10,6 +10,7 @@ import 'package:pje_publicacoes/data/models/publicacao.dart';
 import 'package:pje_publicacoes/shared/widgets/publicacao_card.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
 import 'package:pje_publicacoes/features/exportar/exportador_pdf.dart';
+import 'package:pje_publicacoes/features/exportar/rasterizar_pdf.dart';
 import 'package:pje_publicacoes/features/sessao/sessao_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -22,7 +23,18 @@ const erroChave = ApiException(CodigosErro.chaveInvalida, MensagensErro.chaveInv
 const erroRede = ApiException(CodigosErro.semConexao, MensagensErro.semConexao);
 const erroLimite = ApiException(CodigosErro.pjeLimite, MensagensErro.pjeLimite, status: 503);
 
-Future<void> prepararFormatos() => iniciarFormatos();
+Future<void> prepararFormatos() {
+  semRasterizador();
+  return iniciarFormatos();
+}
+
+/// O `printing` não roda nos testes: sem original desenhado (o PDF usa o
+/// texto). Testes que querem páginas trocam `rasterizarPdf`.
+void semRasterizador() {
+  if (identical(rasterizarPdf, rasterizadorPadrao)) {
+    rasterizarPdf = (_) => const Stream.empty();
+  }
+}
 
 void definirTamanho(WidgetTester tester, Size tamanho) {
   tester.view.physicalSize = tamanho;
@@ -66,6 +78,7 @@ Future<SessaoController> montarApp(
   List<(String, int)>? pdfsGerados,
   List<(String, List<int>)>? arquivosGerados,
 }) async {
+  semRasterizador();
   definirTamanho(tester, tamanho);
   SharedPreferences.setMockInitialValues(
       conectado ? {'servidor': 'http://servidor-teste', 'chave': 'chave-teste'} : {});

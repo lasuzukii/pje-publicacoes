@@ -191,6 +191,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
       context,
       _p,
       baixar: baixar,
+      baixarOriginal: _sessao.baixarOriginal,
       baixarAnexo: id == null
           ? null
           : (p, a) => repo.baixarAnexo(id, p.id, a.id),
