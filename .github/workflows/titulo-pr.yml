@@ -1,0 +1,27 @@
+name: Título do PR
+
+# O título do PR vira a mensagem do commit na main (squash), então ele segue
+# o padrão Conventional Commits. Veja CONTRIBUTING.md.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  titulo:
+    name: Título no padrão (feat:, fix:, docs:...)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conferir título
+        env:
+          TITULO: ${{ github.event.pull_request.title }}
+        run: |
+          padrao='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9-]+\))?!?: [^ ].+'
+          if printf '%s' "$TITULO" | grep -Eq "$padrao"; then
+            echo "Título ok: $TITULO"
+          else
+            echo "::error::O título \"$TITULO\" não segue o padrão. Exemplos: \"feat: aba de anotações\", \"fix(app): prazo errado em feriado\". Veja CONTRIBUTING.md."
+            exit 1
+          fi
