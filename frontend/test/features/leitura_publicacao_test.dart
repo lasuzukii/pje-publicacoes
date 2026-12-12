@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pje_publicacoes/core/ajudas.dart';
@@ -8,6 +11,7 @@ import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
 import 'package:pje_publicacoes/features/exportar/pdf_publicacoes.dart';
 import 'package:pje_publicacoes/features/perfil/perfil_page.dart';
 import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
+import 'package:pje_publicacoes/features/publicacoes/visualizacao_original.dart';
 
 import '../data/modelos_test.dart' show publicacaoJson;
 import '../helpers.dart';
@@ -119,8 +123,7 @@ void main() {
             .first,
       );
       expect(find.text('João da Silva'), findsNothing);
-      await tester.tap(ativo);
-      await tester.pumpAndSettle();
+      await tocarVisivel(tester, ativo);
       expect(find.text('João da Silva'), findsOneWidget);
     });
 
@@ -206,6 +209,38 @@ void main() {
       // Nome com o título e o número do processo.
       expect(arquivos.single.$1, contains(' - '));
       expect(arquivos.single.$1, endsWith('.pdf'));
+    });
+
+    testWidgets('switch Original mostra o documento original na tela', (
+      tester,
+    ) async {
+      final png = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+      );
+      final antes = rasterizarPdf;
+      final recebidos = <Uint8List>[];
+      rasterizarPdf = (pdf) {
+        recebidos.add(pdf);
+        return Stream.fromIterable([png, png]);
+      };
+      addTearDown(() => rasterizarPdf = antes);
+      await montarApp(tester);
+      await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
+      expect(find.text('Texto da publicação'), findsOneWidget);
+      final chave = find.byKey(const Key('detalhe-ver-original'));
+      await tocarVisivel(tester, chave);
+      expect(recebidos, hasLength(1));
+      expect(String.fromCharCodes(recebidos.single.take(4)), '%PDF');
+      expect(find.text('Documento original'), findsOneWidget);
+      expect(find.byKey(const ValueKey('original-pagina-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('original-pagina-2')), findsOneWidget);
+      expect(find.byKey(const Key('original-baixar')), findsOneWidget);
+      // Volta para o texto e de novo para o original: não baixa outra vez.
+      await tocarVisivel(tester, chave);
+      expect(find.text('Texto da publicação'), findsOneWidget);
+      expect(find.byKey(const Key('visualizacao-original')), findsNothing);
+      await tocarVisivel(tester, chave);
+      expect(find.byKey(const ValueKey('original-pagina-1')), findsOneWidget);
     });
 
     test('anotações: do servidor novo e da nota antiga', () {

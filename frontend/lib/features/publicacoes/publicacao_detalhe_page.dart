@@ -27,6 +27,7 @@ import '../../shared/widgets/acao_topo.dart';
 import 'anotacoes_painel.dart';
 import 'detalhe_widgets.dart';
 import 'encaminhar.dart';
+import 'visualizacao_original.dart';
 
 export 'anexos.dart'
     show ArquivoEscolhido, escolherArquivoParaAnexar, tipoDoArquivo;
@@ -267,6 +268,28 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     } on ApiException catch (e) {
       if (mounted) mostrarAviso(context, e.mensagem, erro: true);
     }
+  }
+
+  /// Mostrar o documento original no lugar do texto (switch "Original").
+  bool _verOriginal = false;
+  final _originais = <int, Future<Uint8List>>{};
+
+  /// Busca o original uma vez só; se der erro, a próxima tentativa busca de
+  /// novo.
+  Future<Uint8List> _carregarOriginal() {
+    final id = _perfilId;
+    if (id == null) {
+      return Future.error(
+        const ApiException('', 'Entre num perfil para ver o original.'),
+      );
+    }
+    final pubId = _p.id;
+    final f = _originais[pubId] ??= _sessao.repo.baixarOriginal(id, pubId);
+    f.catchError((Object _) {
+      if (identical(_originais[pubId], f)) _originais.remove(pubId);
+      return Uint8List(0);
+    });
+    return f;
   }
 
   Future<void> _copiarProcesso() async {
@@ -526,15 +549,40 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                   ),
                 ),
                 const SizedBox(height: 18),
-                Text(
-                  'Texto da publicação',
-                  style: tema.textTheme.labelLarge?.copyWith(
-                    color: cores.primary,
-                    fontWeight: FontWeight.w700,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _verOriginal
+                            ? 'Documento original'
+                            : 'Texto da publicação',
+                        style: tema.textTheme.labelLarge?.copyWith(
+                          color: cores.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (_perfilId != null) ...[
+                      Text('Original', style: tema.textTheme.labelLarge),
+                      const SizedBox(width: 4),
+                      Switch(
+                        key: const Key('detalhe-ver-original'),
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        value: _verOriginal,
+                        onChanged: (v) => setState(() => _verOriginal = v),
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 6),
-                TextoPublicacao(p),
+                if (_verOriginal)
+                  VisualizacaoOriginal(
+                    key: ValueKey('original-${p.id}'),
+                    carregar: _carregarOriginal,
+                    aoBaixar: _baixarOriginal,
+                  )
+                else
+                  TextoPublicacao(p),
                 // No fim, as abas que abrem: partes, advogados e detalhes.
                 const SizedBox(height: 14),
                 // Um bloco por polo: o nome aparece sozinho, sem "polo ativo".
