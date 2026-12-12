@@ -7,7 +7,7 @@ import '../../core/tema.dart';
 import '../../features/sessao/sessao_controller.dart';
 import 'estados.dart';
 
-/// "Monte seu estagiário": prévia, nome, desenho e cor principal.
+/// "Escolha seu estagiário": prévia, nome, desenho e cor principal.
 /// O nome vazio mostra "Pedro" em cinza e vale como Pedro.
 class MontarEstagiario extends StatefulWidget {
   const MontarEstagiario({
@@ -300,7 +300,7 @@ class _EscolherEstagiarioPageState extends State<EscolherEstagiarioPage> {
           padding: const EdgeInsets.all(16),
           children: [
             Text(
-              'Monte seu estagiário, chefe',
+              'Escolha seu estagiário',
               style: tema.textTheme.headlineSmall,
             ),
             const SizedBox(height: 6),

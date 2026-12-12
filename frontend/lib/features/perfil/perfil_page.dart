@@ -106,6 +106,10 @@ class _PerfilPageState extends State<PerfilPage> {
     );
   }
 
+  void _editarEstagiario() => Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => const EscolherEstagiarioPage()),
+  );
+
   @override
   Widget build(BuildContext context) {
     final sessao = context.watch<SessaoController>();
@@ -123,68 +127,75 @@ class _PerfilPageState extends State<PerfilPage> {
           padding: const EdgeInsets.all(16),
           children: [
             Card(
+              key: const Key('perfil-cartao-perfil'),
               elevation: 0,
               color: tema.colorScheme.surfaceContainerHighest,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                perfil.nome,
-                                style: tema.textTheme.titleLarge,
-                              ),
-                              if (perfil.oab.isNotEmpty)
-                                Text('OAB ${perfil.oab}'),
-                              if (perfil.email.isNotEmpty)
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => _abrirForm(existente: perfil),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Text(
-                                  perfil.email,
-                                  style: tema.textTheme.bodySmall,
+                                  perfil.nome,
+                                  style: tema.textTheme.titleLarge,
                                 ),
-                            ],
+                                if (perfil.oab.isNotEmpty)
+                                  Text('OAB ${perfil.oab}'),
+                                if (perfil.email.isNotEmpty)
+                                  Text(
+                                    perfil.email,
+                                    style: tema.textTheme.bodySmall,
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-                        IconButton(
-                          tooltip: 'Editar perfil',
-                          icon: const Icon(Icons.edit_outlined),
-                          onPressed: () => _abrirForm(existente: perfil),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 16,
-                      runSpacing: 4,
-                      children: [
-                        Text(
-                          plural(
-                            perfil.total,
-                            'publicação encontrada',
-                            'publicações encontradas',
+                          IconButton(
+                            tooltip: 'Editar perfil',
+                            icon: const Icon(Icons.edit_outlined),
+                            onPressed: () => _abrirForm(existente: perfil),
                           ),
-                          key: const Key('perfil-encontradas'),
-                        ),
-                        Text(plural(perfil.naoLidas, 'não lida', 'não lidas')),
-                        Text(
-                          'Salvas: ${perfil.salvas}',
-                          key: const Key('perfil-salvas'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      perfil.email.isNotEmpty && perfil.receberEmail
-                          ? 'Resumo diário por e-mail: todo dia às ${perfil.resumoHora}'
-                          : 'Resumo diário por e-mail: desligado',
-                      style: tema.textTheme.bodySmall,
-                    ),
-                  ],
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 16,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            plural(
+                              perfil.total,
+                              'publicação encontrada',
+                              'publicações encontradas',
+                            ),
+                            key: const Key('perfil-encontradas'),
+                          ),
+                          Text(
+                            plural(perfil.naoLidas, 'não lida', 'não lidas'),
+                          ),
+                          Text(
+                            'Salvas: ${perfil.salvas}',
+                            key: const Key('perfil-salvas'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        perfil.email.isNotEmpty && perfil.receberEmail
+                            ? 'Resumo diário por e-mail: todo dia às ${perfil.resumoHora}'
+                            : 'Resumo diário por e-mail: desligado',
+                        style: tema.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -195,47 +206,47 @@ class _PerfilPageState extends State<PerfilPage> {
               key: const Key('perfil-cartao-estagiario'),
               elevation: 0,
               color: tema.colorScheme.surfaceContainerHighest,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    RostoEstagiario(sessao.estagiario, tamanho: 64),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            sessao.estagiario.feminino
-                                ? 'Sua estagiária'
-                                : 'Seu estagiário',
-                            style: tema.textTheme.labelLarge?.copyWith(
-                              color: tema.colorScheme.primary,
-                              fontWeight: FontWeight.w700,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: _editarEstagiario,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      RostoEstagiario(sessao.estagiario, tamanho: 64),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              sessao.estagiario.feminino
+                                  ? 'Sua estagiária'
+                                  : 'Seu estagiário',
+                              style: tema.textTheme.labelLarge?.copyWith(
+                                color: tema.colorScheme.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                          ),
-                          Text(
-                            sessao.estagiario.nome,
-                            style: tema.textTheme.titleLarge,
-                          ),
-                          Text(
-                            'Cor ${sessao.estagiario.corPrincipal.nome}',
-                            style: tema.textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    FilledButton.tonalIcon(
-                      key: const Key('perfil-estagiario'),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const EscolherEstagiarioPage(),
+                            Text(
+                              sessao.estagiario.nome,
+                              style: tema.textTheme.titleLarge,
+                            ),
+                            Text(
+                              'Cor ${sessao.estagiario.corPrincipal.nome}',
+                              style: tema.textTheme.bodySmall,
+                            ),
+                          ],
                         ),
                       ),
-                      icon: const Icon(Icons.edit_outlined),
-                      label: const Text('Editar'),
-                    ),
-                  ],
+                      IconButton(
+                        key: const Key('perfil-estagiario'),
+                        tooltip: 'Editar estagiário',
+                        icon: const Icon(Icons.edit_outlined),
+                        onPressed: _editarEstagiario,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
