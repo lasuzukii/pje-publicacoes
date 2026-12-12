@@ -59,6 +59,30 @@ def obter_ou_gerar(conn: sqlite3.Connection, relogio: Relogio, perfil_id: int, d
     return montar_resposta(conn, perfil_id, data.isoformat())
 
 
+def ultimas_24h(conn: sqlite3.Connection, relogio: Relogio, perfil_id: int) -> dict[str, Any]:
+    """Resumo das últimas 24 horas, calculado na hora (não fica gravado): o que saiu ontem e hoje e o que foi
+    encontrado nas últimas 24 horas (com data dos últimos 7 dias)."""
+    agora = relogio.agora()
+    hoje = agora.date()
+    ids = repo.ids_ultimas_24h(
+        conn, perfil_id,
+        (hoje - timedelta(days=1)).isoformat(),
+        (agora - timedelta(hours=24)).isoformat(),
+        (hoje - timedelta(days=7)).isoformat(),
+    )
+    pubs = repo.publicacoes_por_ids(conn, perfil_id, ids)
+    return {
+        "perfil_id": perfil_id,
+        "data": hoje.isoformat(),
+        "total": len(pubs),
+        "novas": sum(1 for p in pubs if not p["lida"]),
+        "gerado_em": agora.isoformat(),
+        "enviado_email_em": None,
+        "ultimas_24h": True,
+        "publicacoes": pubs,
+    }
+
+
 def assunto_email(n: int, m: int) -> str:
     if n == 0:
         return "Chefe, nada novo hoje"
@@ -122,7 +146,7 @@ def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any], app_url: str = "
             + (f"<div>{botoes}</div>" if botoes else "")
             + "</div>"
         )
-    linhas += [f"Respeitosamente, {e.nome}", "",
+    linhas += [f"Respeitosamente, {e.seu_estagiario}", "",
                "Os prazos e audiências são encontrados automaticamente no texto; confira a publicação original.",
                "Fonte: Comunica PJe / DJEN."]
     data_extenso = estagiarios.data_por_extenso(date.fromisoformat(resumo["data"]))
@@ -131,8 +155,7 @@ def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any], app_url: str = "
         + "<div style='padding:16px'>"
         f"<p style='margin:0 0 6px;font-size:17px;font-weight:bold;color:{e.cor}'>{esc(assunto)}</p>"
         f"<p style='margin:0 0 14px'>{esc(abertura)}</p>{''.join(blocos)}"
-        f"<p style='margin:18px 0 0'>Respeitosamente,<br><b>{esc(e.nome)}</b><br>"
-        f"<small style='color:#666'>{esc(e.titulo)}</small></p>"
+        f"<p style='margin:18px 0 0'>Respeitosamente,<br><b>{esc(e.titulo)}</b></p>"
         "<p style='color:#777;font-size:12px;margin-top:18px'>Os prazos e audiências são encontrados automaticamente "
         "no texto; confira a publicação original. Fonte: Comunica PJe / DJEN.</p></div>"
     ))

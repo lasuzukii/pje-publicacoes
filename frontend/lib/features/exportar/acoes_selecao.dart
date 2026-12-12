@@ -172,6 +172,7 @@ class BarraSelecao extends StatelessWidget {
         _subtitulo,
       ].where((x) => x.isNotEmpty).join(' · '),
       publicacoes: selecao.publicacoes,
+      baixarOriginal: s.baixarOriginal,
     );
   }
 

@@ -73,8 +73,11 @@ def sincronizar(perfil_id: int, dias: int = Query(30, ge=1, le=90), conn=Depends
 
 
 @router.get("/{perfil_id}/resumo")
-def resumo(perfil_id: int, data: date | None = None, conn=Depends(get_conn), estado=Depends(get_estado)):
+def resumo(perfil_id: int, data: date | None = None, ultimas_24h: bool = False, conn=Depends(get_conn),
+           estado=Depends(get_estado)):
     perfil_ou_404(conn, perfil_id)
+    if ultimas_24h and data is None:
+        return resumo_srv.ultimas_24h(conn, estado.relogio, perfil_id)
     return resumo_srv.obter_ou_gerar(conn, estado.relogio, perfil_id, data or estado.relogio.hoje())
 
 

@@ -62,7 +62,7 @@ void main() {
     ) async {
       await montar(tester);
       await cairRede(tester);
-      await irPara(tester, 'Hoje');
+      await irPara(tester, 'Últimas 24h');
       final antes = repo.chamadas['atualizarPublicacao'] ?? 0;
       await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
       expect(find.byType(PublicacaoDetalhePage), findsOneWidget);

@@ -133,6 +133,7 @@ class _BuscaPageState extends State<BuscaPage> {
     titulo: 'Busca geral',
     subtitulo: _filtroAtual == null ? '' : descreverBusca(_filtroAtual!),
     publicacoes: _organizar(_lista.itens),
+    baixarOriginal: context.read<SessaoController>().baixarOriginal,
   );
 
   Widget _resumoDaBusca(BuildContext context) {

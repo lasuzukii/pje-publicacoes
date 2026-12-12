@@ -1,6 +1,7 @@
 """Gera as fotos do estagiário usadas no e-mail: desenho sobre círculo no fundo claro de cada cor.
 
-Uso (precisa de Pillow, só no desenvolvimento): python tools/gerar_fotos_estagiario.py <pasta com estagiario-<icone>.png>
+Uso (precisa de Pillow, só no desenvolvimento):
+    python tools/gerar_fotos_estagiario.py <pasta com estagiario-<icone>.png>
 Saída: app/static/estagiarios/<icone>-<cor>.png (80 px = 40 px em telas de alta densidade).
 """
 from __future__ import annotations

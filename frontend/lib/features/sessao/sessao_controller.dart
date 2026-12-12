@@ -12,6 +12,7 @@ import '../../data/models/conta.dart';
 import '../../data/repositories/conta_repository.dart';
 import '../../core/erros.dart';
 import '../../core/estagiarios.dart';
+import '../../core/texto.dart';
 import '../../core/voz.dart';
 import '../../data/models/pasta.dart';
 import '../../data/models/perfil.dart';
@@ -58,13 +59,39 @@ class SessaoController extends ChangeNotifier {
     this._armazenamento,
     ServicoLogin? login,
     CriarRepositorioConta? criarConta,
-  }) : _login = login ?? LoginCognito(),
+    bool? lerDiarioSozinho,
+  }) : _lerSozinho = lerDiarioSozinho ?? _criarRepositorio == null,
+       _login = login ?? LoginCognito(),
        _criarConta =
            criarConta ??
            ((s, c, t) =>
                HttpContaRepository(ApiClient(servidor: s, chave: c, token: t)));
 
   final ServicoLogin _login;
+
+  /// Lê o Diário sozinho ao abrir o app, ao trocar de perfil e ao voltar
+  /// para o app (desligado nos testes, que trocam o repositório).
+  final bool _lerSozinho;
+  final _ultimaLeitura = <int, DateTime>{};
+
+  /// Procura publicações novas no Diário sem a pessoa pedir (no máximo a
+  /// cada 30 minutos por perfil). Achou novas: as telas recarregam.
+  Future<void> lerDiarioSozinho() async {
+    final p = _perfil;
+    final r = _repo;
+    if (!_lerSozinho || p == null || r == null || _modoDemo || offline) return;
+    final agora = DateTime.now();
+    final ultima = _ultimaLeitura[p.id];
+    if (ultima != null && agora.difference(ultima).inMinutes < 30) return;
+    _ultimaLeitura[p.id] = agora;
+    try {
+      final s = await r.sincronizar(p.id, dias: 3);
+      if (s.novas > 0 && _perfil?.id == p.id) await dadosAlterados();
+    } on ApiException {
+      // sem PJe agora: tenta de novo na próxima vez
+      _ultimaLeitura.remove(p.id);
+    }
+  }
   final CriarRepositorioConta _criarConta;
 
   /// Onde guardar a cópia offline. Sem ele, o app não funciona offline.
@@ -150,17 +177,91 @@ class SessaoController extends ChangeNotifier {
       );
     }
     final t = await _login.entrar(cfg, provedor);
+    await _abrirComTokens(t);
+  }
+
+  /// Abre a conta destes tokens (login novo ou troca de conta).
+  Future<void> _abrirComTokens(Tokens t, {int? perfilId}) async {
     _tokens = t;
-    await _config.salvarLogin(cfg, t);
+    _conta = null;
+    _contaRepo = null;
+    _perfil = null;
+    _perfis = const [];
+    _pastas = const [];
+    _naoLidasNotificacoes = 0;
+    await _config.salvarLogin(_cfgLogin, t);
+    await _config.salvarPerfil(perfilId);
     _erro = null;
     _ir(EtapaSessao.iniciando);
     try {
       await _abrirConta();
+      // a conta aberta não fica na lista das outras
+      final id = _conta?.id;
+      final outras = _config.outrasContas;
+      if (outras.any((m) => _idDaGuardada(m) == id)) {
+        await _config.salvarOutrasContas([
+          for (final m in outras)
+            if (_idDaGuardada(m) != id) m,
+        ]);
+      }
       await _carregarPerfis();
     } on ApiException catch (e) {
       _erro = e;
       _ir(e.sessaoExpirada ? EtapaSessao.entrar : EtapaSessao.erroConexao);
     }
+  }
+
+  // ------------------------------------------- várias contas no aparelho
+
+  static String? _idDaGuardada(Map<String, dynamic> m) =>
+      (m['conta'] as Map?)?['id'] as String?;
+
+  /// Outras contas que entraram neste aparelho (troca rápida, cada pessoa
+  /// com o seu e-mail).
+  List<Conta> get outrasContas => [
+    for (final m in _config.outrasContas)
+      if (m['conta'] case final Map<String, dynamic> c) Conta.fromJson(c),
+  ];
+
+  /// Guarda a conta aberta na lista das outras (antes de trocar).
+  Future<void> _guardarContaAtual() async {
+    final conta = _conta;
+    final t = _tokens;
+    if (conta == null || t == null) return;
+    await _config.salvarOutrasContas([
+      for (final m in _config.outrasContas)
+        if (_idDaGuardada(m) != conta.id) m,
+      {'tokens': t.toJson(), 'conta': conta.toJson(), 'perfil_id': _perfil?.id},
+    ]);
+  }
+
+  /// "Entrar com outra conta": a atual continua guardada para trocar depois.
+  /// Lança [LoginCancelado] (nada muda) ou [ApiException].
+  Future<void> entrarComOutraConta(ProvedorLogin provedor) async {
+    final cfg = _cfgLogin;
+    if (cfg == null) {
+      throw const ApiException(
+        CodigosErro.erroServidor,
+        'Este servidor ainda não tem login.',
+      );
+    }
+    final t = await _login.entrar(cfg, provedor, outraConta: true);
+    await _guardarContaAtual();
+    await _abrirComTokens(t);
+  }
+
+  /// Troca para outra conta já guardada neste aparelho.
+  Future<void> trocarConta(String contaId) async {
+    final guardada = _config.outrasContas
+        .where((m) => _idDaGuardada(m) == contaId)
+        .firstOrNull;
+    final t = Tokens.fromJson(guardada?['tokens']);
+    if (guardada == null || t == null) return;
+    await _guardarContaAtual();
+    await _abrirComTokens(
+      t,
+      perfilId: (guardada['perfil_id'] as num?)?.toInt(),
+    );
   }
 
   /// Lê a conta, importa os perfis antigos (se o aparelho tinha a chave) e
@@ -240,8 +341,14 @@ class SessaoController extends ChangeNotifier {
     await _config.salvarConta(null);
     await _config.salvarPerfil(null);
     _erro = null;
-    _ir(EtapaSessao.entrar);
     if (cfg != null && t != null) unawaited(_login.sair(cfg, t));
+    // outra pessoa também entrou neste aparelho: abre a conta dela
+    final outra = outrasContas.firstOrNull;
+    if (outra != null) {
+      await trocarConta(outra.id);
+      return;
+    }
+    _ir(EtapaSessao.entrar);
   }
 
   /// "Usar chave de acesso": abre a configuração antiga (servidor + chave).
@@ -350,12 +457,38 @@ class SessaoController extends ChangeNotifier {
   Perfil get perfil => _perfil!;
   Perfil? get perfilOuNulo => _perfil;
 
-  /// Com login não há troca de perfil: cada pessoa fica no seu.
-  bool get perfilFixo => logado;
+  /// Perfis que esta conta pode abrir ("Trocar de perfil"): sem login,
+  /// todos; com login, os que não são de outra pessoa do escritório (uma
+  /// pessoa pode monitorar vários advogados com um e-mail só). Os colegas com
+  /// e-mail próprio aparecem na aba Buscar, com filtro por advogado.
+  List<Perfil> get perfisMonitorados => logado ? perfisSemDono : _perfis;
 
   /// Escritório com mais de um advogado: a aba Buscar pesquisa nas
   /// publicações de todos e filtra por advogado.
-  bool get temColegas => logado && _perfis.length > 1;
+  bool get temColegas => logado && _perfis.any((p) => !eMeuAdvogado(p));
+
+  /// O perfil aberto ou um cadastro repetido dele (mesma OAB ou mesmo nome):
+  /// aparece como "você", nunca de novo pelo nome.
+  bool eMeuAdvogado(Perfil p) {
+    final eu = _perfil;
+    if (eu == null) return false;
+    if (p.id == eu.id) return true;
+    if (p.oab.isNotEmpty && p.oab == eu.oab) return true;
+    final nome = normalizar(p.nome).trim();
+    return nome.isNotEmpty && nome == normalizar(eu.nome).trim();
+  }
+
+  /// Colegas do escritório (sem o perfil aberto e sem cadastros repetidos
+  /// dele), um por advogado.
+  List<Perfil> get colegasDoEscritorio {
+    final vistos = <String>{};
+    return [
+      for (final p in _perfis)
+        if (!eMeuAdvogado(p) &&
+            vistos.add(p.oab.isNotEmpty ? p.oab : normalizar(p.nome)))
+          p,
+    ];
+  }
 
   /// Nome do advogado (perfil) do escritório; "" se não achar.
   String nomeDoPerfil(int id) {
@@ -373,11 +506,16 @@ class SessaoController extends ChangeNotifier {
     if (p.perfisEscritorio.length == 1 && p.perfisEscritorio.first == meu) {
       return '';
     }
-    final nomes = [
-      if (p.perfisEscritorio.contains(meu)) 'você',
+    final meus = {
+      for (final x in _perfis)
+        if (eMeuAdvogado(x)) x.id,
+    };
+    if (p.perfisEscritorio.every(meus.contains)) return '';
+    final nomes = <String>{
+      if (p.perfisEscritorio.any(meus.contains)) 'você',
       for (final id in p.perfisEscritorio)
-        if (id != meu && nomeDoPerfil(id).isNotEmpty) nomeDoPerfil(id),
-    ];
+        if (!meus.contains(id) && nomeDoPerfil(id).isNotEmpty) nomeDoPerfil(id),
+    }.toList();
     if (nomes.isEmpty) return '';
     final ultimo = nomes.removeLast();
     return 'De ${nomes.isEmpty ? ultimo : '${nomes.join(', ')} e $ultimo'}';
@@ -410,6 +548,18 @@ class SessaoController extends ChangeNotifier {
   int _naoLidasNotificacoes = 0;
 
   /// Menções com @ ainda não vistas (selo da aba Notificações).
+  /// Busca o documento original de uma publicação pelo perfil atual (para
+  /// os PDFs); null sem perfil.
+  Future<Uint8List> Function(Publicacao)? get baixarOriginal {
+    final id = perfilOuNulo?.id;
+    if (id == null) return null;
+    return (p) => repo.baixarOriginal(id, p.id);
+  }
+
+  /// Switch "Documento original" do detalhe: lembra a escolha ao abrir a
+  /// próxima publicação (enquanto o app estiver aberto).
+  bool verOriginal = false;
+
   int get notificacoesNaoLidas => _naoLidasNotificacoes;
 
   /// Muda quando chegam notificações novas (a aba recarrega).
@@ -436,7 +586,6 @@ class SessaoController extends ChangeNotifier {
     notifyListeners();
   }
 
-
   /// "Procurar no Diário oficial": leva o termo para a aba Geral.
   String? _buscaPendente;
   int _pedidoBusca = 0;
@@ -458,7 +607,7 @@ class SessaoController extends ChangeNotifier {
   /// Estagiário do perfil atual (define cor e voz do app).
   Estagiario get estagiario => _perfil?.estagiario ?? Estagiario.padrao;
 
-  /// Salva o estagiário (nome, desenho e cor) do perfil atual no servidor.
+  /// Salva o estagiário (desenho e cor) do perfil atual no servidor.
   Future<void> escolherEstagiario(Estagiario e) async {
     final p = perfil;
     await atualizarPerfil(
@@ -636,13 +785,19 @@ class SessaoController extends ChangeNotifier {
       _ir(EtapaSessao.novoPerfil);
       return;
     }
-    // com login, o app abre na OAB da pessoa (o resumo do dia é o dela)
-    final salvo = conta?.perfilId ?? _config.perfilId;
-    _perfil = lista.firstWhere((p) => p.id == salvo, orElse: () => lista.first);
+    // abre no último perfil escolhido (se ainda puder); senão, com login,
+    // na OAB da pessoa
+    final salvo = _config.perfilId;
+    final padrao = conta?.perfilId;
+    _perfil =
+        perfisMonitorados.where((p) => p.id == salvo).firstOrNull ??
+        lista.where((p) => p.id == padrao).firstOrNull ??
+        lista.first;
     _versaoDados++;
     _ir(EtapaSessao.pronto);
     _preCarregar();
     unawaited(carregarPastas());
+    unawaited(lerDiarioSozinho());
   }
 
   /// "Testar e conectar": valida servidor e chave. Lança [ApiException].
@@ -686,6 +841,7 @@ class SessaoController extends ChangeNotifier {
     _ir(EtapaSessao.pronto);
     _preCarregar();
     unawaited(carregarPastas());
+    unawaited(lerDiarioSozinho());
   }
 
   /// Guarda no aparelho o histórico recente do perfil (para o modo offline).

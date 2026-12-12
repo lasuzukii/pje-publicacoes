@@ -28,8 +28,32 @@ class _RepoComLogin extends FakePjeRepository {
 
 class _LoginFalso implements ServicoLogin {
   @override
-  Future<Tokens> entrar(ConfigLogin cfg, ProvedorLogin provedor) async =>
+  Future<Tokens> entrar(ConfigLogin cfg, ProvedorLogin provedor,
+      {bool outraConta = false}) async =>
       throw UnimplementedError();
+  @override
+  Future<Tokens> renovar(ConfigLogin cfg, Tokens tokens) async => tokens;
+  @override
+  Future<void> sair(ConfigLogin cfg, Tokens tokens) async {}
+}
+
+class _LoginOutraConta implements ServicoLogin {
+  _LoginOutraConta(this.aoEntrar);
+  final VoidCallback aoEntrar;
+  bool outraConta = false;
+
+  @override
+  Future<Tokens> entrar(ConfigLogin cfg, ProvedorLogin provedor,
+      {bool outraConta = false}) async {
+    this.outraConta = outraConta;
+    aoEntrar();
+    return Tokens(
+      idToken: 'carlos',
+      refreshToken: 'r2',
+      expiraEm: DateTime.now().add(const Duration(hours: 1)),
+    );
+  }
+
   @override
   Future<Tokens> renovar(ConfigLogin cfg, Tokens tokens) async => tokens;
   @override
@@ -55,7 +79,11 @@ Future<(SessaoController, _RepoComLogin, FakeContaRepository)> _montar(
   definirTamanho(tester, tamanho);
   final repo = _RepoComLogin();
   await repo.criarPerfil(
-    const PerfilEntrada(nome: 'Carlos Pereira', oabNumero: '98765', oabUf: 'RJ'),
+    const PerfilEntrada(
+      nome: 'Carlos Pereira',
+      oabNumero: '98765',
+      oabUf: 'RJ',
+    ),
   );
   final conta = FakeContaRepository(perfilId: perfilDaMaria)
     ..tipo = 'escritorio'
@@ -92,17 +120,102 @@ Future<(SessaoController, _RepoComLogin, FakeContaRepository)> _montar(
 void main() {
   setUpAll(prepararFormatos);
 
-  testWidgets('cada um fica no próprio perfil: sem trocar de perfil', (
+  testWidgets('colega com e-mail próprio não entra na troca de perfil', (
     tester,
   ) async {
     final (sessao, _, _) = await _montar(tester);
     expect(sessao.etapa, EtapaSessao.pronto);
     expect(sessao.perfil.id, 1);
-    expect(sessao.perfilFixo, isTrue);
+    // o perfil do Carlos é dele: aparece só na aba Buscar
+    expect(sessao.perfisMonitorados.map((p) => p.id), [1]);
     await irPara(tester, 'Perfil');
     expect(find.text('Trocar de perfil'), findsNothing);
+    expect(find.byKey(const Key('perfil-monitorar-mais')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('entrar-outra-conta')),
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(PerfilPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.byKey(const Key('entrar-outra-conta')), findsOneWidget);
+    // Com login, o servidor é o padrão: sem a tela de configuração.
+    expect(find.text('Configuração do servidor'), findsNothing);
     expect(find.text('Novo perfil'), findsNothing);
     expect(find.byType(PerfilPage), findsOneWidget);
+  });
+
+  testWidgets('duas pessoas no mesmo computador trocam de conta', (
+    tester,
+  ) async {
+    definirTamanho(tester, celular);
+    final repo = _RepoComLogin();
+    await repo.criarPerfil(
+      const PerfilEntrada(nome: 'Carlos Pereira', oabNumero: '98765', oabUf: 'RJ'),
+    );
+    final maria = FakeContaRepository(perfilId: 1);
+    final carlos = FakeContaRepository(
+      id: 'u_2',
+      nome: 'Carlos Pereira',
+      email: 'carlos@exemplo.com',
+      perfilId: 2,
+    );
+    var atual = maria;
+    final login = _LoginOutraConta(() => atual = carlos);
+    SharedPreferences.setMockInitialValues({});
+    final config = ConfigStore(await SharedPreferences.getInstance());
+    await config.salvarServidor('https://servidor-teste');
+    await config.salvarLogin(
+      _cfg,
+      Tokens(
+        idToken: 'maria',
+        refreshToken: 'r',
+        expiraEm: DateTime.now().add(const Duration(hours: 1)),
+      ),
+    );
+    final sessao = SessaoController(
+      config: config,
+      criarRepositorio: (_, _) => repo,
+      criarDemo: FakePjeRepository.new,
+      login: login,
+      criarConta: (_, _, _) => atual,
+    );
+    await tester.pumpWidget(
+      PjeApp(sessao: sessao, exportador: ExportadorPdf(podeCompartilhar: true)),
+    );
+    await sessao.iniciar();
+    await tester.pumpAndSettle();
+    expect(sessao.conta!.nome, 'Maria Souza');
+    expect(sessao.outrasContas, isEmpty);
+
+    // Entra o Carlos; a Maria fica guardada para a troca rápida.
+    await irPara(tester, 'Perfil');
+    await tocarVisivel(
+      tester,
+      find.byKey(const Key('entrar-outra-conta')),
+      pagina: PerfilPage,
+    );
+    await tester.tap(find.byKey(const Key('outra-conta-email')));
+    await tester.pumpAndSettle();
+    expect(login.outraConta, isTrue);
+    expect(sessao.conta!.nome, 'Carlos Pereira');
+    expect(sessao.perfil.id, 2);
+    expect(sessao.outrasContas.map((c) => c.nome), ['Maria Souza']);
+
+    // Volta para a Maria com um toque.
+    atual = maria;
+    await irPara(tester, 'Perfil');
+    await tocarVisivel(
+      tester,
+      find.byKey(const ValueKey('trocar-conta-u_1')),
+      pagina: PerfilPage,
+    );
+    expect(sessao.conta!.nome, 'Maria Souza');
+    expect(sessao.perfil.id, 1);
+    expect(sessao.outrasContas.map((c) => c.nome), ['Carlos Pereira']);
   });
 
   testWidgets('sem OAB ligada: diz qual perfil é o seu', (tester) async {
@@ -122,14 +235,11 @@ void main() {
     tester,
   ) async {
     final (sessao, repo, _) = await _montar(tester);
-    final doCarlos = await repo.listarPublicacoes(
-      2,
-      const FiltroPublicacoes(),
-    );
+    final doCarlos = await repo.listarPublicacoes(2, const FiltroPublicacoes());
     final minhas = await repo.listarPublicacoes(1, const FiltroPublicacoes());
     expect(doCarlos.total, greaterThan(0));
     await irPara(tester, 'Buscar');
-    expect(find.byKey(const Key('filtro-advogado')), findsOneWidget);
+    expect(find.byKey(const Key('filtro-advogado')), findsNothing);
     // Todos (padrão): as do escritório
     final todas = await repo.listarPublicacoes(
       1,
@@ -137,18 +247,13 @@ void main() {
     );
     expect(find.text('${todas.total} publicações'), findsOneWidget);
     // Só as do Carlos, com o nome dele no cartão
-    await tester.ensureVisible(find.byKey(const ValueKey('advogado-2')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('advogado-2')));
-    await tester.pumpAndSettle();
+    await _escolherAdvogado(tester, const ValueKey('advogado-2'));
     expect(find.text('${doCarlos.total} publicações'), findsOneWidget);
     expect(find.byKey(const Key('cartao-advogado')), findsWidgets);
     expect(find.textContaining('Carlos Pereira'), findsWidgets);
+    expect(find.text('Filtrar (1)'), findsOneWidget);
     // Minhas
-    await tester.ensureVisible(find.byKey(const Key('advogado-eu')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('advogado-eu')));
-    await tester.pumpAndSettle();
+    await _escolherAdvogado(tester, const Key('advogado-eu'));
     expect(find.text('${minhas.total} publicações'), findsOneWidget);
     expect(sessao.perfil.id, 1); // continua no perfil dela
   });
@@ -158,10 +263,7 @@ void main() {
   ) async {
     final (_, repo, _) = await _montar(tester, tamanho: computador);
     await irPara(tester, 'Buscar');
-    await tester.ensureVisible(find.byKey(const ValueKey('advogado-2')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('advogado-2')));
-    await tester.pumpAndSettle();
+    await _escolherAdvogado(tester, const ValueKey('advogado-2'));
     await tester.tap(find.byType(PublicacaoCard).first);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('detalhe-anotacoes')).first);
@@ -181,15 +283,12 @@ void main() {
     // a anotação foi para o perfil do Carlos: não entrou nas da Maria
     final minhas = await repo.listarPublicacoes(1, const FiltroPublicacoes());
     final doCarlos = await repo.listarPublicacoes(2, const FiltroPublicacoes());
-    expect(
-      doCarlos.itens.where((p) => p.anotacoes.isNotEmpty),
-      hasLength(1),
-    );
+    expect(doCarlos.itens.where((p) => p.anotacoes.isNotEmpty), hasLength(1));
     expect(minhas.itens.where((p) => p.anotacoes.isNotEmpty), isEmpty);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('aba Notificações: selo, abrir a publicação e marcar lida', (
+  testWidgets('Escritório > Notificações: selo e abre no comentário', (
     tester,
   ) async {
     final (sessao, repo, conta) = await _montar(tester);
@@ -197,10 +296,12 @@ void main() {
       1,
       const FiltroPublicacoes(),
     )).itens.first;
+    final nota = await repo.criarAnotacao(1, pub.id, '@Maria Souza confere?');
     conta.notificacoes.add(
       Notificacao(
         id: 1,
         publicacaoId: pub.id,
+        anotacaoId: nota.id,
         autorNome: 'Carlos Pereira',
         autorId: 'u_2',
         perfilId: 1,
@@ -211,22 +312,84 @@ void main() {
     );
     await sessao.atualizarNotificacoes();
     await tester.pumpAndSettle();
-    expect(naNavegacao('Notificações'), findsOneWidget);
+    expect(naNavegacao('Notificações'), findsNothing);
+    expect(naNavegacao('Escritório'), findsOneWidget);
     expect(find.byKey(const Key('selo-notificacoes')), findsOneWidget);
-    await irPara(tester, 'Notificações');
+    await irPara(tester, 'Escritório');
+    await tester.tap(find.byKey(const Key('escritorio-notificacoes')));
+    await tester.pumpAndSettle();
     expect(find.text('Carlos Pereira mencionou você'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('notificacao-1')));
     await tester.pumpAndSettle();
     expect(find.byType(PublicacaoDetalhePage), findsOneWidget);
+    // já abre nas anotações, com o comentário em destaque
+    expect(find.byKey(const Key('anotacoes-aba')), findsOneWidget);
+    expect(find.text('@Maria Souza confere?'), findsWidgets);
     expect(conta.notificacoes.single.lida, isTrue);
+    await tester.tap(find.byKey(const Key('anotacoes-fechar')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Voltar').last);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('selo-notificacoes')), findsNothing);
   });
 
+  testWidgets('Escritório > Advogados: equipe, convite e outra conta', (
+    tester,
+  ) async {
+    await _montar(tester);
+    await irPara(tester, 'Escritório');
+    final lista = find.byKey(const Key('escritorio-lista'));
+    expect(lista, findsOneWidget);
+    expect(find.byKey(const ValueKey('escritorio-advogado-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('escritorio-advogado-2')), findsOneWidget);
+    expect(find.textContaining('Você'), findsWidgets);
+    expect(find.textContaining('carlos@exemplo.com'), findsWidgets);
+    for (final chave in [
+      'escritorio-monitorar-mais',
+      'conta-convidar',
+      'entrar-outra-conta',
+    ]) {
+      await tester.scrollUntilVisible(
+        find.byKey(Key(chave)),
+        200,
+        scrollable: find
+            .descendant(of: lista, matching: find.byType(Scrollable))
+            .first,
+      );
+      expect(find.byKey(Key(chave)), findsOneWidget, reason: chave);
+    }
+  });
+
+  testWidgets('cadastro repetido do próprio advogado não aparece como colega', (
+    tester,
+  ) async {
+    final (sessao, repo, _) = await _montar(tester);
+    // outro perfil com a mesma OAB do perfil aberto (cadastro repetido)
+    final eu = sessao.perfil;
+    final repetido = await repo.criarPerfil(
+      PerfilEntrada(nome: eu.nome, oabNumero: eu.oabNumero, oabUf: eu.oabUf),
+    );
+    await sessao.recarregarPerfis();
+    await tester.pumpAndSettle();
+    expect(sessao.eMeuAdvogado(repetido), isTrue);
+    expect(sessao.colegasDoEscritorio.map((p) => p.nome), ['Carlos Pereira']);
+    await irPara(tester, 'Buscar');
+    await tester.tap(find.byKey(const Key('botao-filtrar')));
+    await tester.pumpAndSettle();
+    final noFiltro = find.byKey(const Key('filtro-advogado'));
+    expect(
+      find.descendant(of: noFiltro, matching: find.byType(ChoiceChip)),
+      findsNWidgets(3), // Todos, eu e o Carlos
+    );
+    expect(
+      find.byKey(ValueKey('advogado-${repetido.id}')),
+      findsNothing,
+    );
+  });
+
   testWidgets('barra com 6 abas cabe no celular pequeno', (tester) async {
     await _montar(tester, tamanho: celularPequeno);
-    expect(naNavegacao('Notificações'), findsOneWidget);
+    expect(naNavegacao('Escritório'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -257,4 +420,24 @@ void main() {
       isNull,
     );
   });
+}
+
+/// Abre "Filtrar", toca no advogado (pelo nome) e mostra os resultados.
+Future<void> _escolherAdvogado(WidgetTester tester, Key chave) async {
+  await tester.tap(find.byKey(const Key('botao-filtrar')));
+  await tester.pumpAndSettle();
+  expect(find.byKey(const Key('filtro-advogado')), findsOneWidget);
+  final noFiltro = find.byKey(const Key('filtro-advogado'));
+  Finder nome(String t) =>
+      find.descendant(of: noFiltro, matching: find.text(t));
+  expect(nome('Todos'), findsOneWidget);
+  expect(
+    find.descendant(of: noFiltro, matching: find.textContaining('(eu)')),
+    findsOneWidget,
+  );
+  expect(nome('Carlos Pereira'), findsOneWidget);
+  await tester.tap(find.byKey(chave));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('filtro-aplicar')));
+  await tester.pumpAndSettle();
 }

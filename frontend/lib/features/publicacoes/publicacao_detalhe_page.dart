@@ -27,6 +27,7 @@ import '../../shared/widgets/acao_topo.dart';
 import 'anotacoes_painel.dart';
 import 'detalhe_widgets.dart';
 import 'encaminhar.dart';
+import 'visualizacao_original.dart';
 
 export 'anexos.dart'
     show ArquivoEscolhido, escolherArquivoParaAnexar, tipoDoArquivo;
@@ -38,16 +39,20 @@ Future<void> abrirDetalhe(
   BuildContext context,
   Publicacao p, {
   ValueChanged<Publicacao>? aoAlterar,
+  int? anotacao,
 }) async {
   final painel = PainelDetalhe.ativo(context);
   if (painel != null) {
-    painel.abrir(p, aoAlterar);
+    painel.abrir(p, aoAlterar, anotacao: anotacao);
     return;
   }
   await Navigator.of(context).push(
     MaterialPageRoute(
-      builder: (_) =>
-          PublicacaoDetalhePage(publicacao: p, aoAlterar: aoAlterar),
+      builder: (_) => PublicacaoDetalhePage(
+        publicacao: p,
+        aoAlterar: aoAlterar,
+        anotacaoEmDestaque: anotacao,
+      ),
     ),
   );
 }
@@ -58,7 +63,11 @@ class PublicacaoDetalhePage extends StatefulWidget {
     required this.publicacao,
     this.aoAlterar,
     this.embutido = false,
+    this.anotacaoEmDestaque,
   });
+
+  /// Abre já na aba de anotações, mostrando esta (vindo de uma notificação).
+  final int? anotacaoEmDestaque;
 
   final Publicacao publicacao;
   final ValueChanged<Publicacao>? aoAlterar;
@@ -105,6 +114,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
       if (!mounted) return;
       _carregarPastas();
       _medirRolagem();
+      if (widget.anotacaoEmDestaque != null) _abrirAnotacoes();
     });
     // Abrir = ler. Marca como lida em segundo plano.
     if (_p.salva && !_p.lida) {
@@ -190,6 +200,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
       context,
       _p,
       baixar: baixar,
+      baixarOriginal: _sessao.baixarOriginal,
       baixarAnexo: id == null
           ? null
           : (p, a) => repo.baixarAnexo(id, p.id, a.id),
@@ -269,6 +280,29 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
     }
   }
 
+  /// Mostrar o documento original no lugar do texto (switch "Original").
+  bool get _verOriginal => _sessao.verOriginal;
+  set _verOriginal(bool v) => _sessao.verOriginal = v;
+  final _originais = <int, Future<Uint8List>>{};
+
+  /// Busca o original uma vez só; se der erro, a próxima tentativa busca de
+  /// novo.
+  Future<Uint8List> _carregarOriginal() {
+    final id = _perfilId;
+    if (id == null) {
+      return Future.error(
+        const ApiException('', 'Entre num perfil para ver o original.'),
+      );
+    }
+    final pubId = _p.id;
+    final f = _originais[pubId] ??= _sessao.repo.baixarOriginal(id, pubId);
+    f.catchError((Object _) {
+      if (identical(_originais[pubId], f)) _originais.remove(pubId);
+      return Uint8List(0);
+    });
+    return f;
+  }
+
   Future<void> _copiarProcesso() async {
     await Clipboard.setData(ClipboardData(text: _p.processo));
     if (mounted) mostrarAviso(context, 'Número do processo copiado, chefe.');
@@ -303,6 +337,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
               width: math.min(460, MediaQuery.sizeOf(context).width * .92),
               child: PainelAnotacoes(
                 publicacao: p,
+                destaque: widget.anotacaoEmDestaque,
                 aoAlterar: _aplicar,
                 aoAbrirAnexo: _abrirAnexo,
                 aoExcluirAnexo: _excluirAnexo,
@@ -434,7 +469,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                     key: const Key('detalhe-destaque'),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: fixas.prazoFundo,
+                      color: estagiario.cor,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
@@ -449,7 +484,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                               Text(
                                 destaque.rotulo,
                                 style: tema.textTheme.titleMedium?.copyWith(
-                                  color: fixas.prazoTexto,
+                                  color: Colors.white,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -461,7 +496,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                                   '(dias úteis, sem feriados locais).',
                                   key: const Key('detalhe-prazo-data'),
                                   style: tema.textTheme.bodyMedium?.copyWith(
-                                    color: fixas.prazoTexto,
+                                    color: Colors.white,
                                   ),
                                 ),
                               ],
@@ -469,7 +504,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                               Text(
                                 Voz.confiraNoTexto,
                                 style: tema.textTheme.bodySmall?.copyWith(
-                                  color: fixas.prazoTexto,
+                                  color: Colors.white,
                                 ),
                               ),
                             ],
@@ -526,15 +561,47 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                   ),
                 ),
                 const SizedBox(height: 18),
-                Text(
-                  'Texto da publicação',
-                  style: tema.textTheme.labelLarge?.copyWith(
-                    color: cores.primary,
-                    fontWeight: FontWeight.w700,
+                // O texto não aparece duas vezes: com perfil, o switch troca
+                // os dados (acima e abaixo) pelo documento original, que já
+                // traz o texto. Sem perfil não há original: mostra o texto.
+                if (_perfilId == null) ...[
+                  Text(
+                    'Texto da publicação',
+                    style: tema.textTheme.labelLarge?.copyWith(
+                      color: cores.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                TextoPublicacao(p),
+                  const SizedBox(height: 6),
+                  TextoPublicacao(p),
+                ] else ...[
+                  Material(
+                    color: cores.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(12),
+                    clipBehavior: Clip.antiAlias,
+                    child: SwitchListTile(
+                      key: const Key('detalhe-ver-original'),
+                      secondary: const Icon(Icons.description_outlined),
+                      title: const Text('Documento original'),
+                      subtitle: Text(
+                        _verOriginal
+                            ? 'O documento oficial, como saiu no Diário'
+                            : 'Ligue para ler a publicação no documento oficial',
+                      ),
+                      value: _verOriginal,
+                      onChanged: (v) => setState(() => _verOriginal = v),
+                    ),
+                  ),
+                  if (_verOriginal) ...[
+                    const SizedBox(height: 8),
+                    VisualizacaoOriginal(
+                      key: ValueKey('original-${p.id}'),
+                      carregar: _carregarOriginal,
+                      aoBaixar: _baixarOriginal,
+                      alternativa: TextoPublicacao(p),
+                    ),
+                  ],
+                ],
                 // No fim, as abas que abrem: partes, advogados e detalhes.
                 const SizedBox(height: 14),
                 // Um bloco por polo: o nome aparece sozinho, sem "polo ativo".

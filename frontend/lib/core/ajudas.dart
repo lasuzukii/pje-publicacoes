@@ -3,10 +3,10 @@
 /// páginas), sempre na primeira fala.
 abstract final class Ajudas {
   static const hoje = [
-    'Aqui fica o resumo do dia, doutor: tudo o que saiu no Diário com o seu '
+    'Aqui fica o que saiu nas últimas 24h, doutor: tudo do Diário com o seu '
         'nome ou a sua OAB.',
-    'Para eu ler o Diário de novo, é só arrastar a lista para baixo. No '
-        'computador, use o botão Atualizar no topo.',
+    'Eu leio o Diário sozinho quando você abre o app ou volta para ele. Se '
+        'quiser, arraste a lista para baixo ou recarregue a página.',
     'Toque numa publicação para ler tudo. Para marcar várias e fazer ZIP, PDF, '
         'pôr em pasta ou compartilhar, toque no botão Selecionar no topo (ou '
         'segure o dedo numa publicação, no celular).',
@@ -23,12 +23,12 @@ abstract final class Ajudas {
         'pulo os feriados nacionais e o recesso de 20/12 a 20/01, mas feriados '
         'locais ficam de fora: confira sempre no texto.',
     'Para marcar várias publicações, toque em Selecionar no topo.',
-    'No escritório, os botões Todos, Minhas e o nome de cada colega mostram '
-        'as publicações e anotações de quem você escolher. Numa anotação, '
+    'No escritório, toque em Filtrar e escolha o advogado pelo nome (ou '
+        'Todos) para ver as publicações e anotações de quem você quiser. Numa anotação, '
         'escreva @ e o nome do colega para ele receber uma notificação.',
     'Para procurar em todo o Diário oficial, de qualquer advogado, use a aba '
-        'Geral. Arrastar a lista para baixo (ou o botão Atualizar, no '
-        'computador) também me faz ler o Diário.',
+        'Geral. Eu leio o Diário sozinho; arrastar a lista para '
+        'baixo também me faz ler de novo.',
   ];
 
   static const geral = [
@@ -51,16 +51,16 @@ abstract final class Ajudas {
 
   static const perfil = [
     'Aqui ficam os seus dados e os meus, chefe. Toque na minha foto para '
-        'mudar meu nome, desenho ou cor.',
-    'Para eu ler o Diário de novo, arraste a lista para baixo em Hoje ou '
-        'Buscar (no computador, botão Atualizar). Aqui dá para eu reler um '
-        'período maior.',
+        'mudar meu desenho ou minha cor.',
+    'Eu leio o Diário sozinho. Aqui dá para eu reler um período maior.',
     'Todo dia, no horário escolhido, mando por e-mail tudo o que saiu desde o '
         'último e-mail.',
   ];
 
   static const detalhe = [
-    'Este é o texto completo da publicação, patrão.',
+    'Aqui ficam os dados da publicação, patrão.',
+    'Ligue Documento original para ler a publicação no documento oficial, do '
+        'jeitinho que saiu.',
     'Em Exportar você compartilha ou baixa o PDF completo, com anotação e '
         'anexos, ou manda só o link.',
     'Na anotação dá para escrever e anexar fotos ou documentos. Fica salvo '

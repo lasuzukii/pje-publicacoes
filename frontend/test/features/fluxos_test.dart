@@ -50,8 +50,8 @@ void main() {
       expect(find.byKey(const Key('resumo-frase')), findsOneWidget);
       expect(find.textContaining('chefe.'), findsWidgets);
       expect(repo.chamadas['criarPerfil'], 1);
-      // Sem digitar o nome do estagiário, fica o Pedro.
-      expect(sessao.estagiario.nome, 'Pedro');
+      // O nome é fixo: o do app.
+      expect(sessao.estagiario.nome, 'Digníssimo Estagiário');
     });
 
     testWidgets('perfil: UF obrigatória quando há OAB', (tester) async {
@@ -128,7 +128,7 @@ void main() {
     ) async {
       await montarApp(tester);
       expect(
-        find.textContaining('Separei 3 publicações para hoje. 2 são novas'),
+        find.textContaining('Separei 3 publicações nas últimas 24h. 2 são novas'),
         findsOneWidget,
       );
       expect(find.byKey(const Key('marca-nova')), findsNWidgets(2));
@@ -141,7 +141,7 @@ void main() {
       await puxarParaAtualizar(tester);
       expect(find.text('2 publicações novas encontradas.'), findsOneWidget);
       expect(
-        find.textContaining('Separei 5 publicações para hoje. 4 são novas'),
+        find.textContaining('Separei 5 publicações nas últimas 24h. 4 são novas'),
         findsOneWidget,
       );
     });
@@ -152,9 +152,9 @@ void main() {
       final repo = FakePjeRepository(comPerfil: false);
       await repo.criarPerfil(const PerfilEntrada(nome: 'Fulano de Tal'));
       await montarApp(tester, repo: repo);
-      expect(find.text('Nada novo no Diário hoje'), findsOneWidget);
+      expect(find.text('Nada novo nas últimas 24h'), findsOneWidget);
       expect(
-        find.text('Nada novo no Diário hoje. Fico de olho e aviso.'),
+        find.text('Nada novo nas últimas 24h. Fico de olho e aviso.'),
         findsOneWidget,
       );
       expect(find.byKey(const Key('resumo-atualizar')), findsOneWidget);
@@ -268,7 +268,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('marca-nova')).first);
       await tester.pumpAndSettle();
-      expect(find.text('Texto da publicação'), findsOneWidget);
+      expect(find.text('Documento original'), findsOneWidget);
       expect(find.text('Lida'), findsOneWidget);
       expect(sessao.perfil.naoLidas, antes - 1);
 
@@ -467,10 +467,24 @@ void main() {
       expect(find.text('Maria Souza Lima'), findsOneWidget);
     });
 
+    testWidgets('lê o Diário sozinho ao abrir e ao voltar (no máx. a cada 30 min)', (
+      tester,
+    ) async {
+      final repo = FakePjeRepository();
+      final sessao = await montarApp(tester, repo: repo, lerDiarioSozinho: true);
+      expect(repo.chamadas['sincronizar'], 1);
+      await sessao.lerDiarioSozinho();
+      expect(repo.chamadas['sincronizar'], 1, reason: 'acabou de ler');
+    });
+
     testWidgets('criar segundo perfil e trocar', (tester) async {
       final sessao = await montarApp(tester);
       await irPara(tester, 'Perfil');
-      await tocarVisivel(tester, find.text('Novo perfil'), pagina: PerfilPage);
+      await tocarVisivel(
+        tester,
+        find.byKey(const Key('perfil-monitorar-mais')),
+        pagina: PerfilPage,
+      );
       await tester.enterText(
         find.byKey(const Key('perfil-nome')),
         'Carlos Pereira',

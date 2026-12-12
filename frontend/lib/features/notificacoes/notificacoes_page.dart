@@ -9,9 +9,13 @@ import '../publicacoes/publicacao_detalhe_page.dart';
 import '../sessao/sessao_controller.dart';
 
 /// Aba "Notificações": quando um colega do escritório menciona você com @
-/// numa anotação, o aviso aparece aqui. Tocar abre a publicação.
+/// numa anotação, o aviso aparece aqui. Tocar abre a publicação já no
+/// comentário.
 class NotificacoesPage extends StatefulWidget {
-  const NotificacoesPage({super.key});
+  const NotificacoesPage({super.key, this.embutida = false});
+
+  /// Dentro da aba Escritório (sem barra própria).
+  final bool embutida;
 
   @override
   State<NotificacoesPage> createState() => _NotificacoesPageState();
@@ -65,7 +69,9 @@ class _NotificacoesPageState extends State<NotificacoesPage> {
         sessao.perfil.id,
         n.publicacaoId,
       );
-      if (mounted) await abrirDetalhe(context, p);
+      if (mounted) {
+        await abrirDetalhe(context, p, anotacao: n.anotacaoId);
+      }
     } on ApiException catch (e) {
       if (mounted) mostrarAviso(context, e.mensagem, erro: true);
     }
@@ -97,6 +103,24 @@ class _NotificacoesPageState extends State<NotificacoesPage> {
       });
     }
     final temNaoLidas = _itens.any((n) => !n.lida);
+    if (widget.embutida) {
+      return LarguraLimitada(
+        child: Column(
+          children: [
+            if (temNaoLidas)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  key: const Key('notificacoes-todas-lidas'),
+                  onPressed: _marcarTodas,
+                  child: const Text('Marcar todas como lidas'),
+                ),
+              ),
+            Expanded(child: _corpo()),
+          ],
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Notificações'),

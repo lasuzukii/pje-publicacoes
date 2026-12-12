@@ -46,7 +46,7 @@ void main() {
     expect(rota(), 'POST /api/perfis?sincronizar=true');
     expect(jsonDecode(pedidos.last.body), {
       'nome': 'Maria Souza', 'oab_numero': '123456', 'oab_uf': 'SP',
-      'email': '', 'receber_email': true, 'estagiario_nome': 'Pedro', 'estagiario_icone': 'penteado', 'estagiario_cor': 'marinho', 'resumo_hora': '07:00',
+      'email': '', 'receber_email': true, 'estagiario_nome': 'Digníssimo Estagiário', 'estagiario_icone': 'penteado', 'estagiario_cor': 'marinho', 'resumo_hora': '07:00',
     });
 
     await repo.atualizarPerfil(1, const PerfilEntrada(nome: 'Maria'));
@@ -89,7 +89,9 @@ void main() {
     responder = (_) => {'perfil_id': 1, 'data': '2026-12-10', 'total': 0, 'novas': 0,
         'gerado_em': null, 'enviado_email_em': null, 'publicacoes': []};
     await repo.resumo(1);
-    expect(rota(), 'GET /api/perfis/1/resumo');
+    expect(rota(), 'GET /api/perfis/1/resumo?ultimas_24h=true');
+    await repo.resumo(1, data: DateTime(2026, 12, 9));
+    expect(rota(), 'GET /api/perfis/1/resumo?data=2026-12-09');
     await repo.enviarResumo(1, data: DateTime(2026, 12, 9));
     expect(rota(), 'POST /api/perfis/1/resumo/enviar?data=2026-12-09');
   });

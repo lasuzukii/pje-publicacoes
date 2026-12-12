@@ -10,7 +10,7 @@ import '../../shared/widgets/estados.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
 import '../../shared/widgets/escolha_estagiario.dart';
 import '../busca/busca_page.dart';
-import '../notificacoes/notificacoes_page.dart';
+import '../escritorio/escritorio_page.dart';
 import '../perfil/perfil_page.dart';
 import '../publicacoes/publicacoes_page.dart';
 import '../../core/formatos.dart';
@@ -41,13 +41,13 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
     PerfilPage(),
   ];
 
-  /// Com login: aba Notificações (menções com @) antes do Perfil.
+  /// Com login: aba Escritório (advogados e notificações) antes do Perfil.
   static const _paginasComConta = [
     ResumoPage(),
     PublicacoesPage(),
     _AbaComNavegacao(child: SalvasPage()),
     BuscaPage(),
-    NotificacoesPage(),
+    EscritorioPage(),
     PerfilPage(),
   ];
 
@@ -72,7 +72,9 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState estado) {
     if (estado == AppLifecycleState.resumed) {
-      context.read<SessaoController>().atualizarNotificacoes();
+      final sessao = context.read<SessaoController>();
+      sessao.atualizarNotificacoes();
+      sessao.lerDiarioSozinho();
     }
   }
 
@@ -126,7 +128,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
     }
 
     final destinos = <(Widget, Widget, String)>[
-      (const Icon(Icons.today_outlined), const Icon(Icons.today), 'Hoje'),
+      (const Icon(Icons.today_outlined), const Icon(Icons.today), 'Últimas 24h'),
       (iconePublicacoes(false), iconePublicacoes(true), 'Buscar'),
       (
         const Icon(Icons.bookmarks_outlined),
@@ -140,9 +142,9 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
       ),
       if (sessao.logado)
         (
-          _iconeNotificacoes(false, sessao.notificacoesNaoLidas),
-          _iconeNotificacoes(true, sessao.notificacoesNaoLidas),
-          'Notificações',
+          _iconeEscritorio(false, sessao.notificacoesNaoLidas),
+          _iconeEscritorio(true, sessao.notificacoesNaoLidas),
+          'Escritório',
         ),
       (const Icon(Icons.person_outline), const Icon(Icons.person), 'Perfil'),
     ];
@@ -208,10 +210,10 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   }
 }
 
-/// Sino com o número de menções ainda não vistas.
-Widget _iconeNotificacoes(bool selecionado, int naoLidas) {
+/// Escritório, com o número de menções ainda não vistas.
+Widget _iconeEscritorio(bool selecionado, int naoLidas) {
   final icone = Icon(
-    selecionado ? Icons.notifications : Icons.notifications_outlined,
+    selecionado ? Icons.apartment : Icons.apartment_outlined,
   );
   if (naoLidas == 0) return icone;
   return Badge(

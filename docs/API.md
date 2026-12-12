@@ -43,7 +43,7 @@ Todo 422 (inclusive validação automática de campos) vem nesse mesmo formato, 
   "oab_uf": "SP",
   "email": "maria@exemplo.com",
   "receber_email": true,
-  "estagiario_nome": "Pedro",
+  "estagiario_nome": "Digníssimo Estagiário",
   "estagiario_icone": "penteado",
   "estagiario_cor": "marinho",
   "criado_em": "2026-12-10T20:01:00-03:00",
@@ -53,16 +53,18 @@ Todo 422 (inclusive validação automática de campos) vem nesse mesmo formato, 
 }
 ```
 `ultima_sincronizacao` pode ser `null`. `email` pode ser `""`.
-`estagiario_nome`, `estagiario_icone` e `estagiario_cor` = o estagiário que o usuário montou (nome, desenho e cor principal
-do app e do e-mail; ver "Estagiários" abaixo). Servidor antigo sem esses campos: o app usa Pedro, `penteado`, `marinho`.
+`estagiario_icone` e `estagiario_cor` = o estagiário que o usuário escolheu (desenho e cor principal do app e do e-mail;
+ver "Estagiários" abaixo). `estagiario_nome` continua no JSON por compatibilidade, mas desde a v1.3.1 o nome é fixo e
+ninguém o usa: o app e os e-mails sempre dizem "Digníssimo Estagiário" ou "Digníssima Estagiária" (conforme o desenho).
+Servidor antigo sem esses campos: o app usa `penteado`, `marinho`.
 
 ### PerfilEntrada (corpo de POST/PUT)
 ```json
 { "nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP", "email": "", "receber_email": true,
-  "estagiario_nome": "Pedro", "estagiario_icone": "penteado", "estagiario_cor": "marinho" }
+  "estagiario_nome": "Digníssimo Estagiário", "estagiario_icone": "penteado", "estagiario_cor": "marinho" }
 ```
 Regras dos campos `estagiario_*`: todos opcionais; ausente = mantém o atual (no POST, o padrão: Pedro, `penteado`, `marinho`).
-`estagiario_nome` sem espaços nas pontas, até 30 caracteres; vazio = "Pedro". `estagiario_icone` e `estagiario_cor` só
+`estagiario_nome` sem espaços nas pontas, até 30 caracteres; é guardado mas ignorado (o app v1.3.1 manda o nome fixo). `estagiario_icone` e `estagiario_cor` só
 os ids das tabelas abaixo. Fora disso → 422 `parametros_invalidos`. O campo antigo `estagiario` deixa de existir: perfis
 que tinham `estagiario` viram nome/ícone/cor equivalentes (`otavio` → Otávio, `penteado`, `marinho`; `beatriz` → Beatriz,
 `coque`, `vinho`; `caio` → Caio, `cachos`, `verde`; `helena` → Helena, `chanel`, `petroleo`; `joaquim` → Joaquim, `careca`, `ameixa`). `nome` obrigatório (mín. 3 letras). `oab_numero` só dígitos (pode ser vazio se só quiser acompanhar pelo nome). `oab_uf` 2 letras maiúsculas, obrigatório se houver `oab_numero`.
@@ -106,13 +108,16 @@ Nome único por perfil (sem diferenciar maiúsculas). `cor` opcional (`""` ou `#
 
 ### Estagiários
 
-O usuário monta o próprio estagiário: escolhe o desenho, digita o nome e escolhe a cor principal, e pode mudar
-tudo depois no Perfil. O estagiário fala com o usuário como "chefe" no app e no e-mail. Padrão: **Pedro**,
-`penteado`, `marinho` (no app, "Pedro" aparece em cinza no campo do nome, como exemplo, até a pessoa digitar).
+O usuário escolhe o desenho e a cor principal do estagiário ("Escolha seu estagiário") e pode mudar depois no
+Perfil. O nome não se edita (v1.3.1): todos são **"seu Digníssimo Estagiário"** ou **"sua Digníssima Estagiária"**,
+conforme o desenho, para reforçar o nome do app. O estagiário fala com o usuário como "chefe" no app e no e-mail; o
+remetente do resumo é "Seu Digníssimo Estagiário" / "Sua Digníssima Estagiária" e o da publicação encaminhada é
+"Digníssimo Estagiário, assistente virtual de <nome>". Padrão: `penteado`, `marinho`. Os balões de fala do app
+(inclusive o quadro de prazo no detalhe) usam a cor principal com texto branco.
 
 Desenhos (estilo giz, fundo transparente, roupa em grafite neutro; o círculo de fundo é pintado na cor "fundo
 claro" escolhida). Arquivos `estagiario-<icone>.png` (256 px) em `/mnt/project-files/design/estagiarios/`.
-"Feminino" só decide "Sua estagiária" em vez de "Seu estagiário".
+"Feminino" decide "Sua Digníssima Estagiária" em vez de "Seu Digníssimo Estagiário".
 
 | `estagiario_icone` | Desenho | Feminino |
 | --- | --- | --- |
@@ -121,6 +126,11 @@ claro" escolhida). Arquivos `estagiario-<icone>.png` (256 px) em `/mnt/project-f
 | `cachos` | Cabelo cacheado e crachá | não |
 | `chanel` | Cabelo chanel ruivo e sardas | sim |
 | `careca` | Careca com barba grisalha e gravata-borboleta | não |
+| `trancas` | Trança longa e brincos (v1.3.1) | sim |
+| `grisalha` | Cabelo grisalho curto, óculos gatinho e colar de pérolas (v1.3.1) | sim |
+| `veu` | Véu azul e alfinete dourado (v1.3.1) | sim |
+| `barbudo` | Barba cheia e laterais raspadas (v1.3.1) | não |
+| `topete` | Topete preto e óculos retangulares (v1.3.1) | não |
 
 Cores (texto branco sobre a cor principal passa de 4,5:1):
 
@@ -210,7 +220,7 @@ Regra comum ao app (`frontend/lib/core/prazos.dart`) e ao servidor (contagem do 
 | PUT | `/api/perfis/{id}/pastas/{pasta_id}` | `{ "nome": "...", "cor": "..." }` | `Pasta` |
 | DELETE | `/api/perfis/{id}/pastas/{pasta_id}` | — (as publicações continuam salvas) | `204` |
 | POST | `/api/perfis/{id}/publicacoes/marcar-todas-lidas` | `data` opcional | `{ "atualizadas": n }` |
-| GET | `/api/perfis/{id}/resumo` | `data` (padrão hoje no fuso do servidor) | `Resumo` |
+| GET | `/api/perfis/{id}/resumo` | `data` (padrão hoje no fuso do servidor) ou `ultimas_24h=true` (v1.3.1, só sem `data`) | `Resumo` (com `ultimas_24h=true`: as publicações com data de ontem ou hoje, ou encontradas nas últimas 24 h com data dos últimos 7 dias; vem `"ultimas_24h": true`) |
 | POST | `/api/perfis/{id}/resumo/enviar` | `data` opcional | `Resumo` |
 | POST | `/api/email/teste` | `para` (e-mail) | `{ "enviado": true, "para": "..." }` |
 | GET | `/api/busca` | `perfil_id`, `nome`, `oab`, `uf`, `parte`, `processo`, `tribunal`, `inicio`, `fim`, `texto`, `pagina` | `Pagina` |
@@ -356,6 +366,16 @@ e (opcional) a anotação e os anexos (máx. 20 MB juntos). O app atual comparti
 Erros: 422 (e-mail não configurado, destinatário inválido, anexos grandes demais), 502 `email_falhou`.
 
 ### No app (sem rota nova)
+- **Últimas 24h** (v1.3.1): a aba "Hoje" virou "Últimas 24h" (`GET .../resumo?ultimas_24h=true`). Não há mais botões
+  de atualizar: o app lê o Diário sozinho (`POST /sincronizar`, 3 dias) ao abrir, ao trocar de perfil e ao voltar para
+  o app, no máximo a cada 30 minutos por perfil; recarregar a página no navegador faz o mesmo. Arrastar para baixo
+  continua funcionando.
+- **Vários advogados e várias contas** (v1.3.1), tudo junto, sem escolher um modo: um e-mail pode monitorar vários
+  perfis ("Monitorar mais um advogado" e "Trocar de perfil" no Perfil); duas pessoas no mesmo computador entram cada
+  uma com sua conta e trocam pelo Perfil ou pelo Escritório ("Entrar com outra conta" pede ao Cognito outra conta,
+  `prompt=select_account`/`login`; o app guarda as contas em `login_outras_contas`); e cada um pode usar o seu
+  computador. "Sair" volta para outra conta guardada, se houver. O próprio advogado nunca aparece de novo pelo nome
+  ("você"), mesmo se houver perfil repetido com a mesma OAB ou o mesmo nome.
 WhatsApp (compartilhar/wa.me), abrir no site (`link`), PDF da publicação e **zip da pasta** (PDFs + anexos baixados)
 são feitos no próprio app. O perfil do estagiário é editado tocando na foto dele.
 
@@ -457,10 +477,29 @@ ids de fora) e **uma só por anotação** (editar mantendo a menção não avisa
 | POST | `/api/conta/notificacoes/{id}/lida` | — | `{ "atualizadas": 1 }` (404 se não for da pessoa) |
 | POST | `/api/conta/notificacoes/lidas` | — | `{ "atualizadas": n }` |
 
-No app: aba **Notificações** na barra (só com login), com selo de não lidas; confere ao trocar de aba e ao voltar
-para o app. Tocar abre a publicação e marca como lida.
+No app (v1.3.1): aba **Escritório** na barra (só com login), com selo de não lidas, e duas abas dentro:
+**Advogados** (o próprio, os colegas, convidar, "Monitorar mais um advogado" e as contas deste computador) e
+**Notificações** (confere ao trocar de aba e ao voltar para o app). Tocar numa notificação abre a publicação com as
+anotações abertas e rola até o comentário, que aparece destacado; marca como lida.
 
 ### No app (sem rota nova)
+- **Últimas 24h** (v1.3.1): a aba "Hoje" virou "Últimas 24h" (`GET .../resumo?ultimas_24h=true`). Não há mais botões
+  de atualizar: o app lê o Diário sozinho (`POST /sincronizar`, 3 dias) ao abrir, ao trocar de perfil e ao voltar para
+  o app, no máximo a cada 30 minutos por perfil; recarregar a página no navegador faz o mesmo. Arrastar para baixo
+  continua funcionando.
+- **Vários advogados e várias contas** (v1.3.1), tudo junto, sem escolher um modo: um e-mail pode monitorar vários
+  perfis ("Monitorar mais um advogado" e "Trocar de perfil" no Perfil); duas pessoas no mesmo computador entram cada
+  uma com sua conta e trocam pelo Perfil ou pelo Escritório ("Entrar com outra conta" pede ao Cognito outra conta,
+  `prompt=select_account`/`login`; o app guarda as contas em `login_outras_contas`); e cada um pode usar o seu
+  computador. "Sair" volta para outra conta guardada, se houver. O próprio advogado nunca aparece de novo pelo nome
+  ("você"), mesmo se houver perfil repetido com a mesma OAB ou o mesmo nome.
+- **Detalhe da publicação** (v1.3.1): com perfil, o texto não aparece mais duas vezes. A tela mostra só os dados que
+  não estão no documento (processo, prazo, tribunal, partes, advogados, anotações) e o switch **Documento original**
+  troca para o original (`GET .../original`) desenhado página por página (`printing`). Busca uma vez por publicação;
+  sem original, mostra o aviso, "Tentar de novo" e o texto. O app lembra o switch enquanto está aberto.
+- **PDF da publicação e PDF resumo/lista** (v1.3.1): para cada publicação, os dados e depois as páginas do documento
+  original (como imagem); sem original, o texto. Várias publicações vão uma depois da outra, separadas por uma barra.
+  Rodapé só com "Feito com o app Digníssimo Estagiário · página X de Y" (sem foto nem fala do estagiário).
 - **Baixar documento original / Baixar PDF / ZIP**: baixa direto para o aparelho, sem a aba de compartilhar (Android:
   pasta Downloads pela MediaStore, com "Abrir"; Windows: "Salvar como"; navegador: download; iPhone: "Salvar em
   Arquivos" do sistema, que não tem pasta Downloads). O original se chama `<título> - <processo>.pdf`.

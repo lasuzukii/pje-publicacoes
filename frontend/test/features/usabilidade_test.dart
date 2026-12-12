@@ -9,7 +9,7 @@ import 'package:pje_publicacoes/shared/widgets/publicacao_card.dart';
 
 import '../helpers.dart';
 
-const abas = ['Hoje', 'Buscar', 'Salvas', 'Geral', 'Perfil'];
+const abas = ['Últimas 24h', 'Buscar', 'Salvas', 'Geral', 'Perfil'];
 
 void main() {
   setUpAll(prepararFormatos);
@@ -99,7 +99,7 @@ void main() {
       // Ações sempre à mão, no rodapé.
       expect(find.byKey(const Key('detalhe-compartilhar')), findsOneWidget);
       expect(find.byKey(const Key('detalhe-salvar')), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Texto da publicação'), 200,
+      await tester.scrollUntilVisible(find.text('Documento original'), 200,
           scrollable: find.descendant(
               of: find.byType(PublicacaoDetalhePage),
               matching: find.byType(Scrollable)).first);
@@ -195,7 +195,8 @@ void main() {
       await irPara(tester, 'Buscar');
       expect(find.text('Ainda não separei nada, chefe'), findsOneWidget);
 
-      expect(find.widgetWithText(FilledButton, 'Atualizar'), findsOneWidget);
+      // sem botão Atualizar: o app lê o Diário sozinho
+      expect(find.widgetWithText(FilledButton, 'Atualizar'), findsNothing);
     });
 
     testWidgets('busca ao vivo sem resultados', (tester) async {

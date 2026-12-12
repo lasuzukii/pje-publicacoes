@@ -136,7 +136,7 @@ void main() {
       await tocarNoFormulario(tester, find.byKey(const Key('perfil-salvar')));
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
-      await irPara(tester, 'Hoje');
+      await irPara(tester, 'Últimas 24h');
       expect(find.textContaining('Olá, doutora'), findsOneWidget);
     });
 
@@ -176,21 +176,19 @@ void main() {
       expect(find.text('Salvas: 1'), findsOneWidget);
     });
 
-    testWidgets('computador: botões com nome e Atualizar no topo', (
+    testWidgets('computador: botões com nome e sem Atualizar (atualiza sozinho)', (
       tester,
     ) async {
       final repo = FakePjeRepository();
       await montarApp(tester, repo: repo, tamanho: computador);
-      expect(find.text('Selecionar'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('resumo-atualizar-topo')));
-      await tester.pumpAndSettle();
-      expect(repo.chamadas['sincronizar'], 1);
+      expect(find.byKey(const Key('selecionar')), findsOneWidget);
+      expect(find.byKey(const Key('resumo-atualizar-topo')), findsNothing);
       await irPara(tester, 'Buscar');
       expect(
         find.byKey(const Key('publicacoes-atualizar-topo')),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(find.text('PDF'), findsOneWidget);
+      expect(find.byTooltip('Baixar PDF desta lista'), findsOneWidget);
     });
 
     testWidgets('computador: publicação aberta sem "?" repetido e destacada', (

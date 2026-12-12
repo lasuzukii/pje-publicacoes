@@ -113,12 +113,14 @@ class HttpContaRepository implements ContaRepository {
 /// Conta simulada (testes). Uma pessoa, dona de uma conta individual.
 class FakeContaRepository implements ContaRepository {
   FakeContaRepository({
+    this.id = 'u_1',
     this.nome = 'Maria Souza',
     this.email = 'maria@exemplo.com',
     this.perfilId,
     List<Convite>? recebidos,
   }) : recebidos = recebidos ?? [];
 
+  final String id;
   String nome;
   final String email;
   int? perfilId;
@@ -134,7 +136,7 @@ class FakeContaRepository implements ContaRepository {
   final List<Notificacao> notificacoes = [];
 
   Membro get _eu =>
-      Membro(id: 'u_1', nome: nome, email: email, perfilId: perfilId);
+      Membro(id: id, nome: nome, email: email, perfilId: perfilId);
 
   Conta get _conta => Conta(
     eu: _eu,

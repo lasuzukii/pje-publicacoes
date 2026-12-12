@@ -88,7 +88,13 @@ enum ProvedorLogin { google, email }
 abstract interface class ServicoLogin {
   /// Abre a tela de entrada (navegador) e devolve os tokens.
   /// Lança [LoginCancelado] se a pessoa fechar a janela.
-  Future<Tokens> entrar(ConfigLogin cfg, ProvedorLogin provedor);
+  /// [outraConta]: pede para escolher a conta (entrar com outro e-mail sem
+  /// sair da atual).
+  Future<Tokens> entrar(
+    ConfigLogin cfg,
+    ProvedorLogin provedor, {
+    bool outraConta = false,
+  });
 
   /// Troca o refresh token por um id token novo. Lança [ApiException]
   /// `sessao_expirada` quando o refresh token não vale mais.
@@ -138,7 +144,11 @@ class LoginCognito implements ServicoLogin {
   }
 
   @override
-  Future<Tokens> entrar(ConfigLogin cfg, ProvedorLogin provedor) async {
+  Future<Tokens> entrar(
+    ConfigLogin cfg,
+    ProvedorLogin provedor, {
+    bool outraConta = false,
+  }) async {
     final verificador = _aleatorio(48);
     final desafio = base64UrlEncode(
       sha256.convert(ascii.encode(verificador)).bytes,
@@ -155,6 +165,9 @@ class LoginCognito implements ServicoLogin {
       'state': estado,
       'lang': 'pt-BR',
       if (provedor == ProvedorLogin.google) 'identity_provider': 'Google',
+      // outra conta: o Cognito e o Google não entram direto na última usada
+      if (outraConta)
+        'prompt': provedor == ProvedorLogin.google ? 'select_account' : 'login',
     });
     final String resultado;
     try {

@@ -29,6 +29,18 @@ def ids_para_resumo(conn: sqlite3.Connection, perfil_id: int, data: str, desde: 
     return [r[0] for r in conn.execute(sql, args)]
 
 
+def ids_ultimas_24h(conn: sqlite3.Connection, perfil_id: int, desde_data: str, desde_encontrada: str,
+                    limite_data: str) -> list[int]:
+    """Publicações disponibilizadas a partir de `desde_data` (ontem) ou encontradas depois de `desde_encontrada`
+    (24 horas atrás) com data a partir de `limite_data` (para o 1º sync de 30 dias não entrar inteiro)."""
+    sql = """SELECT pub.id FROM publicacoes pub JOIN perfil_publicacao pp
+               ON pp.publicacao_id = pub.id AND pp.perfil_id = ?
+             WHERE pub.data_disponibilizacao >= ?
+                OR (pp.encontrada_em > ? AND pub.data_disponibilizacao >= ?)
+             ORDER BY pub.data_disponibilizacao DESC, pub.id DESC"""
+    return [r[0] for r in conn.execute(sql, (perfil_id, desde_data, desde_encontrada, limite_data))]
+
+
 def gravar_resumo(conn: sqlite3.Connection, perfil_id: int, data: str, ids: list[int], novas: int, agora: str) -> None:
     conn.execute(
         """INSERT INTO resumos (perfil_id, data, total, novas, ids_json, criado_em) VALUES (?,?,?,?,?,?)

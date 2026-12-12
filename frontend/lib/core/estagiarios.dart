@@ -26,7 +26,22 @@ class IconeEstagiario {
   static const careca = IconeEstagiario(
       'careca', 'Careca com barba grisalha e gravata-borboleta');
 
-  static const todos = [penteado, coque, cachos, chanel, careca];
+  static const trancas =
+      IconeEstagiario('trancas', 'Trança longa e brincos', feminino: true);
+  static const grisalha = IconeEstagiario(
+      'grisalha', 'Cabelo grisalho curto, óculos gatinho e colar de pérolas',
+      feminino: true);
+  static const veu = IconeEstagiario(
+      'veu', 'Véu azul e alfinete dourado', feminino: true);
+  static const barbudo =
+      IconeEstagiario('barbudo', 'Barba cheia e laterais raspadas');
+  static const topete =
+      IconeEstagiario('topete', 'Topete preto e óculos retangulares');
+
+  static const todos = [
+    penteado, coque, cachos, chanel, careca,
+    trancas, grisalha, veu, barbudo, topete,
+  ];
   static const padrao = penteado;
 
   static IconeEstagiario porId(String? id) =>
@@ -71,52 +86,42 @@ class CorEstagiario {
       todas.firstWhere((c) => c.id == id, orElse: () => padrao);
 }
 
-/// O estagiário que o usuário montou: nome, desenho e cor.
+/// O estagiário que o usuário escolheu: desenho e cor. O nome é sempre o do
+/// app ("Digníssimo Estagiário" / "Digníssima Estagiária") e não se edita.
 @immutable
 class Estagiario {
   const Estagiario({
-    this.nome = nomePadrao,
     this.icone = IconeEstagiario.padrao,
     this.corPrincipal = CorEstagiario.padrao,
   });
 
-  /// Nome de exemplo (em cinza no campo) e padrão quando fica vazio.
-  static const nomePadrao = 'Pedro';
-  static const tamanhoMaximoNome = 30;
   static const padrao = Estagiario();
 
-  final String nome;
   final IconeEstagiario icone;
   final CorEstagiario corPrincipal;
 
   /// Monta a partir dos campos da API; valores vazios ou desconhecidos viram o padrão.
-  factory Estagiario.daApi({String? nome, String? icone, String? cor}) =>
-      Estagiario(
-        nome: limparNome(nome),
+  /// `estagiario_nome` é ignorado: o nome é fixo.
+  factory Estagiario.daApi({String? icone, String? cor}) => Estagiario(
         icone: IconeEstagiario.porId(icone),
         corPrincipal: CorEstagiario.porId(cor),
       );
-
-  /// Tira espaços, corta em 30 caracteres; vazio vira "Pedro".
-  static String limparNome(String? nome) {
-    final n = (nome ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
-    if (n.isEmpty) return nomePadrao;
-    return n.length > tamanhoMaximoNome
-        ? n.substring(0, tamanhoMaximoNome).trimRight()
-        : n;
-  }
 
   Color get cor => corPrincipal.cor;
   Color get tom => corPrincipal.tom;
   bool get feminino => icone.feminino;
 
-  /// "seu estagiário" / "sua estagiária".
-  String get seuEstagiario => feminino ? 'sua estagiária' : 'seu estagiário';
+  /// "Digníssimo Estagiário" / "Digníssima Estagiária".
+  String get nome => feminino ? 'Digníssima Estagiária' : 'Digníssimo Estagiário';
 
-  Estagiario copyWith(
-          {String? nome, IconeEstagiario? icone, CorEstagiario? corPrincipal}) =>
+  /// "seu Digníssimo Estagiário" / "sua Digníssima Estagiária".
+  String get seuEstagiario => '${feminino ? 'sua' : 'seu'} $nome';
+
+  /// "Seu Digníssimo Estagiário" / "Sua Digníssima Estagiária".
+  String get titulo => '${feminino ? 'Sua' : 'Seu'} $nome';
+
+  Estagiario copyWith({IconeEstagiario? icone, CorEstagiario? corPrincipal}) =>
       Estagiario(
-        nome: nome ?? this.nome,
         icone: icone ?? this.icone,
         corPrincipal: corPrincipal ?? this.corPrincipal,
       );
@@ -124,12 +129,11 @@ class Estagiario {
   @override
   bool operator ==(Object other) =>
       other is Estagiario &&
-      other.nome == nome &&
       other.icone.id == icone.id &&
       other.corPrincipal.id == corPrincipal.id;
 
   @override
-  int get hashCode => Object.hash(nome, icone.id, corPrincipal.id);
+  int get hashCode => Object.hash(icone.id, corPrincipal.id);
 }
 
 /// Rosto do estagiário: o desenho a giz sobre um círculo no fundo claro da cor.

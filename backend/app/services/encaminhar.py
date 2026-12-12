@@ -19,7 +19,7 @@ def montar_email(
     assunto = f"Publicação do processo {proc} ({pub['tribunal']}, {data_br})"
     papel = f"assistente virtual de {perfil['nome']}"
     remetente = f"{e.nome}, {papel}"
-    abertura = f"Olá! Sou {e.nome}, {papel}, que pediu para lhe encaminhar esta publicação."
+    abertura = f"Olá! Sou {e.artigo} {e.nome}, {papel}, que pediu para lhe encaminhar esta publicação."
     partes = ", ".join(d["nome"] for d in pub["destinatarios"] if d.get("nome")) or "—"
     advs = ", ".join(
         f"{a['nome']} (OAB {a['numero_oab']}/{a['uf_oab']})" if a.get("numero_oab") else a["nome"]

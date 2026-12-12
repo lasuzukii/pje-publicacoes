@@ -18,9 +18,17 @@ class PainelDetalhe extends ChangeNotifier {
 
   Publicacao? get aberta => _aberta;
 
-  void abrir(Publicacao p, ValueChanged<Publicacao>? aoAlterar) {
+  /// Anotação a mostrar ao abrir (vindo de uma notificação).
+  int? _anotacao;
+
+  void abrir(
+    Publicacao p,
+    ValueChanged<Publicacao>? aoAlterar, {
+    int? anotacao,
+  }) {
     _aberta = p;
     _aoAlterar = aoAlterar;
+    _anotacao = anotacao;
     notifyListeners();
   }
 
@@ -121,6 +129,7 @@ class _ListaComDetalheState extends State<ListaComDetalhe> {
                   key: ValueKey('painel-${p.id}'),
                   publicacao: p,
                   embutido: true,
+                  anotacaoEmDestaque: _painel._anotacao,
                   aoAlterar: _painel._alterou,
                 );
               },

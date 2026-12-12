@@ -19,11 +19,11 @@ void main() {
 
   test('frase-resumo', () {
     expect(Voz.resumo(total: 0, novas: 0, comDestaque: 0),
-        'Nada novo no Diário hoje. Fico de olho e aviso.');
+        'Nada novo nas últimas 24h. Fico de olho e aviso.');
     expect(Voz.resumo(total: 3, novas: 2, comDestaque: 2),
-        'Separei 3 publicações para hoje. 2 são novas e 2 têm prazo ou audiência.');
+        'Separei 3 publicações nas últimas 24h. 2 são novas e 2 têm prazo ou audiência.');
     expect(Voz.resumo(total: 1, novas: 1, comDestaque: 0),
-        'Separei 1 publicação para hoje. É nova.');
+        'Separei 1 publicação nas últimas 24h. É nova.');
     expect(Voz.resumo(total: 2, novas: 0, comDestaque: 1, outroDia: true),
         'Separei 2 publicações neste dia. 1 tem prazo ou audiência.');
   });
