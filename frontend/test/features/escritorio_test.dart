@@ -350,6 +350,33 @@ void main() {
     }
   });
 
+  testWidgets('cadastro repetido do próprio advogado não aparece como colega', (
+    tester,
+  ) async {
+    final (sessao, repo, _) = await _montar(tester);
+    // outro perfil com a mesma OAB do perfil aberto (cadastro repetido)
+    final eu = sessao.perfil;
+    final repetido = await repo.criarPerfil(
+      PerfilEntrada(nome: eu.nome, oabNumero: eu.oabNumero, oabUf: eu.oabUf),
+    );
+    await sessao.recarregarPerfis();
+    await tester.pumpAndSettle();
+    expect(sessao.eMeuAdvogado(repetido), isTrue);
+    expect(sessao.colegasDoEscritorio.map((p) => p.nome), ['Carlos Pereira']);
+    await irPara(tester, 'Buscar');
+    await tester.tap(find.byKey(const Key('botao-filtrar')));
+    await tester.pumpAndSettle();
+    final noFiltro = find.byKey(const Key('filtro-advogado'));
+    expect(
+      find.descendant(of: noFiltro, matching: find.byType(ChoiceChip)),
+      findsNWidgets(3), // Todos, eu e o Carlos
+    );
+    expect(
+      find.byKey(ValueKey('advogado-${repetido.id}')),
+      findsNothing,
+    );
+  });
+
   testWidgets('barra com 6 abas cabe no celular pequeno', (tester) async {
     await _montar(tester, tamanho: celularPequeno);
     expect(naNavegacao('Escritório'), findsOneWidget);

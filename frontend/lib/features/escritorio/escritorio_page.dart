@@ -74,6 +74,7 @@ class _Advogados extends StatelessWidget {
     String quem(Perfil p) {
       final dono = donos[p.id];
       if (dono != null && dono.id == conta.id) return 'Você';
+      if (dono == null && sessao.eMeuAdvogado(p)) return 'Você';
       if (dono != null) return '${dono.nome} · ${dono.email}';
       return 'Monitorado com este e-mail';
     }

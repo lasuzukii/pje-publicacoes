@@ -374,8 +374,7 @@ List<OpcaoAdvogado> opcoesDeAdvogado(SessaoController sessao) {
   return [
     const OpcaoAdvogado(null, 'Todos', Key('advogado-todos')),
     OpcaoAdvogado(meu.id, '${meu.nome} (eu)', const Key('advogado-eu')),
-    for (final p in sessao.perfis)
-      if (p.id != meu.id)
-        OpcaoAdvogado(p.id, p.nome, ValueKey('advogado-${p.id}')),
+    for (final p in sessao.colegasDoEscritorio)
+      OpcaoAdvogado(p.id, p.nome, ValueKey('advogado-${p.id}')),
   ];
 }

@@ -12,6 +12,7 @@ import '../../data/models/conta.dart';
 import '../../data/repositories/conta_repository.dart';
 import '../../core/erros.dart';
 import '../../core/estagiarios.dart';
+import '../../core/texto.dart';
 import '../../core/voz.dart';
 import '../../data/models/pasta.dart';
 import '../../data/models/perfil.dart';
@@ -204,11 +205,7 @@ class SessaoController extends ChangeNotifier {
     await _config.salvarOutrasContas([
       for (final m in _config.outrasContas)
         if (_idDaGuardada(m) != conta.id) m,
-      {
-        'tokens': t.toJson(),
-        'conta': conta.toJson(),
-        'perfil_id': _perfil?.id,
-      },
+      {'tokens': t.toJson(), 'conta': conta.toJson(), 'perfil_id': _perfil?.id},
     ]);
   }
 
@@ -442,7 +439,30 @@ class SessaoController extends ChangeNotifier {
 
   /// Escritório com mais de um advogado: a aba Buscar pesquisa nas
   /// publicações de todos e filtra por advogado.
-  bool get temColegas => logado && _perfis.length > 1;
+  bool get temColegas => logado && _perfis.any((p) => !eMeuAdvogado(p));
+
+  /// O perfil aberto ou um cadastro repetido dele (mesma OAB ou mesmo nome):
+  /// aparece como "você", nunca de novo pelo nome.
+  bool eMeuAdvogado(Perfil p) {
+    final eu = _perfil;
+    if (eu == null) return false;
+    if (p.id == eu.id) return true;
+    if (p.oab.isNotEmpty && p.oab == eu.oab) return true;
+    final nome = normalizar(p.nome).trim();
+    return nome.isNotEmpty && nome == normalizar(eu.nome).trim();
+  }
+
+  /// Colegas do escritório (sem o perfil aberto e sem cadastros repetidos
+  /// dele), um por advogado.
+  List<Perfil> get colegasDoEscritorio {
+    final vistos = <String>{};
+    return [
+      for (final p in _perfis)
+        if (!eMeuAdvogado(p) &&
+            vistos.add(p.oab.isNotEmpty ? p.oab : normalizar(p.nome)))
+          p,
+    ];
+  }
 
   /// Nome do advogado (perfil) do escritório; "" se não achar.
   String nomeDoPerfil(int id) {
@@ -460,11 +480,16 @@ class SessaoController extends ChangeNotifier {
     if (p.perfisEscritorio.length == 1 && p.perfisEscritorio.first == meu) {
       return '';
     }
-    final nomes = [
-      if (p.perfisEscritorio.contains(meu)) 'você',
+    final meus = {
+      for (final x in _perfis)
+        if (eMeuAdvogado(x)) x.id,
+    };
+    if (p.perfisEscritorio.every(meus.contains)) return '';
+    final nomes = <String>{
+      if (p.perfisEscritorio.any(meus.contains)) 'você',
       for (final id in p.perfisEscritorio)
-        if (id != meu && nomeDoPerfil(id).isNotEmpty) nomeDoPerfil(id),
-    ];
+        if (!meus.contains(id) && nomeDoPerfil(id).isNotEmpty) nomeDoPerfil(id),
+    }.toList();
     if (nomes.isEmpty) return '';
     final ultimo = nomes.removeLast();
     return 'De ${nomes.isEmpty ? ultimo : '${nomes.join(', ')} e $ultimo'}';
@@ -534,7 +559,6 @@ class SessaoController extends ChangeNotifier {
     _naoLidasNotificacoes = n;
     notifyListeners();
   }
-
 
   /// "Procurar no Diário oficial": leva o termo para a aba Geral.
   String? _buscaPendente;
