@@ -114,7 +114,31 @@ Future<OrdemPublicacoes?> abrirOrdenar(
   ),
 );
 
-/// Janela "Filtrar": categorias, período, tribunal e não lidas.
+/// Uma opção de advogado na janela "Filtrar" (escritório com colegas).
+/// [id] null = todos do escritório.
+class OpcaoAdvogado {
+  const OpcaoAdvogado(this.id, this.nome, this.chave);
+  final int? id;
+  final String nome;
+  final Key chave;
+}
+
+/// Escolha de advogado dentro da janela "Filtrar".
+class EscolhaAdvogado {
+  const EscolhaAdvogado({
+    required this.opcoes,
+    required this.escolhido,
+    required this.aoEscolher,
+  });
+  final List<OpcaoAdvogado> opcoes;
+  final int? escolhido;
+
+  /// Chamado ao tocar em "Mostrar resultados".
+  final ValueChanged<int?> aoEscolher;
+}
+
+/// Janela "Filtrar": advogado (em escritório), categorias, período,
+/// tribunal e não lidas.
 /// [semTribunalEPeriodo] esconde o que não se aplica (ex.: na busca Geral,
 /// que já tem esses campos no formulário). Devolve o filtro novo.
 Future<FiltroPublicacoes?> abrirFiltrar(
@@ -122,6 +146,7 @@ Future<FiltroPublicacoes?> abrirFiltrar(
   FiltroPublicacoes atual, {
   bool semTribunalEPeriodo = false,
   bool mostrarNaoLidas = true,
+  EscolhaAdvogado? advogado,
 }) => showModalBottomSheet<FiltroPublicacoes>(
   context: context,
   showDragHandle: true,
@@ -131,6 +156,7 @@ Future<FiltroPublicacoes?> abrirFiltrar(
     atual: atual,
     semTribunalEPeriodo: semTribunalEPeriodo,
     mostrarNaoLidas: mostrarNaoLidas,
+    advogado: advogado,
   ),
 );
 
@@ -139,10 +165,12 @@ class _JanelaFiltrar extends StatefulWidget {
     required this.atual,
     required this.semTribunalEPeriodo,
     required this.mostrarNaoLidas,
+    this.advogado,
   });
   final FiltroPublicacoes atual;
   final bool semTribunalEPeriodo;
   final bool mostrarNaoLidas;
+  final EscolhaAdvogado? advogado;
 
   @override
   State<_JanelaFiltrar> createState() => _JanelaFiltrarState();
@@ -150,6 +178,7 @@ class _JanelaFiltrar extends StatefulWidget {
 
 class _JanelaFiltrarState extends State<_JanelaFiltrar> {
   late FiltroPublicacoes _f = widget.atual;
+  late int? _advogado = widget.advogado?.escolhido;
 
   Future<void> _periodo() async {
     final r = await escolherPeriodo(context, inicio: _f.inicio, fim: _f.fim);
@@ -163,14 +192,20 @@ class _JanelaFiltrarState extends State<_JanelaFiltrar> {
     setState(() => _f = _f.copyWith(tribunal: t));
   }
 
-  void _limpar() => setState(
-    () => _f = FiltroPublicacoes(
+  void _limpar() => setState(() {
+    _advogado = null;
+    _f = FiltroPublicacoes(
       q: _f.q,
       ordem: _f.ordem,
       pastaId: _f.pastaId,
       somenteFavoritas: _f.somenteFavoritas,
-    ),
-  );
+    );
+  });
+
+  void _aplicar() {
+    widget.advogado?.aoEscolher(_advogado);
+    Navigator.pop(context, _f);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -191,6 +226,25 @@ class _JanelaFiltrarState extends State<_JanelaFiltrar> {
                 children: [
                   Text('Filtrar', style: tema.textTheme.titleLarge),
                   const SizedBox(height: 12),
+                  if (widget.advogado case final a?) ...[
+                    Text('Advogado', style: tema.textTheme.titleSmall),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      key: const Key('filtro-advogado'),
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final o in a.opcoes)
+                          ChoiceChip(
+                            key: o.chave,
+                            label: Text(o.nome),
+                            selected: _advogado == o.id,
+                            onSelected: (_) => setState(() => _advogado = o.id),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   Text('Categoria', style: tema.textTheme.titleSmall),
                   const SizedBox(height: 8),
                   Wrap(
@@ -281,7 +335,7 @@ class _JanelaFiltrarState extends State<_JanelaFiltrar> {
                   Expanded(
                     child: FilledButton(
                       key: const Key('filtro-aplicar'),
-                      onPressed: () => Navigator.pop(context, _f),
+                      onPressed: _aplicar,
                       child: const Text(
                         'Mostrar resultados',
                         overflow: TextOverflow.ellipsis,

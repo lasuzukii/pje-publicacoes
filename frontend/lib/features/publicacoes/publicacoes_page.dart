@@ -56,11 +56,6 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     return _filtro.copyWith(advogados: {a});
   }
 
-  void _escolherAdvogado(int? id) {
-    setState(() => _advogado = id);
-    _lista.carregar();
-  }
-
   Future<Pagina> _buscarPagina(int pagina) {
     final s = _sessao;
     return s.repo.listarPublicacoes(
@@ -89,8 +84,23 @@ class _PublicacoesPageState extends State<PublicacoesPage>
   void _pesquisar() => _aplicar(_filtro.copyWith(q: _busca.text.trim()));
 
   Future<void> _abrirFiltrar() async {
-    final f = await abrirFiltrar(context, _filtro);
-    if (f != null && mounted) _aplicar(f);
+    final s = _sessao;
+    final antes = _advogado;
+    var escolhido = _advogado;
+    final f = await abrirFiltrar(
+      context,
+      _filtro,
+      advogado: s.temColegas
+          ? EscolhaAdvogado(
+              opcoes: opcoesDeAdvogado(s),
+              escolhido: _advogado,
+              aoEscolher: (id) => escolhido = id,
+            )
+          : null,
+    );
+    if (f == null || !mounted) return;
+    if (escolhido != antes) setState(() => _advogado = escolhido);
+    _aplicar(f);
   }
 
   Future<void> _abrirOrdenar() async {
@@ -100,6 +110,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
 
   void _limpar() {
     _busca.clear();
+    _advogado = null;
     _aplicar(const FiltroPublicacoes());
   }
 
@@ -242,16 +253,14 @@ class _PublicacoesPageState extends State<PublicacoesPage>
               ),
             ),
           ),
-          if (context.watch<SessaoController>().temColegas) ...[
-            const SizedBox(height: 8),
-            _EscolhaAdvogado(
-              escolhido: _advogado,
-              aoEscolher: _escolherAdvogado,
-            ),
-          ],
           const SizedBox(height: 8),
           BotoesFiltrarOrdenar(
-            filtrosLigados: f.quantosFiltros,
+            filtrosLigados:
+                f.quantosFiltros +
+                (context.watch<SessaoController>().temColegas &&
+                        _advogado != null
+                    ? 1
+                    : 0),
             aoFiltrar: _abrirFiltrar,
             ordem: f.ordem,
             aoOrdenar: _abrirOrdenar,
@@ -357,43 +366,15 @@ class _PublicacoesPageState extends State<PublicacoesPage>
 
 /// "Todos · Eu · Dr. João...": de quem são as publicações na pesquisa do
 /// escritório. Cada pessoa continua no próprio perfil.
-class _EscolhaAdvogado extends StatelessWidget {
-  const _EscolhaAdvogado({required this.escolhido, required this.aoEscolher});
-
-  final int? escolhido;
-  final ValueChanged<int?> aoEscolher;
-
-  @override
-  Widget build(BuildContext context) {
-    final sessao = context.watch<SessaoController>();
-    final meu = sessao.perfil.id;
-    final colegas = [
-      for (final p in sessao.perfis)
-        if (p.id != meu) p,
-    ];
-    Widget opcao(String rotulo, int? id, Key key) => Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: ChoiceChip(
-        key: key,
-        label: Text(rotulo),
-        selected: escolhido == id,
-        onSelected: (_) => aoEscolher(id),
-      ),
-    );
-    return Semantics(
-      label: 'Advogado',
-      child: SingleChildScrollView(
-        key: const Key('filtro-advogado'),
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            opcao('Todos', null, const Key('advogado-todos')),
-            opcao('Minhas', meu, const Key('advogado-eu')),
-            for (final p in colegas)
-              opcao(p.nome, p.id, ValueKey('advogado-${p.id}')),
-          ],
-        ),
-      ),
-    );
-  }
+/// As opções de advogado do escritório, com o nome de cada um:
+/// "Todos", o próprio (com "(eu)") e os colegas.
+List<OpcaoAdvogado> opcoesDeAdvogado(SessaoController sessao) {
+  final meu = sessao.perfil;
+  return [
+    const OpcaoAdvogado(null, 'Todos', Key('advogado-todos')),
+    OpcaoAdvogado(meu.id, '${meu.nome} (eu)', const Key('advogado-eu')),
+    for (final p in sessao.perfis)
+      if (p.id != meu.id)
+        OpcaoAdvogado(p.id, p.nome, ValueKey('advogado-${p.id}')),
+  ];
 }

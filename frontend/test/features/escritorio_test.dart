@@ -55,7 +55,11 @@ Future<(SessaoController, _RepoComLogin, FakeContaRepository)> _montar(
   definirTamanho(tester, tamanho);
   final repo = _RepoComLogin();
   await repo.criarPerfil(
-    const PerfilEntrada(nome: 'Carlos Pereira', oabNumero: '98765', oabUf: 'RJ'),
+    const PerfilEntrada(
+      nome: 'Carlos Pereira',
+      oabNumero: '98765',
+      oabUf: 'RJ',
+    ),
   );
   final conta = FakeContaRepository(perfilId: perfilDaMaria)
     ..tipo = 'escritorio'
@@ -122,14 +126,11 @@ void main() {
     tester,
   ) async {
     final (sessao, repo, _) = await _montar(tester);
-    final doCarlos = await repo.listarPublicacoes(
-      2,
-      const FiltroPublicacoes(),
-    );
+    final doCarlos = await repo.listarPublicacoes(2, const FiltroPublicacoes());
     final minhas = await repo.listarPublicacoes(1, const FiltroPublicacoes());
     expect(doCarlos.total, greaterThan(0));
     await irPara(tester, 'Buscar');
-    expect(find.byKey(const Key('filtro-advogado')), findsOneWidget);
+    expect(find.byKey(const Key('filtro-advogado')), findsNothing);
     // Todos (padrão): as do escritório
     final todas = await repo.listarPublicacoes(
       1,
@@ -137,18 +138,13 @@ void main() {
     );
     expect(find.text('${todas.total} publicações'), findsOneWidget);
     // Só as do Carlos, com o nome dele no cartão
-    await tester.ensureVisible(find.byKey(const ValueKey('advogado-2')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('advogado-2')));
-    await tester.pumpAndSettle();
+    await _escolherAdvogado(tester, const ValueKey('advogado-2'));
     expect(find.text('${doCarlos.total} publicações'), findsOneWidget);
     expect(find.byKey(const Key('cartao-advogado')), findsWidgets);
     expect(find.textContaining('Carlos Pereira'), findsWidgets);
+    expect(find.text('Filtrar (1)'), findsOneWidget);
     // Minhas
-    await tester.ensureVisible(find.byKey(const Key('advogado-eu')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('advogado-eu')));
-    await tester.pumpAndSettle();
+    await _escolherAdvogado(tester, const Key('advogado-eu'));
     expect(find.text('${minhas.total} publicações'), findsOneWidget);
     expect(sessao.perfil.id, 1); // continua no perfil dela
   });
@@ -158,10 +154,7 @@ void main() {
   ) async {
     final (_, repo, _) = await _montar(tester, tamanho: computador);
     await irPara(tester, 'Buscar');
-    await tester.ensureVisible(find.byKey(const ValueKey('advogado-2')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('advogado-2')));
-    await tester.pumpAndSettle();
+    await _escolherAdvogado(tester, const ValueKey('advogado-2'));
     await tester.tap(find.byType(PublicacaoCard).first);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('detalhe-anotacoes')).first);
@@ -181,10 +174,7 @@ void main() {
     // a anotação foi para o perfil do Carlos: não entrou nas da Maria
     final minhas = await repo.listarPublicacoes(1, const FiltroPublicacoes());
     final doCarlos = await repo.listarPublicacoes(2, const FiltroPublicacoes());
-    expect(
-      doCarlos.itens.where((p) => p.anotacoes.isNotEmpty),
-      hasLength(1),
-    );
+    expect(doCarlos.itens.where((p) => p.anotacoes.isNotEmpty), hasLength(1));
     expect(minhas.itens.where((p) => p.anotacoes.isNotEmpty), isEmpty);
     expect(tester.takeException(), isNull);
   });
@@ -257,4 +247,24 @@ void main() {
       isNull,
     );
   });
+}
+
+/// Abre "Filtrar", toca no advogado (pelo nome) e mostra os resultados.
+Future<void> _escolherAdvogado(WidgetTester tester, Key chave) async {
+  await tester.tap(find.byKey(const Key('botao-filtrar')));
+  await tester.pumpAndSettle();
+  expect(find.byKey(const Key('filtro-advogado')), findsOneWidget);
+  final noFiltro = find.byKey(const Key('filtro-advogado'));
+  Finder nome(String t) =>
+      find.descendant(of: noFiltro, matching: find.text(t));
+  expect(nome('Todos'), findsOneWidget);
+  expect(
+    find.descendant(of: noFiltro, matching: find.textContaining('(eu)')),
+    findsOneWidget,
+  );
+  expect(nome('Carlos Pereira'), findsOneWidget);
+  await tester.tap(find.byKey(chave));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('filtro-aplicar')));
+  await tester.pumpAndSettle();
 }
