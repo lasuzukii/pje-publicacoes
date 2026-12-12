@@ -1,16 +1,11 @@
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:printing/printing.dart';
 
 import '../../core/erros.dart';
+import '../exportar/rasterizar_pdf.dart';
 
-/// Transforma o PDF em imagens (uma por página). Trocado nos testes, porque
-/// o `printing` depende da plataforma.
-typedef RasterizadorPdf = Stream<Uint8List> Function(Uint8List pdf);
-
-RasterizadorPdf rasterizarPdf = (pdf) =>
-    Printing.raster(pdf, dpi: 120).asyncMap((pagina) => pagina.toPng());
+export '../exportar/rasterizar_pdf.dart' show rasterizarPdf, RasterizadorPdf;
 
 /// Mostra o documento original (PDF oficial) dentro da tela, página por
 /// página. [carregar] busca os bytes; o resultado fica guardado enquanto a
@@ -20,10 +15,14 @@ class VisualizacaoOriginal extends StatefulWidget {
     super.key,
     required this.carregar,
     this.aoBaixar,
+    this.alternativa,
   });
 
   final Future<Uint8List> Function() carregar;
   final VoidCallback? aoBaixar;
+
+  /// Mostrado embaixo do aviso quando o original não vem (ex.: o texto).
+  final Widget? alternativa;
 
   @override
   State<VisualizacaoOriginal> createState() => _VisualizacaoOriginalState();
@@ -115,6 +114,10 @@ class _VisualizacaoOriginalState extends State<VisualizacaoOriginal> {
                   icon: const Icon(Icons.refresh),
                   label: const Text('Tentar de novo'),
                 ),
+                if (widget.alternativa case final alt?) ...[
+                  const SizedBox(height: 8),
+                  alt,
+                ],
               ],
             ),
           ),

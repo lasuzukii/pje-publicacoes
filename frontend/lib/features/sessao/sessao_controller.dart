@@ -410,6 +410,10 @@ class SessaoController extends ChangeNotifier {
   int _naoLidasNotificacoes = 0;
 
   /// Menções com @ ainda não vistas (selo da aba Notificações).
+  /// Switch "Documento original" do detalhe: lembra a escolha ao abrir a
+  /// próxima publicação (enquanto o app estiver aberto).
+  bool verOriginal = false;
+
   int get notificacoesNaoLidas => _naoLidasNotificacoes;
 
   /// Muda quando chegam notificações novas (a aba recarrega).

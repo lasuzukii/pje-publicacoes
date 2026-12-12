@@ -271,7 +271,8 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
   }
 
   /// Mostrar o documento original no lugar do texto (switch "Original").
-  bool _verOriginal = false;
+  bool get _verOriginal => _sessao.verOriginal;
+  set _verOriginal(bool v) => _sessao.verOriginal = v;
   final _originais = <int, Future<Uint8List>>{};
 
   /// Busca o original uma vez só; se der erro, a próxima tentativa busca de
@@ -549,40 +550,47 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                   ),
                 ),
                 const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _verOriginal
-                            ? 'Documento original'
-                            : 'Texto da publicação',
-                        style: tema.textTheme.labelLarge?.copyWith(
-                          color: cores.primary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                // O texto não aparece duas vezes: com perfil, o switch troca
+                // os dados (acima e abaixo) pelo documento original, que já
+                // traz o texto. Sem perfil não há original: mostra o texto.
+                if (_perfilId == null) ...[
+                  Text(
+                    'Texto da publicação',
+                    style: tema.textTheme.labelLarge?.copyWith(
+                      color: cores.primary,
+                      fontWeight: FontWeight.w700,
                     ),
-                    if (_perfilId != null) ...[
-                      Text('Original', style: tema.textTheme.labelLarge),
-                      const SizedBox(width: 4),
-                      Switch(
-                        key: const Key('detalhe-ver-original'),
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        value: _verOriginal,
-                        onChanged: (v) => setState(() => _verOriginal = v),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 6),
-                if (_verOriginal)
-                  VisualizacaoOriginal(
-                    key: ValueKey('original-${p.id}'),
-                    carregar: _carregarOriginal,
-                    aoBaixar: _baixarOriginal,
-                  )
-                else
+                  ),
+                  const SizedBox(height: 6),
                   TextoPublicacao(p),
+                ] else ...[
+                  Material(
+                    color: cores.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(12),
+                    clipBehavior: Clip.antiAlias,
+                    child: SwitchListTile(
+                      key: const Key('detalhe-ver-original'),
+                      secondary: const Icon(Icons.description_outlined),
+                      title: const Text('Documento original'),
+                      subtitle: Text(
+                        _verOriginal
+                            ? 'O documento oficial, como saiu no Diário'
+                            : 'Ligue para ler a publicação no documento oficial',
+                      ),
+                      value: _verOriginal,
+                      onChanged: (v) => setState(() => _verOriginal = v),
+                    ),
+                  ),
+                  if (_verOriginal) ...[
+                    const SizedBox(height: 8),
+                    VisualizacaoOriginal(
+                      key: ValueKey('original-${p.id}'),
+                      carregar: _carregarOriginal,
+                      aoBaixar: _baixarOriginal,
+                      alternativa: TextoPublicacao(p),
+                    ),
+                  ],
+                ],
                 // No fim, as abas que abrem: partes, advogados e detalhes.
                 const SizedBox(height: 14),
                 // Um bloco por polo: o nome aparece sozinho, sem "polo ativo".

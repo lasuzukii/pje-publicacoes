@@ -109,7 +109,9 @@ void main() {
     ) async {
       await montarApp(tester);
       await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
-      expect(find.byKey(const Key('detalhe-texto')), findsOneWidget);
+      // O texto fica no documento original (switch), não aparece 2x.
+      expect(find.byKey(const Key('detalhe-texto')), findsNothing);
+      expect(find.byKey(const Key('detalhe-ver-original')), findsOneWidget);
       expect(find.textContaining('polo ativo'), findsNothing);
       final ativo = find.byKey(const Key('secao-polo-A'));
       await tester.scrollUntilVisible(
@@ -226,18 +228,16 @@ void main() {
       addTearDown(() => rasterizarPdf = antes);
       await montarApp(tester);
       await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
-      expect(find.text('Texto da publicação'), findsOneWidget);
+      expect(find.byKey(const Key('detalhe-texto')), findsNothing);
       final chave = find.byKey(const Key('detalhe-ver-original'));
       await tocarVisivel(tester, chave);
       expect(recebidos, hasLength(1));
       expect(String.fromCharCodes(recebidos.single.take(4)), '%PDF');
-      expect(find.text('Documento original'), findsOneWidget);
       expect(find.byKey(const ValueKey('original-pagina-1')), findsOneWidget);
       expect(find.byKey(const ValueKey('original-pagina-2')), findsOneWidget);
       expect(find.byKey(const Key('original-baixar')), findsOneWidget);
       // Volta para o texto e de novo para o original: não baixa outra vez.
       await tocarVisivel(tester, chave);
-      expect(find.text('Texto da publicação'), findsOneWidget);
       expect(find.byKey(const Key('visualizacao-original')), findsNothing);
       await tocarVisivel(tester, chave);
       expect(find.byKey(const ValueKey('original-pagina-1')), findsOneWidget);

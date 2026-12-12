@@ -268,7 +268,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('marca-nova')).first);
       await tester.pumpAndSettle();
-      expect(find.text('Texto da publicação'), findsOneWidget);
+      expect(find.text('Documento original'), findsOneWidget);
       expect(find.text('Lida'), findsOneWidget);
       expect(sessao.perfil.naoLidas, antes - 1);
 

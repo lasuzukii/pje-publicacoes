@@ -99,7 +99,7 @@ void main() {
       // Ações sempre à mão, no rodapé.
       expect(find.byKey(const Key('detalhe-compartilhar')), findsOneWidget);
       expect(find.byKey(const Key('detalhe-salvar')), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Texto da publicação'), 200,
+      await tester.scrollUntilVisible(find.text('Documento original'), 200,
           scrollable: find.descendant(
               of: find.byType(PublicacaoDetalhePage),
               matching: find.byType(Scrollable)).first);
