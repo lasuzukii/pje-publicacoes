@@ -72,7 +72,9 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState estado) {
     if (estado == AppLifecycleState.resumed) {
-      context.read<SessaoController>().atualizarNotificacoes();
+      final sessao = context.read<SessaoController>();
+      sessao.atualizarNotificacoes();
+      sessao.lerDiarioSozinho();
     }
   }
 
@@ -126,7 +128,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
     }
 
     final destinos = <(Widget, Widget, String)>[
-      (const Icon(Icons.today_outlined), const Icon(Icons.today), 'Hoje'),
+      (const Icon(Icons.today_outlined), const Icon(Icons.today), 'Últimas 24h'),
       (iconePublicacoes(false), iconePublicacoes(true), 'Buscar'),
       (
         const Icon(Icons.bookmarks_outlined),

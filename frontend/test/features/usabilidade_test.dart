@@ -9,7 +9,7 @@ import 'package:pje_publicacoes/shared/widgets/publicacao_card.dart';
 
 import '../helpers.dart';
 
-const abas = ['Hoje', 'Buscar', 'Salvas', 'Geral', 'Perfil'];
+const abas = ['Últimas 24h', 'Buscar', 'Salvas', 'Geral', 'Perfil'];
 
 void main() {
   setUpAll(prepararFormatos);
@@ -195,7 +195,8 @@ void main() {
       await irPara(tester, 'Buscar');
       expect(find.text('Ainda não separei nada, chefe'), findsOneWidget);
 
-      expect(find.widgetWithText(FilledButton, 'Atualizar'), findsOneWidget);
+      // sem botão Atualizar: o app lê o Diário sozinho
+      expect(find.widgetWithText(FilledButton, 'Atualizar'), findsNothing);
     });
 
     testWidgets('busca ao vivo sem resultados', (tester) async {

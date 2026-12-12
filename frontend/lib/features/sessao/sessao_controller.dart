@@ -59,13 +59,39 @@ class SessaoController extends ChangeNotifier {
     this._armazenamento,
     ServicoLogin? login,
     CriarRepositorioConta? criarConta,
-  }) : _login = login ?? LoginCognito(),
+    bool? lerDiarioSozinho,
+  }) : _lerSozinho = lerDiarioSozinho ?? _criarRepositorio == null,
+       _login = login ?? LoginCognito(),
        _criarConta =
            criarConta ??
            ((s, c, t) =>
                HttpContaRepository(ApiClient(servidor: s, chave: c, token: t)));
 
   final ServicoLogin _login;
+
+  /// Lê o Diário sozinho ao abrir o app, ao trocar de perfil e ao voltar
+  /// para o app (desligado nos testes, que trocam o repositório).
+  final bool _lerSozinho;
+  final _ultimaLeitura = <int, DateTime>{};
+
+  /// Procura publicações novas no Diário sem a pessoa pedir (no máximo a
+  /// cada 30 minutos por perfil). Achou novas: as telas recarregam.
+  Future<void> lerDiarioSozinho() async {
+    final p = _perfil;
+    final r = _repo;
+    if (!_lerSozinho || p == null || r == null || _modoDemo || offline) return;
+    final agora = DateTime.now();
+    final ultima = _ultimaLeitura[p.id];
+    if (ultima != null && agora.difference(ultima).inMinutes < 30) return;
+    _ultimaLeitura[p.id] = agora;
+    try {
+      final s = await r.sincronizar(p.id, dias: 3);
+      if (s.novas > 0 && _perfil?.id == p.id) await dadosAlterados();
+    } on ApiException {
+      // sem PJe agora: tenta de novo na próxima vez
+      _ultimaLeitura.remove(p.id);
+    }
+  }
   final CriarRepositorioConta _criarConta;
 
   /// Onde guardar a cópia offline. Sem ele, o app não funciona offline.
@@ -771,6 +797,7 @@ class SessaoController extends ChangeNotifier {
     _ir(EtapaSessao.pronto);
     _preCarregar();
     unawaited(carregarPastas());
+    unawaited(lerDiarioSozinho());
   }
 
   /// "Testar e conectar": valida servidor e chave. Lança [ApiException].
@@ -814,6 +841,7 @@ class SessaoController extends ChangeNotifier {
     _ir(EtapaSessao.pronto);
     _preCarregar();
     unawaited(carregarPastas());
+    unawaited(lerDiarioSozinho());
   }
 
   /// Guarda no aparelho o histórico recente do perfil (para o modo offline).

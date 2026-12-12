@@ -25,9 +25,8 @@ import '../exportar/exportador_pdf.dart';
 import '../../shared/selecao.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
 import '../sessao/sessao_controller.dart';
-import '../../shared/widgets/acao_topo.dart';
 
-/// Tela inicial: "Resumo de hoje".
+/// Tela inicial: "Últimas 24h" (ou o resumo de outro dia).
 class ResumoPage extends StatefulWidget {
   const ResumoPage({super.key});
 
@@ -192,18 +191,9 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
     return ListaComDetalhe(
       lista: Scaffold(
         appBar: AppBar(
-          title: Text(_data == null ? 'Hoje' : 'Resumo do dia'),
+          title: Text(_data == null ? 'Últimas 24h' : 'Resumo do dia'),
           actions: [
             const BotaoAjuda(falas: Ajudas.hoje),
-            // No computador não há "puxar para baixo": botão Atualizar.
-            if (telaLarga(context))
-              AcaoTopo(
-                key: const Key('resumo-atualizar-topo'),
-                icone: Icons.refresh,
-                rotulo: 'Atualizar',
-                dica: 'Procurar publicações novas',
-                aoTocar: _carregando ? null : _atualizar,
-              ),
             BotaoSelecionar(selecao: _selecao),
             PopupMenuButton<String>(
               tooltip: 'Mais opções',
@@ -238,7 +228,9 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
         ),
         bottomNavigationBar: BarraSelecao(
           selecao: _selecao,
-          titulo: _data == null ? 'Hoje' : 'Resumo de ${dataCurta(_data!)}',
+          titulo: _data == null
+              ? 'Últimas 24h'
+              : 'Resumo de ${dataCurta(_data!)}',
           todas: () => _resumo?.publicacoes ?? const [],
           aoAlterar: (_) => recarregar(),
         ),
@@ -284,7 +276,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
                 child: EstadoVazio(
                   icone: Icons.inbox_outlined,
                   titulo: _data == null
-                      ? 'Nada novo no Diário hoje'
+                      ? 'Nada novo nas últimas 24h'
                       : 'Nada saiu no Diário neste dia',
                   texto:
                       _data == null && achadasNoCadastro(_sessao.perfil, r) > 0
@@ -402,14 +394,14 @@ class _Cabecalho extends StatelessWidget {
                 label: Text(
                   outroDia
                       ? dataCurta(resumo.data)
-                      : 'Hoje, ${DateFormat("d 'de' MMM", localeApp).format(resumo.data)}',
+                      : 'Últimas 24h · ${DateFormat("d 'de' MMM", localeApp).format(resumo.data)}',
                 ),
               ),
               if (outroDia)
                 TextButton.icon(
                   onPressed: aoVoltarParaHoje,
                   icon: const Icon(Icons.today, size: 18),
-                  label: const Text('Voltar para hoje'),
+                  label: const Text('Voltar para as últimas 24h'),
                 ),
             ],
           ),

@@ -77,6 +77,7 @@ Future<SessaoController> montarApp(
   ArmazenamentoLocal? armazenamento,
   List<(String, int)>? pdfsGerados,
   List<(String, List<int>)>? arquivosGerados,
+  bool lerDiarioSozinho = false,
 }) async {
   semRasterizador();
   definirTamanho(tester, tamanho);
@@ -89,6 +90,7 @@ Future<SessaoController> montarApp(
     criarRepositorio: (_, _) => r,
     criarDemo: FakePjeRepository.new,
     armazenamento: armazenamento,
+    lerDiarioSozinho: lerDiarioSozinho,
   );
   await tester.pumpWidget(MediaQuery(
     data: MediaQueryData(size: tamanho, textScaler: TextScaler.linear(escalaTexto)),

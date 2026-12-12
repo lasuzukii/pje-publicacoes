@@ -37,7 +37,6 @@ class _PublicacoesPageState extends State<PublicacoesPage>
   FiltroPublicacoes _filtro = const FiltroPublicacoes();
   late final ListaPaginada _lista = ListaPaginada(_buscarPagina)
     ..acompanhar(_sessao.alteracoes);
-  bool _sincronizando = false;
   final _selecao = SelecaoPublicacoes();
 
   SessaoController get _sessao => context.read<SessaoController>();
@@ -120,15 +119,12 @@ class _PublicacoesPageState extends State<PublicacoesPage>
 
   Future<void> _sincronizar() async {
     final sessao = _sessao;
-    setState(() => _sincronizando = true);
     try {
       final s = await sessao.repo.sincronizar(sessao.perfil.id, dias: 7);
       if (mounted) mostrarAviso(context, s.descricao);
       await sessao.dadosAlterados();
     } on ApiException catch (e) {
       if (mounted) mostrarAviso(context, e.mensagem, erro: true);
-    } finally {
-      if (mounted) setState(() => _sincronizando = false);
     }
   }
 
@@ -180,15 +176,6 @@ class _PublicacoesPageState extends State<PublicacoesPage>
           title: const Text('Buscar'),
           actions: [
             const BotaoAjuda(falas: Ajudas.buscar),
-            // No computador não há "puxar para baixo": botão Atualizar.
-            if (telaLarga(context))
-              AcaoTopo(
-                key: const Key('publicacoes-atualizar-topo'),
-                icone: Icons.refresh,
-                rotulo: 'Atualizar',
-                dica: 'Procurar publicações novas',
-                aoTocar: _sincronizando ? null : _atualizar,
-              ),
             AcaoTopo(
               icone: Icons.picture_as_pdf_outlined,
               rotulo: 'PDF',
@@ -292,16 +279,8 @@ class _PublicacoesPageState extends State<PublicacoesPage>
               icone: Icons.inventory_2_outlined,
               titulo: 'Ainda não separei nada, chefe',
               texto:
-                  'Arraste a lista para baixo ou toque em Atualizar e eu leio '
-                  'o Diário atrás do seu nome ou OAB.',
-              acao: context.watch<SessaoController>().offline
-                  ? null
-                  : FilledButton.icon(
-                      onPressed: _sincronizando ? null : _sincronizar,
-                      key: const Key('publicacoes-atualizar'),
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Atualizar'),
-                    ),
+                  'Eu leio o Diário sozinho atrás do seu nome ou OAB. O que '
+                  'aparecer fica aqui.',
             )
           : EstadoVazio(
               icone: Icons.search_off,

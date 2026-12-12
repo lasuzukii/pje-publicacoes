@@ -185,7 +185,7 @@ void main() {
           .getCenter(find.byKey(const Key('divisao-lista-detalhe')))
           .dx;
       for (final acao in [
-        find.byKey(const Key('resumo-atualizar-topo')),
+        find.byKey(const Key('selecionar')),
         find.byTooltip('Mais opções'),
       ]) {
         expect(tester.getCenter(acao.first).dx, lessThan(divisao));
