@@ -52,7 +52,7 @@ def test_envio_email_e_validacoes(app_factory, emails):
         assert r.status_code == 200 and r.json()["enviado_email_em"]
     para, assunto, texto, html, kw = emails[0]
     assert para == "m@ex.com" and assunto == "Chefe, 2 publicações hoje (1 com prazo ou audiência)"
-    assert kw["remetente"] == "Pedro, seu estagiário" and "Respeitosamente, Pedro" in texto
+    assert kw["remetente"] == "Seu Digníssimo Estagiário" and "Respeitosamente, seu Digníssimo Estagiário" in texto
     assert kw["imagens"]["foto-estagiario"][:4] == b"\x89PNG" and "cid:foto-estagiario" in html
     assert "quinta-feira, 10 de dezembro" in html
     assert "tutela" not in texto.lower() and "tutela" not in html.lower() and "#1E3A6E" in html  # sem trecho
@@ -160,10 +160,10 @@ def test_assunto_e_voz_do_estagiario():
            "texto": "Designo audiência para 20/01/2027 às 14h.", "link": ""}
     remetente, assunto, texto, html = corpo_email({"nome": "M", "estagiario_nome": "Helena", "estagiario_icone": "chanel", "estagiario_cor": "petroleo"},
                                                   {"data": "2026-12-10", "publicacoes": [pub, {**pub, "texto": "Nada."}]})
-    assert remetente == "Helena, sua estagiária" and "Sua estagiária" in html and assunto == "Chefe, 2 publicações hoje (1 com prazo ou audiência)"
+    assert remetente == "Sua Digníssima Estagiária" and "Sua Digníssima Estagiária" in html and "Helena" not in html and assunto == "Chefe, 2 publicações hoje (1 com prazo ou audiência)"
     assert "Audiência: 20/01/2027 às 14h" in texto and "Designo" not in texto and "#0F6670" in html and "#FFF4DC" in html
     remetente, assunto, _, _ = corpo_email({"nome": "M", "estagiario_icone": "x"}, {"data": "2026-12-10", "publicacoes": []})
-    assert remetente == "Pedro, seu estagiário" and assunto == "Chefe, nada novo hoje"
+    assert remetente == "Seu Digníssimo Estagiário" and assunto == "Chefe, nada novo hoje"
 
 
 def test_todas_as_fotos_existem():
@@ -261,9 +261,10 @@ def test_encaminhar_publicacao(app_factory, emails):
         assert r.status_code == 200 and r.json() == {"enviado": True, "para": ["cliente@x.com", "socio@y.com"], "anexos": 1}
         para, assunto, texto, html, kw = emails[-1]
         assert para == "socio@y.com" and assunto.startswith("Publicação do processo 0001234-56.2026.8.26.0100 (TJSP")
-        assert kw["remetente"] == "Bia, assistente virtual de Maria Souza" and kw["responder_para"] == "maria@ex.com"
+        assert kw["remetente"] == "Digníssima Estagiária, assistente virtual de Maria Souza" and kw["responder_para"] == "maria@ex.com"
         assert kw["anexos"][0][0] == "doc.pdf" and "Veja o prazo." in texto and "Prazo: 15 dias" in texto
-        assert "nota interna" not in texto and texto.startswith("Olá! Sou Bia, assistente virtual de Maria Souza")
+        assert "nota interna" not in texto and texto.startswith("Olá! Sou a Digníssima Estagiária, assistente virtual de Maria Souza")
+        assert "Bia" not in texto
         assert pub_texto_ausente(texto, html)
         r = c.post(f"{base}/encaminhar", json={"para": ["x@y.com"], "incluir_nota": True, "incluir_anexos": False})
         assert "nota interna" in emails[-1][2] and emails[-1][4]["anexos"] == []

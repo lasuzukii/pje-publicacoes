@@ -146,7 +146,7 @@ def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any], app_url: str = "
             + (f"<div>{botoes}</div>" if botoes else "")
             + "</div>"
         )
-    linhas += [f"Respeitosamente, {e.nome}", "",
+    linhas += [f"Respeitosamente, {e.seu_estagiario}", "",
                "Os prazos e audiências são encontrados automaticamente no texto; confira a publicação original.",
                "Fonte: Comunica PJe / DJEN."]
     data_extenso = estagiarios.data_por_extenso(date.fromisoformat(resumo["data"]))
@@ -155,8 +155,7 @@ def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any], app_url: str = "
         + "<div style='padding:16px'>"
         f"<p style='margin:0 0 6px;font-size:17px;font-weight:bold;color:{e.cor}'>{esc(assunto)}</p>"
         f"<p style='margin:0 0 14px'>{esc(abertura)}</p>{''.join(blocos)}"
-        f"<p style='margin:18px 0 0'>Respeitosamente,<br><b>{esc(e.nome)}</b><br>"
-        f"<small style='color:#666'>{esc(e.titulo)}</small></p>"
+        f"<p style='margin:18px 0 0'>Respeitosamente,<br><b>{esc(e.titulo)}</b></p>"
         "<p style='color:#777;font-size:12px;margin-top:18px'>Os prazos e audiências são encontrados automaticamente "
         "no texto; confira a publicação original. Fonte: Comunica PJe / DJEN.</p></div>"
     ))

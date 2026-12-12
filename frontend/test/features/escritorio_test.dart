@@ -131,6 +131,16 @@ void main() {
     await irPara(tester, 'Perfil');
     expect(find.text('Trocar de perfil'), findsNothing);
     expect(find.byKey(const Key('perfil-monitorar-mais')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('entrar-outra-conta')),
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(PerfilPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(find.byKey(const Key('entrar-outra-conta')), findsOneWidget);
     // Com login, o servidor é o padrão: sem a tela de configuração.
     expect(find.text('Configuração do servidor'), findsNothing);

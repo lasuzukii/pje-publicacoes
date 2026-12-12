@@ -469,7 +469,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                     key: const Key('detalhe-destaque'),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: fixas.prazoFundo,
+                      color: estagiario.cor,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
@@ -484,7 +484,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                               Text(
                                 destaque.rotulo,
                                 style: tema.textTheme.titleMedium?.copyWith(
-                                  color: fixas.prazoTexto,
+                                  color: Colors.white,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -496,7 +496,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                                   '(dias úteis, sem feriados locais).',
                                   key: const Key('detalhe-prazo-data'),
                                   style: tema.textTheme.bodyMedium?.copyWith(
-                                    color: fixas.prazoTexto,
+                                    color: Colors.white,
                                   ),
                                 ),
                               ],
@@ -504,7 +504,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage> {
                               Text(
                                 Voz.confiraNoTexto,
                                 style: tema.textTheme.bodySmall?.copyWith(
-                                  color: fixas.prazoTexto,
+                                  color: Colors.white,
                                 ),
                               ),
                             ],

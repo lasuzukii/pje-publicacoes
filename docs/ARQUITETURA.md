@@ -95,7 +95,8 @@ lib/
     publicacoes/                # histórico salvo com busca e filtros + detalhe (detalhe_widgets, anexos)
     busca/                      # aba "Geral" (busca ao vivo no Diário)
     salvas/                     # publicações salvas organizadas em pastas
-    notificacoes/               # aba Notificações (menções com @ de colegas do escritório)
+    escritorio/                 # aba Escritório: Advogados + Notificações
+    notificacoes/               # lista de menções com @ (dentro do Escritório)
     exportar/                   # PDF gerado no app (fonte Nunito embutida, a mesma do app)
     shell/                      # navegação (barra inferior no celular, lateral no PC) + faixa offline
   shared/
@@ -115,7 +116,7 @@ Regras do app:
 - Login: `core/login.dart` (`ServicoLogin`; `LoginCognito` usa `flutter_web_auth_2` com PKCE no navegador do sistema). Tokens e a última conta ficam no aparelho (`ConfigStore`). As rotas `/api/conta` ficam em `data/repositories/conta_repository.dart` (`ContaRepository`), separadas de `PjeRepository` porque só existem com login. Telas: `features/conta/` (entrada e Minha conta). A cópia offline é separada por pessoa (`<servidor>#<conta>`).
 - As telas só conhecem `PjeRepository` (via `SessaoController.repo`); `HttpPjeRepository` implementa, `FakePjeRepository` (em `lib/`, usado no modo demonstração e nos testes) simula com as mesmas regras e erros do servidor.
 - Layout responsivo: largura < 700 px → `NavigationBar` inferior; ≥ 700 px → `NavigationRail` lateral. Conteúdo limitado a 960 px de largura. Na busca ao vivo, ≥ 1000 px mostra formulário e resultados lado a lado; no celular o formulário recolhe depois de buscar.
-- Textos da interface em português, sem jargão ("Hoje", "Buscar", "Salvas", "Geral", "Perfil").
+- Textos da interface em português, sem jargão ("Últimas 24h", "Buscar", "Salvas", "Geral", "Escritório", "Perfil").
 - Padrão do servidor: `http://52.67.160.198` (editável na tela de Configuração; na versão web publicada no servidor, usa o próprio endereço da página). Pode ser trocado na compilação com `--dart-define=PJE_SERVIDOR=...`; `--dart-define=PJE_CHAVE=...` pré-preenche a chave.
 - Abrir uma publicação a marca como lida. Lista, resumo e selo de não lidas se atualizam sozinhos.
 - Modo offline: `CachePjeRepository` envolve o repositório HTTP. Guarda perfil, último resumo e publicações (últimos 90 dias por `data_disponibilizacao` + salvas de qualquer data; o resto é apagado a cada atualização). Sem internet mostra a faixa "Sem conexão, mostrando dados salvos em <data>", busca e lê localmente, gera PDF, e põe lida/salva/nota/pastas numa fila enviada quando a conexão volta. Busca ao vivo e Atualizar ficam desligadas com explicação.
@@ -184,7 +185,8 @@ O contrato completo (rotas, objetos JSON, erros) está em **[API.md](API.md)** �
 ✔ Verificado: erro 429 (muitas consultas) → backend espera e tenta de novo; se continuar, o app mostra "O PJe pediu para esperar, tente em instantes". Sem IP brasileiro → mensagem clara.
 
 ### F5. Sincronizar manualmente
-Arrastar a lista para baixo em Hoje/Buscar → `POST /sincronizar` → mostra "X novas publicações".
+O app lê o Diário sozinho (ao abrir, trocar de perfil ou voltar para o app; no máximo a cada 30 min por perfil), sem
+botão de atualizar. Arrastar a lista para baixo em Últimas 24h/Buscar → `POST /sincronizar` → mostra "X novas publicações".
 
 ## 6.1 Divisão do trabalho
 

@@ -48,7 +48,7 @@ class Perfil {
   final String email;
   final bool receberEmail;
 
-  /// Estagiário que o usuário montou (nome, desenho e cor).
+  /// Estagiário que o usuário escolheu (desenho e cor; o nome é fixo).
   final Estagiario estagiario;
 
   /// Hora do e-mail diário, "HH:MM" (horário de Brasília).
@@ -80,7 +80,6 @@ class Perfil {
     email: j['email'] as String? ?? '',
     receberEmail: j['receber_email'] as bool? ?? false,
     estagiario: Estagiario.daApi(
-      nome: j['estagiario_nome'] as String?,
       icone: j['estagiario_icone'] as String?,
       cor: j['estagiario_cor'] as String?,
     ),

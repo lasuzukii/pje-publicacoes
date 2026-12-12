@@ -5,8 +5,8 @@ import '../../core/estagiarios.dart';
 import '../../core/voz.dart';
 import '../../features/sessao/sessao_controller.dart';
 
-/// Fala do estagiário: um balão de mensagem saindo da foto dele, como numa
-/// conversa. [foto] troca a foto (ex.: a editável, no Hoje); sem
+/// Fala do estagiário: um balão na cor escolhida saindo da foto dele, como
+/// numa conversa. [foto] troca a foto (ex.: a editável, no Hoje); sem
 /// [mostrarFoto] fica só o balão alinhado com a foto de cima.
 class FalaEstagiario extends StatelessWidget {
   const FalaEstagiario({
@@ -33,11 +33,9 @@ class FalaEstagiario extends StatelessWidget {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final e = context.select<SessaoController, Estagiario>((s) => s.estagiario);
-    final escuro = tema.brightness == Brightness.dark;
-    final fundo = escuro ? tema.colorScheme.surfaceContainerHighest : e.tom;
-    final frente = escuro
-        ? tema.colorScheme.onSurface
-        : const Color(0xFF1B2A4A);
+    // Balão na cor escolhida, com texto branco (todas passam de 4,5:1).
+    final fundo = e.cor;
+    const frente = Colors.white;
     final larguraFoto = foto != null
         ? (tamanhoFoto < 48 ? 48.0 : tamanhoFoto)
         : tamanhoFoto;

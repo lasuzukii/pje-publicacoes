@@ -7,8 +7,8 @@ import '../../core/tema.dart';
 import '../../features/sessao/sessao_controller.dart';
 import 'estados.dart';
 
-/// "Escolha seu estagiário": prévia, nome, desenho e cor principal.
-/// O nome vazio mostra "Pedro" em cinza e vale como Pedro.
+/// "Escolha seu estagiário": prévia, desenho e cor principal. O nome é fixo
+/// ("Digníssimo Estagiário" / "Digníssima Estagiária").
 class MontarEstagiario extends StatefulWidget {
   const MontarEstagiario({
     super.key,
@@ -24,16 +24,6 @@ class MontarEstagiario extends StatefulWidget {
 }
 
 class _MontarEstagiarioState extends State<MontarEstagiario> {
-  late final _nome = TextEditingController(
-    text: widget.valor.nome == Estagiario.nomePadrao ? '' : widget.valor.nome,
-  );
-
-  @override
-  void dispose() {
-    _nome.dispose();
-    super.dispose();
-  }
-
   void _mudar(Estagiario e) => widget.aoMudar(e);
 
   @override
@@ -48,20 +38,6 @@ class _MontarEstagiarioState extends State<MontarEstagiario> {
       children: [
         _Previa(estagiario: e),
         const SizedBox(height: 16),
-        TextField(
-          key: const Key('estagiario-nome'),
-          controller: _nome,
-          maxLength: Estagiario.tamanhoMaximoNome,
-          textCapitalization: TextCapitalization.words,
-          decoration: InputDecoration(
-            labelText: 'Nome do estagiário',
-            hintText: 'Ex.: ${Estagiario.nomePadrao}',
-            floatingLabelBehavior: FloatingLabelBehavior.always,
-            helperText:
-                'Deixe em branco para ficar com o ${Estagiario.nomePadrao}.',
-          ),
-          onChanged: (t) => _mudar(e.copyWith(nome: Estagiario.limparNome(t))),
-        ),
         const SizedBox(height: 12),
         Text('Desenho', style: rotulo),
         const SizedBox(height: 8),
@@ -149,22 +125,10 @@ class _Previa extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: e.nome,
-                        style: tema.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      TextSpan(
-                        text: '  ${_maiuscula(e.seuEstagiario)}',
-                        style: tema.textTheme.bodySmall?.copyWith(
-                          color: tema.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                Text(
+                  e.titulo,
+                  style: tema.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -174,7 +138,7 @@ class _Previa extends StatelessWidget {
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: e.tom,
+                    color: e.cor,
                     borderRadius: const BorderRadius.only(
                       topLeft: Radius.circular(4),
                       topRight: Radius.circular(14),
@@ -183,10 +147,10 @@ class _Previa extends StatelessWidget {
                     ),
                   ),
                   child: Text(
-                    'Muito prazer, chefe. Eu sou $artigo ${e.nome} e vou ler o '
-                    'Diário por você todo dia.',
+                    'Muito prazer, chefe. Eu sou $artigo ${e.nome} e vou '
+                    'ler o Diário por você todo dia.',
                     style: tema.textTheme.bodyMedium?.copyWith(
-                      color: const Color(0xFF1B2A4A),
+                      color: Colors.white,
                     ),
                   ),
                 ),
@@ -197,9 +161,6 @@ class _Previa extends StatelessWidget {
       ),
     );
   }
-
-  static String _maiuscula(String s) =>
-      s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }
 
 /// Opção redonda (desenho ou cor) com anel quando marcada. Área de toque ≥ 48 px.
@@ -261,7 +222,7 @@ class _OpcaoRedonda extends StatelessWidget {
   }
 }
 
-/// Tela "Seu estagiário" (aberta pelo Perfil): muda nome, desenho e cor.
+/// Tela "Seu estagiário" (aberta pelo Perfil): muda desenho e cor.
 class EscolherEstagiarioPage extends StatefulWidget {
   const EscolherEstagiarioPage({super.key});
 
@@ -280,7 +241,7 @@ class _EscolherEstagiarioPageState extends State<EscolherEstagiarioPage> {
     try {
       await sessao.escolherEstagiario(_valor);
       if (!mounted) return;
-      mostrarAviso(context, '${_valor.nome} às suas ordens, chefe.');
+      mostrarAviso(context, '${_valor.titulo} às suas ordens, chefe.');
       nav.pop();
     } on ApiException catch (e) {
       if (mounted) mostrarAviso(context, e.mensagem, erro: true);
@@ -305,8 +266,7 @@ class _EscolherEstagiarioPageState extends State<EscolherEstagiarioPage> {
             ),
             const SizedBox(height: 6),
             const Text(
-              'Escolha o nome, o desenho e a cor. Dá para mudar quando '
-              'quiser.',
+              'Escolha o desenho e a cor. Dá para mudar quando quiser.',
             ),
             const SizedBox(height: 16),
             MontarEstagiario(
@@ -331,7 +291,7 @@ class _EscolherEstagiarioPageState extends State<EscolherEstagiarioPage> {
   }
 }
 
-/// Foto do estagiário que abre "Seu estagiário" ao tocar (nome, desenho e cor).
+/// Foto do estagiário que abre "Seu estagiário" ao tocar (desenho e cor).
 class FotoEstagiarioEditavel extends StatelessWidget {
   const FotoEstagiarioEditavel({super.key, this.tamanho = 48});
   final double tamanho;
@@ -344,10 +304,10 @@ class FotoEstagiarioEditavel extends StatelessWidget {
     final e = context.watch<SessaoController>().estagiario;
     final tema = Theme.of(context);
     return Tooltip(
-      message: 'Editar ${e.nome}',
+      message: 'Editar estagiário',
       child: Semantics(
         button: true,
-        label: '${e.nome}, ${e.seuEstagiario}. Toque para editar.',
+        label: '${e.titulo}. Toque para editar.',
         excludeSemantics: true,
         child: InkResponse(
           key: const Key('foto-estagiario'),

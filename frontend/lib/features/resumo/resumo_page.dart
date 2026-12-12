@@ -358,8 +358,7 @@ class _Cabecalho extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(left: 64, bottom: 4),
             child: Text(
-              '${estagiario.nome}, ${estagiario.seuEstagiario} · '
-              '${dataLonga(resumo.data)}',
+              '${estagiario.titulo} · ${dataLonga(resumo.data)}',
               style: tema.textTheme.bodySmall?.copyWith(color: cinza),
             ),
           ),

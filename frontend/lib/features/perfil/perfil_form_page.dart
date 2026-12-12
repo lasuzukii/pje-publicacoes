@@ -124,7 +124,7 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
         context,
         _editando
             ? 'Perfil atualizado, chefe.'
-            : '${_estagiario.nome} ${_estagiario.feminino ? 'contratada' : 'contratado'} e já trabalhando, chefe.',
+            : '${_estagiario.titulo} ${_estagiario.feminino ? 'contratada' : 'contratado'} e já trabalhando, chefe.',
       );
       if (nav.canPop()) nav.pop();
     } on ApiException catch (e) {

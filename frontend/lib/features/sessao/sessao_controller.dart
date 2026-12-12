@@ -607,7 +607,7 @@ class SessaoController extends ChangeNotifier {
   /// Estagiário do perfil atual (define cor e voz do app).
   Estagiario get estagiario => _perfil?.estagiario ?? Estagiario.padrao;
 
-  /// Salva o estagiário (nome, desenho e cor) do perfil atual no servidor.
+  /// Salva o estagiário (desenho e cor) do perfil atual no servidor.
   Future<void> escolherEstagiario(Estagiario e) async {
     final p = perfil;
     await atualizarPerfil(

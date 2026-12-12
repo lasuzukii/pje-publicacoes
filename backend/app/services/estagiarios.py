@@ -25,6 +25,11 @@ ICONES: dict[str, bool] = {  # id -> feminino ("Sua estagiária")
     "cachos": False,
     "chanel": True,
     "careca": False,
+    "trancas": True,
+    "grisalha": True,
+    "veu": True,
+    "barbudo": False,
+    "topete": False,
 }
 CORES: dict[str, Cor] = {
     "marinho": Cor("Marinho", "#1E3A6E", "#E3E9F5"),
@@ -69,21 +74,37 @@ class Estagiario:
 
     @property
     def titulo(self) -> str:
-        return "Sua estagiária" if self.feminino else "Seu estagiário"
+        """"Seu Digníssimo Estagiário" / "Sua Digníssima Estagiária" (o nome do app; não se escolhe nome)."""
+        return f"{'Sua' if self.feminino else 'Seu'} {self.nome}"
+
+    @property
+    def seu_estagiario(self) -> str:
+        """"seu Digníssimo Estagiário" (no meio da frase)."""
+        return self.titulo[0].lower() + self.titulo[1:]
+
+    @property
+    def artigo(self) -> str:
+        return "a" if self.feminino else "o"
 
     @property
     def remetente(self) -> str:
-        return f"{self.nome}, {self.titulo.lower()}"
+        return self.titulo
 
     def foto_png(self) -> bytes | None:
         arq = FOTOS / f"{self.icone}-{self.cor_id}.png"
         return arq.read_bytes() if arq.exists() else None
 
 
+def nome_do_estagiario(icone: str) -> str:
+    """Todos se chamam como o app: "Digníssimo Estagiário" ou "Digníssima Estagiária" (pelo desenho)."""
+    return "Digníssima Estagiária" if ICONES.get(icone) else "Digníssimo Estagiário"
+
+
 def do_perfil(perfil: dict) -> Estagiario:
-    """Estagiário montado no perfil, com padrões para valores ausentes ou desconhecidos."""
-    nome = (perfil.get("estagiario_nome") or "").strip() or NOME_PADRAO
+    """Estagiário montado no perfil, com padrões para valores ausentes ou desconhecidos. O nome guardado
+    (`estagiario_nome`, de versões antigas) não é mais usado."""
     icone = perfil.get("estagiario_icone") if perfil.get("estagiario_icone") in ICONES else ICONE_PADRAO
+    nome = nome_do_estagiario(icone)
     cor = perfil.get("estagiario_cor") if perfil.get("estagiario_cor") in CORES else COR_PADRAO
     return Estagiario(nome, icone, cor)
 

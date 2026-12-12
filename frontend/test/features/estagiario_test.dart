@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -19,30 +20,36 @@ void main() {
   setUpAll(prepararFormatos);
 
   group('modelo', () {
-    test('padrão é Pedro, penteado, marinho', () {
+    test('padrão é o Digníssimo Estagiário, penteado, marinho', () {
       final e = Estagiario.daApi();
-      expect(e.nome, 'Pedro');
+      expect(e.nome, 'Digníssimo Estagiário');
       expect(e.icone.id, 'penteado');
       expect(e.corPrincipal.id, 'marinho');
-      expect(e.seuEstagiario, 'seu estagiário');
+      expect(e.seuEstagiario, 'seu Digníssimo Estagiário');
+      expect(e.titulo, 'Seu Digníssimo Estagiário');
     });
 
-    test('valores desconhecidos viram o padrão; nome vazio vira Pedro', () {
-      final e = Estagiario.daApi(nome: '   ', icone: 'xyz', cor: 'rosa');
+    test('valores desconhecidos viram o padrão', () {
+      final e = Estagiario.daApi(icone: 'xyz', cor: 'rosa');
       expect(e, Estagiario.padrao);
     });
 
-    test('nome sem espaços nas pontas e no máximo 30 caracteres', () {
-      expect(Estagiario.limparNome('  Ana   Clara '), 'Ana Clara');
-      expect(Estagiario.limparNome('a' * 40).length, 30);
+    test('desenhos femininos viram "sua Digníssima Estagiária"', () {
+      final e = Estagiario.daApi(icone: 'coque', cor: 'vinho');
+      expect(e.nome, 'Digníssima Estagiária');
+      expect(e.seuEstagiario, 'sua Digníssima Estagiária');
     });
 
-    test('desenhos femininos mudam para "sua estagiária"', () {
-      final e = Estagiario.daApi(nome: 'Ana', icone: 'coque', cor: 'vinho');
-      expect(e.seuEstagiario, 'sua estagiária');
+    test('dez desenhos, cinco de cada, todos com imagem própria', () {
+      expect(IconeEstagiario.todos, hasLength(10));
+      expect(IconeEstagiario.todos.where((i) => i.feminino), hasLength(5));
+      expect(IconeEstagiario.todos.map((i) => i.id).toSet(), hasLength(10));
+      for (final i in IconeEstagiario.todos) {
+        expect(File(i.arquivo).existsSync(), isTrue, reason: i.arquivo);
+      }
     });
 
-    test('perfil lê e escreve os campos da API', () {
+    test('perfil ignora o nome antigo da API e envia o nome fixo', () {
       final p = Perfil.fromJson({
         'id': 1,
         'nome': 'Maria',
@@ -53,13 +60,12 @@ void main() {
       expect(
         p.estagiario,
         const Estagiario(
-          nome: 'Ana',
           icone: IconeEstagiario.chanel,
           corPrincipal: CorEstagiario.oliva,
         ),
       );
       final j = p.toJson();
-      expect(j['estagiario_nome'], 'Ana');
+      expect(j['estagiario_nome'], 'Digníssima Estagiária');
       expect(j['estagiario_icone'], 'chanel');
       expect(j['estagiario_cor'], 'oliva');
     });
@@ -72,26 +78,22 @@ void main() {
     });
   });
 
-  group('montar o estagiário', () {
+  group('escolher o estagiário', () {
     testWidgets(
-      'nome em branco mostra Pedro em cinza; salvar muda a cor do app',
+      'sem campo de nome; salvar muda o desenho e a cor do app',
       (tester) async {
         final repo = FakePjeRepository();
         final sessao = await montarApp(tester, repo: repo);
         await irPara(tester, 'Perfil');
         await tocarVisivel(tester, find.byKey(const Key('perfil-estagiario')));
 
-        final campo = tester.widget<TextField>(
-          find.byKey(const Key('estagiario-nome')),
-        );
-        expect(campo.decoration?.hintText, 'Ex.: Pedro');
-        expect(campo.controller?.text, '');
+        expect(find.byKey(const Key('estagiario-nome')), findsNothing);
+        expect(find.byType(TextField), findsNothing);
+        expect(find.text('Seu Digníssimo Estagiário'), findsWidgets);
 
-        await tester.enterText(find.byKey(const Key('estagiario-nome')), 'Ana');
-        await tester.pump();
         await tocarVisivel(
           tester,
-          find.byKey(const Key('estagiario-icone-coque')),
+          find.byKey(const Key('estagiario-icone-trancas')),
           pagina: EscolherEstagiarioPage,
         );
         await tocarVisivel(
@@ -99,7 +101,10 @@ void main() {
           find.byKey(const Key('estagiario-cor-vinho')),
           pagina: EscolherEstagiarioPage,
         );
-        expect(find.textContaining('Eu sou a Ana'), findsOneWidget);
+        expect(
+          find.textContaining('Eu sou a Digníssima Estagiária'),
+          findsOneWidget,
+        );
 
         await tocarVisivel(
           tester,
@@ -110,40 +115,40 @@ void main() {
         expect(
           sessao.estagiario,
           const Estagiario(
-            nome: 'Ana',
-            icone: IconeEstagiario.coque,
+            icone: IconeEstagiario.trancas,
             corPrincipal: CorEstagiario.vinho,
           ),
         );
         final perfis = await repo.listarPerfis();
-        expect(perfis.first.estagiario.nome, 'Ana');
+        expect(perfis.first.estagiario.icone.id, 'trancas');
         final contexto = tester.element(find.byType(Scaffold).first);
         expect(Theme.of(contexto).colorScheme.primary, CorEstagiario.vinho.cor);
         expect(
           find.descendant(
             of: find.byKey(const Key('perfil-cartao-estagiario')),
-            matching: find.text('Ana'),
+            matching: find.text('Digníssima Estagiária'),
           ),
           findsOneWidget,
         );
       },
     );
+  });
 
-    testWidgets('apagar o nome volta para Pedro', (tester) async {
-      final repo = FakePjeRepository();
-      final sessao = await montarApp(tester, repo: repo);
-      await sessao.escolherEstagiario(const Estagiario(nome: 'Ana'));
-      await tester.pumpAndSettle();
-      await irPara(tester, 'Perfil');
-      await tocarVisivel(tester, find.byKey(const Key('perfil-estagiario')));
-      await tester.enterText(find.byKey(const Key('estagiario-nome')), '');
-      await tester.pump();
-      await tocarVisivel(
-        tester,
-        find.byKey(const Key('estagiario-salvar')),
-        pagina: EscolherEstagiarioPage,
+  testWidgets('balões de fala na cor escolhida, com texto branco', (
+    tester,
+  ) async {
+    final sessao = await montarApp(tester);
+    await sessao.escolherEstagiario(
+      const Estagiario(corPrincipal: CorEstagiario.terracota),
+    );
+    await tester.pumpAndSettle();
+    final baloes = find.byKey(const Key('fala-estagiario'));
+    expect(baloes, findsWidgets);
+    for (final b in tester.widgetList<Container>(baloes)) {
+      expect(
+        (b.decoration! as BoxDecoration).color,
+        CorEstagiario.terracota.cor,
       );
-      expect(sessao.estagiario.nome, 'Pedro');
-    });
+    }
   });
 }
