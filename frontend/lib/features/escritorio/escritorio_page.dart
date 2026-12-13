@@ -10,6 +10,7 @@ import '../conta/conta_page.dart';
 import '../notificacoes/notificacoes_page.dart';
 import '../perfil/perfil_form_page.dart';
 import '../publicacoes/encaminhar.dart';
+import '../../shared/widgets/foto_advogado.dart';
 import '../sessao/sessao_controller.dart';
 
 /// A partir desta largura, o escritório e as notificações ficam lado a lado.
@@ -573,8 +574,10 @@ class _DetalheEscritorioState extends State<_DetalheEscritorio> {
               for (final a in esc.advogados)
                 ListTile(
                   key: ValueKey('escritorio-advogado-${a.perfilId}'),
-                  leading: const CircleAvatar(
-                    child: Icon(Icons.balance, size: 20),
+                  leading: CircleAvatar(
+                    foregroundImage: imagemDaFoto(a.foto),
+                    onForegroundImageError: a.foto == null ? null : (_, _) {},
+                    child: const Icon(Icons.balance, size: 20),
                   ),
                   title: Text(a.nome),
                   subtitle: Text(

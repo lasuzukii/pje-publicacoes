@@ -265,7 +265,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
   Widget _corpo(Resumo? r) {
     if (_carregando && r == null) {
       return const Carregando(
-        mensagem: 'Um instante, doutor. Separando o resumo...',
+        mensagem: 'Um instante, chefe. Separando o resumo...',
       );
     }
     if (_erro != null && r == null) {

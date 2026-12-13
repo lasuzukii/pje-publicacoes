@@ -500,7 +500,7 @@ class _BuscaPageState extends State<BuscaPage> {
     if (l.carregando) {
       estado = const Padding(
         padding: EdgeInsets.all(32),
-        child: Carregando(mensagem: 'Pesquisando no Diário oficial, patrão...'),
+        child: Carregando(mensagem: 'Pesquisando no Diário oficial, chefe...'),
       );
     } else if (l.erro != null) {
       estado = EstadoErro(erro: l.erro!, aoTentarDeNovo: l.carregar);

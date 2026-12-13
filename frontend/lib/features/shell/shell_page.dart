@@ -97,7 +97,6 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final sessao = context.watch<SessaoController>();
-    final naoLidas = sessao.perfil.naoLidas;
 
     // Alteração feita sem internet que o servidor recusou: avisa uma vez.
     final aviso = sessao.pegarAvisoFila();
@@ -113,19 +112,9 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
       _indice = _indiceBusca;
     }
 
-    // Ponto (sem número): o total de não lidas difere do "novas hoje" da
-    // tela Hoje e confundia.
+    // Sem bolinha aqui: o aviso de não lida fica só no Escritório.
     Widget iconePublicacoes(bool selecionado) {
-      final icone = Icon(selecionado ? Icons.manage_search : Icons.search);
-      if (naoLidas == 0) return icone;
-      return Badge(
-        smallSize: 9,
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        child: Semantics(
-          label: plural(naoLidas, 'não lida', 'não lidas'),
-          child: icone,
-        ),
-      );
+      return Icon(selecionado ? Icons.manage_search : Icons.search);
     }
 
     final destinos = <(Widget, Widget, String)>[

@@ -12,7 +12,13 @@ class MontarEstagiario extends StatefulWidget {
     super.key,
     required this.valor,
     required this.aoMudar,
+    this.mostrarDesenho = true,
+    this.mostrarCor = true,
   });
+
+  /// Personalização: só o desenho. Cadastro do advogado: só a cor.
+  final bool mostrarDesenho;
+  final bool mostrarCor;
 
   final Estagiario valor;
   final ValueChanged<Estagiario> aoMudar;
@@ -34,63 +40,67 @@ class _MontarEstagiarioState extends State<MontarEstagiario> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Previa(estagiario: e),
-        const SizedBox(height: 16),
-        const SizedBox(height: 12),
-        Text('Desenho', style: rotulo),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final i in IconeEstagiario.todos)
-              _OpcaoRedonda(
-                chave: 'estagiario-icone-${i.id}',
-                rotulo: i.descricao,
-                marcado: i.id == e.icone.id,
-                corMarca: e.cor,
-                tamanho: 64,
-                aoTocar: () => _mudar(e.copyWith(icone: i)),
-                child: DesenhoEstagiario(icone: i, tom: e.tom, tamanho: 64),
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Text('Cor deste advogado', style: rotulo),
-        const SizedBox(height: 2),
-        Text(
-          'Cada advogado tem a sua cor: ela muda o app e o e-mail do resumo, '
-          'e mostra que você trocou de advogado.',
-          style: tema.textTheme.bodySmall?.copyWith(
-            color: tema.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final c in CorEstagiario.todas)
-              _OpcaoRedonda(
-                chave: 'estagiario-cor-${c.id}',
-                rotulo: 'Cor ${c.nome}',
-                marcado: c.id == e.corPrincipal.id,
-                corMarca: c.cor,
-                tamanho: 40,
-                dica: c.nome,
-                aoTocar: () => _mudar(e.copyWith(corPrincipal: c)),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: c.cor,
-                    shape: BoxShape.circle,
-                  ),
-                  child: c.id == e.corPrincipal.id
-                      ? const Icon(Icons.check, color: Colors.white, size: 20)
-                      : const SizedBox.expand(),
+        if (widget.mostrarDesenho) ...[
+          _Previa(estagiario: e),
+          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          Text('Desenho', style: rotulo),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final i in IconeEstagiario.todos)
+                _OpcaoRedonda(
+                  chave: 'estagiario-icone-${i.id}',
+                  rotulo: i.descricao,
+                  marcado: i.id == e.icone.id,
+                  corMarca: e.cor,
+                  tamanho: 64,
+                  aoTocar: () => _mudar(e.copyWith(icone: i)),
+                  child: DesenhoEstagiario(icone: i, tom: e.tom, tamanho: 64),
                 ),
-              ),
-          ],
-        ),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (widget.mostrarCor) ...[
+          Text('Cor deste advogado', style: rotulo),
+          const SizedBox(height: 2),
+          Text(
+            'Cada advogado tem a sua cor: ela muda o app e o e-mail do resumo, '
+            'e mostra que você trocou de advogado.',
+            style: tema.textTheme.bodySmall?.copyWith(
+              color: tema.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final c in CorEstagiario.todas)
+                _OpcaoRedonda(
+                  chave: 'estagiario-cor-${c.id}',
+                  rotulo: 'Cor ${c.nome}',
+                  marcado: c.id == e.corPrincipal.id,
+                  corMarca: c.cor,
+                  tamanho: 40,
+                  dica: c.nome,
+                  aoTocar: () => _mudar(e.copyWith(corPrincipal: c)),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: c.cor,
+                      shape: BoxShape.circle,
+                    ),
+                    child: c.id == e.corPrincipal.id
+                        ? const Icon(Icons.check, color: Colors.white, size: 20)
+                        : const SizedBox.expand(),
+                  ),
+                ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -244,9 +254,8 @@ class FotoEstagiario extends StatelessWidget {
               Text(
                 e.nome,
                 textAlign: TextAlign.center,
-                style: Theme.of(ctx).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+                style: Theme.of(ctx).textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
               TextButton(

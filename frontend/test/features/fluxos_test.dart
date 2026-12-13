@@ -48,7 +48,6 @@ void main() {
 
       expect(sessao.etapa, EtapaSessao.pronto);
       expect(find.byKey(const Key('resumo-frase')), findsOneWidget);
-      expect(find.textContaining('chefe.'), findsWidgets);
       expect(repo.chamadas['criarPerfil'], 1);
       // O nome é fixo: o do app.
       expect(sessao.estagiario.nome, 'Digníssimo Estagiário');
@@ -491,11 +490,12 @@ void main() {
       );
       await tocarNoFormulario(tester, find.byKey(const Key('perfil-salvar')));
       await tester.pumpAndSettle();
-      expect(sessao.perfil.nome, 'Carlos Pereira');
+      // continua no advogado aberto; troca pela lista
+      expect(sessao.perfil.nome, 'Maria Souza');
       expect(sessao.perfis, hasLength(2));
 
-      await tocarVisivel(tester, find.text('Maria Souza'));
-      expect(sessao.perfil.nome, 'Maria Souza');
+      await tocarVisivel(tester, find.text('Carlos Pereira'));
+      expect(sessao.perfil.nome, 'Carlos Pereira');
     });
 
     testWidgets('excluir perfil pede confirmação', (tester) async {

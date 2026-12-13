@@ -20,6 +20,9 @@ abstract interface class PjeRepository {
   Future<Perfil> atualizarPerfil(int id, PerfilEntrada entrada);
   Future<void> excluirPerfil(int id);
 
+  /// Nome do advogado como aparece no Diário (pela OAB); nulo se não achar.
+  Future<String?> nomePelaOab(String numero, String uf);
+
   /// Foto do advogado (data: URL ou https); nula tira a foto.
   Future<Perfil> mudarFotoDoPerfil(int id, String? foto);
   Future<Sincronizacao> sincronizar(int perfilId, {int dias = 30});

@@ -49,6 +49,10 @@ def criar(dados: PerfilEntrada, sincronizar: bool = True, conn=Depends(get_conn)
     if ator.usuario is not None:
         repo.definir_escritorio_do_perfil(conn, perfil_id, ator.escritorio_id)
         repo.definir_dono_do_perfil(conn, perfil_id, ator.usuario["id"])
+        esc = conn.execute("SELECT tipo FROM escritorios WHERE id=?", (ator.escritorio_id,)).fetchone()
+        if esc is not None and esc["tipo"] == "escritorio":  # advogado novo entra no escritório aberto
+            repo.adicionar_perfis_ao_escritorio(conn, ator.escritorio_id, [perfil_id], ator.usuario["id"],
+                                                estado.relogio.agora_iso())
         if ator.usuario["perfil_id"] is None:  # o 1º perfil que a pessoa cria vira a OAB dela
             repo.atualizar_usuario(conn, ator.usuario["id"], nome=None, perfil_id=perfil_id, mudar_perfil=True)
     if sincronizar:

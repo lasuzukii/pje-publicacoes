@@ -51,7 +51,11 @@ class AdvogadoDoEscritorio {
     this.oabUf = '',
     this.monitoradoPorId,
     this.monitoradoPorNome = '',
+    this.foto,
   });
+
+  /// Foto do advogado (data: URL ou https), como em `Perfil.foto`.
+  final String? foto;
 
   final int perfilId;
   final String nome;
@@ -69,6 +73,7 @@ class AdvogadoDoEscritorio {
     'nome': nome,
     'oab_numero': oabNumero,
     'oab_uf': oabUf,
+    'foto': foto,
     'monitorado_por': monitoradoPorId == null
         ? null
         : {'id': monitoradoPorId, 'nome': monitoradoPorNome},
@@ -83,6 +88,7 @@ class AdvogadoDoEscritorio {
       oabUf: j['oab_uf'] as String? ?? '',
       monitoradoPorId: por?['id'] as String?,
       monitoradoPorNome: por?['nome'] as String? ?? '',
+      foto: j['foto'] as String?,
     );
   }
 }

@@ -163,9 +163,8 @@ def _itens(e: Any, pubs: list[dict[str, Any]], app_url: str) -> tuple[list[str],
 
 
 def _ola(perfil: dict[str, Any]) -> str:
-    nome = estagiarios.primeiro_nome(perfil.get("nome", ""))
-    tratamento = "doutora" if perfil.get("tratamento") == "doutora" else "doutor"
-    return f"Olá, {tratamento} {nome}!" if nome else f"Olá, {tratamento}!"
+    """O estagiário chama a pessoa de "chefe" (pedido da Laura: nada de doutor)."""
+    return "Chefe,"
 
 
 def _montar(e: Any, assunto: str, abertura: str, data: str, linhas: list[str], miolo: str) -> tuple[str, str, str, str]:
@@ -195,9 +194,9 @@ def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any], app_url: str = "
     assunto = assunto_email(n, m)
     ola = _ola(perfil)
     if n == 0:
-        abertura = f"{ola} Conferi o Diário de hoje ({data_br}) e não saiu nada novo para o senhor(a)."
+        abertura = f"{ola} conferi o Diário de hoje ({data_br}) e não saiu nada novo."
     else:
-        abertura = (f"{ola} Separei {n} publicaç{'ão' if n == 1 else 'ões'} de hoje ({data_br})"
+        abertura = (f"{ola} separei {n} publicaç{'ão' if n == 1 else 'ões'} de hoje ({data_br})"
                     + (f", {m} com prazo ou audiência." if m else "."))
     return _montar(e, assunto, abertura, resumo["data"], linhas, "".join(blocos))
 
@@ -232,7 +231,7 @@ def corpo_email_conta(itens: list[tuple[dict[str, Any], dict[str, Any]]], app_ur
             + ("".join(b) if b else "<p style='color:#777;margin:0 0 12px'>Nada novo para este advogado.</p>")
         )
     assunto = assunto_email(n_total, m_total)
-    abertura = (f"{_ola(dono)} Conferi o Diário de hoje ({data_br}) para os {len(itens)} advogados que o senhor(a) "
+    abertura = (f"{_ola(dono)} conferi o Diário de hoje ({data_br}) para os {len(itens)} advogados que você "
                 f"acompanha. Separei o resumo de cada um abaixo.")
     return _montar(e, assunto, abertura, data, linhas, "".join(miolo))
 

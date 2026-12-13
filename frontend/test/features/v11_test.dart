@@ -406,7 +406,7 @@ void main() {
 
   group('saudação', () {
     test('saudação sem horário', () {
-      expect(Voz.saudacao('MARIA'), 'Olá, doutor Maria.');
+      expect(Voz.saudacao('MARIA'), 'Olá, chefe.');
     });
 
     test('ordem por prazo segue a data final, não o número de dias', () {

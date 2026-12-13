@@ -330,7 +330,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
         uri != null &&
         await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      mostrarAviso(context, 'Não consegui abrir o site, doutor.', erro: true);
+      mostrarAviso(context, 'Não consegui abrir o site, chefe.', erro: true);
     }
   }
 

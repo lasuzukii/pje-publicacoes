@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../../core/erros.dart';
 import '../../core/estagiarios.dart';
-import '../../data/models/conta.dart';
 import '../../data/models/perfil.dart';
 import '../../shared/widgets/escolha_estagiario.dart';
 import '../../shared/widgets/estados.dart';
@@ -34,7 +33,7 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
   late final _oab = TextEditingController(text: widget.existente?.oab);
   late final _email = TextEditingController(text: widget.existente?.email);
   late bool _receberEmail = widget.existente?.receberEmail ?? false;
-  late Tratamento _tratamento =
+  late final Tratamento _tratamento =
       widget.existente?.tratamento ??
       context.read<SessaoController>().perfilOuNulo?.tratamento ??
       Tratamento.doutor;
@@ -47,14 +46,39 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
 
   bool get _editando => widget.existente != null;
 
-  /// Criando um advogado com um escritório aberto: oferece pôr nele.
-  Escritorio? get _escritorioAberto {
-    if (_editando) return null;
-    final esc = context.read<SessaoController>().conta?.escritorio;
-    return esc == null || esc.individual ? null : esc;
-  }
+  bool _buscandoNome = false;
+  String _nomeAutomatico = '';
+  String _oabBuscada = '';
 
-  bool _noEscritorio = true;
+  /// OAB completa (número e UF): preenche o nome como está no Diário, se o
+  /// campo estiver vazio ou ainda com o nome que o app preencheu.
+  Future<void> _oabMudou(String t) async {
+    final (numero, uf) = separarOab(t);
+    final chave = '$numero/$uf';
+    if (numero.isEmpty || uf.length != 2 || chave == _oabBuscada) return;
+    final atual = _nome.text.trim();
+    if (atual.isNotEmpty && atual != _nomeAutomatico) return;
+    _oabBuscada = chave;
+    setState(() => _buscandoNome = true);
+    String? nome;
+    try {
+      nome = await context.read<SessaoController>().repo.nomePelaOab(
+        numero,
+        uf,
+      );
+    } on ApiException {
+      nome = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _buscandoNome = false;
+      final agora = _nome.text.trim();
+      if (nome != null && (agora.isEmpty || agora == _nomeAutomatico)) {
+        _nome.text = nome;
+        _nomeAutomatico = nome;
+      }
+    });
+  }
 
   Future<void> _escolherHora() async {
     final partes = _hora.split(':');
@@ -130,20 +154,15 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
       if (_editando) {
         await sessao.atualizarPerfil(entrada);
       } else {
-        final esc = _escritorioAberto;
-        final p = await sessao.criarPerfil(entrada);
-        if (esc != null && _noEscritorio) {
-          sessao.definirConta(
-            await sessao.contaRepo.adicionarAdvogados([p.id]),
-          );
-        }
+        // entra no escritório aberto sozinho (o servidor põe)
+        await sessao.criarPerfil(entrada);
       }
       if (!mounted) return;
       mostrarAviso(
         context,
         _editando
             ? 'Perfil atualizado, chefe.'
-            : '${_estagiario.titulo} ${_estagiario.feminino ? 'contratada' : 'contratado'} e já trabalhando, chefe.',
+            : 'Pronto, chefe: agora também acompanho ${entrada.nome}.',
       );
       if (nav.canPop()) nav.pop();
     } on ApiException catch (e) {
@@ -180,7 +199,7 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
       body: _salvando && !_editando
           ? const Carregando(
               mensagem:
-                  'Estou lendo o Diário dos últimos 30 dias, doutor...'
+                  'Estou lendo o Diário dos últimos 30 dias, chefe...'
                   '\nIsso pode levar até um minuto.',
             )
           : LarguraLimitada(
@@ -210,6 +229,40 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
                       const SizedBox(height: 20),
                     ],
                     TextFormField(
+                      key: const Key('perfil-oab'),
+                      controller: _oab,
+                      onChanged: _oabMudou,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: InputDecoration(
+                        labelText: 'OAB com a UF',
+                        hintText: 'Ex.: 123456/SP',
+                        helperText:
+                            'Número e estado, como 123456/SP. Preencho o nome '
+                            'como aparece no Diário.',
+                        border: const OutlineInputBorder(),
+                        suffixIcon: _buscandoNome
+                            ? const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              )
+                            : null,
+                      ),
+                      validator: (v) {
+                        final t = (v ?? '').trim();
+                        if (t.isEmpty) return null;
+                        final (numero, uf) = separarOab(t);
+                        if (numero.isEmpty) return 'Use o formato 123456/SP.';
+                        if (uf.isEmpty) return 'Escolha a UF. Ex.: $numero/SP';
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
                       key: const Key('perfil-nome'),
                       controller: _nome,
                       textCapitalization: TextCapitalization.words,
@@ -222,48 +275,6 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
                       validator: (v) => (v ?? '').trim().length < 3
                           ? 'Informe o nome (pelo menos 3 letras).'
                           : null,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Como o estagiário deve chamar você?',
-                      style: tema.textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    SegmentedButton<Tratamento>(
-                      key: const Key('perfil-tratamento'),
-                      segments: const [
-                        ButtonSegment(
-                          value: Tratamento.doutor,
-                          label: Text('Doutor'),
-                        ),
-                        ButtonSegment(
-                          value: Tratamento.doutora,
-                          label: Text('Doutora'),
-                        ),
-                      ],
-                      selected: {_tratamento},
-                      onSelectionChanged: (v) =>
-                          setState(() => _tratamento = v.first),
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      key: const Key('perfil-oab'),
-                      controller: _oab,
-                      textCapitalization: TextCapitalization.characters,
-                      decoration: const InputDecoration(
-                        labelText: 'OAB com a UF',
-                        hintText: 'Ex.: 123456/SP',
-                        helperText: 'Opcional. Número e estado, como 123456/SP',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (v) {
-                        final t = (v ?? '').trim();
-                        if (t.isEmpty) return null;
-                        final (numero, uf) = separarOab(t);
-                        if (numero.isEmpty) return 'Use o formato 123456/SP.';
-                        if (uf.isEmpty) return 'Escolha a UF. Ex.: $numero/SP';
-                        return null;
-                      },
                     ),
                     const SizedBox(height: 16),
                     TextFormField(
@@ -318,23 +329,12 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
                           onTap: _escolherHora,
                         ),
                       ),
-                    // O estagiário só aparece no cadastro. Depois, ele tem a
-                    // própria tela (Perfil > Seu estagiário).
-                    if (!_editando) ...[
-                      const SizedBox(height: 16),
-                      Text('Seu estagiário', style: tema.textTheme.titleLarge),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Escolha o nome, o desenho e a cor de quem vai '
-                        'trabalhar para você. Dá para mudar depois no Perfil.',
-                        style: tema.textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 12),
-                      MontarEstagiario(
-                        valor: _estagiario,
-                        aoMudar: (e) => setState(() => _estagiario = e),
-                      ),
-                    ],
+                    const SizedBox(height: 16),
+                    MontarEstagiario(
+                      valor: _estagiario,
+                      mostrarDesenho: false,
+                      aoMudar: (e) => setState(() => _estagiario = e),
+                    ),
                     if (_erro != null) ...[
                       const SizedBox(height: 8),
                       Text(
@@ -342,18 +342,6 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
                         style: TextStyle(color: tema.colorScheme.error),
                       ),
                     ],
-                    if (_escritorioAberto case final esc?)
-                      CheckboxListTile(
-                        key: const Key('perfil-no-escritorio'),
-                        contentPadding: EdgeInsets.zero,
-                        value: _noEscritorio,
-                        onChanged: (v) =>
-                            setState(() => _noEscritorio = v ?? false),
-                        title: Text('Pôr no escritório ${esc.nome}'),
-                        subtitle: const Text(
-                          'Os colegas veem as publicações deste advogado',
-                        ),
-                      ),
                     const SizedBox(height: 16),
                     FilledButton(
                       key: const Key('perfil-salvar'),

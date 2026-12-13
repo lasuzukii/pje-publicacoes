@@ -520,6 +520,10 @@ class CachePjeRepository extends ChangeNotifier
       }, precisaInternet: true);
 
   @override
+  Future<String?> nomePelaOab(String numero, String uf) =>
+      _executar(() => _remoto.nomePelaOab(numero, uf), precisaInternet: true);
+
+  @override
   Future<Perfil> mudarFotoDoPerfil(int id, String? foto) => _executar(
     () => _remoto.mudarFotoDoPerfil(id, foto),
     precisaInternet: true,

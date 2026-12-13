@@ -597,6 +597,19 @@ class FakePjeRepository implements PjeRepository {
       });
 
   @override
+  Future<String?> nomePelaOab(String numero, String uf) =>
+      _executar('nomePelaOab', () {
+        for (final pub in _universo.values) {
+          for (final a in pub.advogados) {
+            if (a.numeroOab == numero && a.ufOab.toUpperCase() == uf) {
+              return a.nome;
+            }
+          }
+        }
+        return null;
+      });
+
+  @override
   Future<Perfil> mudarFotoDoPerfil(int id, String? foto) =>
       _executar('mudarFotoDoPerfil', () {
         final p = _perfil(id);

@@ -55,7 +55,7 @@ class _VisualizacaoOriginalState extends State<VisualizacaoOriginal> {
     } on ApiException catch (e) {
       _erro = e.mensagem;
     } catch (_) {
-      _erro = 'Não consegui mostrar o documento original aqui, doutor.';
+      _erro = 'Não consegui mostrar o documento original aqui, chefe.';
     }
     if (mounted) setState(() => _carregando = false);
   }

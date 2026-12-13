@@ -1,9 +1,9 @@
 /// Explicações de cada página, ditas pelo estagiário no botão "?" do topo.
-/// Um só vocativo por "?" (doutor, chefe ou patrão, variando entre as
+/// Um só vocativo por "?" (chefe, chefe ou chefe, variando entre as
 /// páginas), sempre na primeira fala.
 abstract final class Ajudas {
   static const hoje = [
-    'Aqui fica o que saiu nas últimas 24h, doutor: tudo do Diário com o seu '
+    'Aqui fica o que saiu nas últimas 24h, chefe: tudo do Diário com o seu '
         'nome ou a sua OAB.',
     'Eu leio o Diário sozinho quando você abre o app ou volta para ele. Se '
         'quiser, arraste a lista para baixo ou recarregue a página.',
@@ -33,7 +33,7 @@ abstract final class Ajudas {
 
   static const geral = [
     'Aqui eu procuro em todo o Diário oficial, de qualquer advogado ou parte, '
-        'patrão. Precisa de internet.',
+        'chefe. Precisa de internet.',
     'Não precisa preencher tudo: um campo já basta. O botão Pesquisar acende '
         'quando já tenho o suficiente.',
     'A palavra no texto funciona melhor junto com um nome, uma OAB ou um '
@@ -42,7 +42,7 @@ abstract final class Ajudas {
   ];
 
   static const salvas = [
-    'Aqui ficam as publicações que você salvou, doutor.',
+    'Aqui ficam as publicações que você salvou, chefe.',
     'Crie pastas para organizar: "Prazos urgentes" ou o nome de um cliente, '
         'por exemplo. A pasta aparece como etiqueta na publicação.',
     'Nos três pontinhos da pasta dá para baixar um ZIP com os documentos '
@@ -62,7 +62,7 @@ abstract final class Ajudas {
 
   static const detalhe = [
     'Na aba Publicação ficam os dados, os itens que abrem e o texto, '
-        'patrão. O botão ao lado do número do processo copia ele.',
+        'chefe. O botão ao lado do número do processo copia ele.',
     'Na aba Documento original você lê a publicação no documento oficial, do '
         'jeitinho que saiu.',
     'Em Exportar você compartilha ou baixa o PDF completo, com anotação e '

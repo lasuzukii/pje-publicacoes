@@ -340,7 +340,7 @@ def test_criar_escritorio_nao_leva_os_advogados_e_tirar_advogado(app_factory):
         c.post("/api/conta/escritorio/advogados", json={"perfis": [p2["id"]]}, headers=MARIA)
         conta = c.get("/api/conta", headers=MARIA).json()
         assert conta["escritorio"]["advogados"] == [{
-            "perfil_id": p2["id"], "nome": "Carlos Lima", "oab_numero": "222222", "oab_uf": "SP",
+            "perfil_id": p2["id"], "nome": "Carlos Lima", "oab_numero": "222222", "oab_uf": "SP", "foto": None,
             "monitorado_por": {"id": conta["id"], "nome": "Maria Souza"}}]
         codigo = conta["escritorio"]["codigo"]
         c.post("/api/conta/convites/aceitar", json={"codigo": codigo}, headers=JOAO)
@@ -523,3 +523,14 @@ def test_membro_nao_tira_colega_nem_troca_codigo(app_factory):
         assert c.delete(f"/api/conta/membros/{maria['id']}", headers=JOAO).status_code == 403
         assert c.post("/api/conta/escritorio/codigo", headers=JOAO).status_code == 403
         assert c.put("/api/conta/escritorio", json={"nome": "Outro nome"}, headers=JOAO).status_code == 403
+
+
+def test_advogado_novo_entra_no_escritorio_e_nome_pela_oab(app_factory):
+    with TestClient(app_factory()) as c:
+        _escritorio_maria_joao(c)
+        novo = _perfil(c, MARIA, "Ana Dias", "777777")
+        advs = c.get("/api/conta", headers=MARIA).json()["escritorio"]["advogados"]
+        assert novo["id"] in [a["perfil_id"] for a in advs]
+        r = c.get("/api/advogados/nome", params={"oab": "123456", "uf": "SP"}, headers=MARIA).json()
+        assert r["nome"]
+        assert c.get("/api/advogados/nome", params={"oab": "999", "uf": "SP"}, headers=MARIA).json()["nome"] is None

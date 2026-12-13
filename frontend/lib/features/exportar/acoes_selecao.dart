@@ -218,7 +218,7 @@ class BarraSelecao extends StatelessWidget {
     mostrarAviso(
       context,
       '${plural(novas.length, 'publicação guardada', 'publicações guardadas')} '
-      'em $nomes, doutor.',
+      'em $nomes, chefe.',
     );
   }
 }

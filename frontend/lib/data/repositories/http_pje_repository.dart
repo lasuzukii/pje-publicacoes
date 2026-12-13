@@ -90,6 +90,11 @@ class HttpPjeRepository implements PjeRepository {
           .post('/perfis/$perfilId/publicacoes/$publicacaoId/salvar')));
 
   @override
+  Future<String?> nomePelaOab(String numero, String uf) async =>
+      _mapa(await _api.get('/advogados/nome',
+          parametros: {'oab': numero, 'uf': uf}))['nome'] as String?;
+
+  @override
   Future<Perfil> mudarFotoDoPerfil(int id, String? foto) async =>
       Perfil.fromJson(
           _mapa(await _api.put('/perfis/$id/foto', corpo: {'foto': foto})));

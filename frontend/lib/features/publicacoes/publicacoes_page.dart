@@ -295,7 +295,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       if (_filtro.ordem == OrdemPublicacoes.prazo && _filtro.vazio) {
         return const EstadoVazio(
           icone: Icons.event_available_outlined,
-          titulo: 'Nenhum prazo por vir, doutor',
+          titulo: 'Nenhum prazo por vir, chefe',
           texto: 'Não achei prazo nem audiência futura nas publicações que separei.',
         );
       }

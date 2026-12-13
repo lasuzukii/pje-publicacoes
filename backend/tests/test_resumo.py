@@ -277,7 +277,7 @@ def test_saudacao_sem_bom_dia():
     from app.services.resumo import corpo_email
 
     _, _, texto, html = corpo_email({"nome": "Dr. Otávio Lima"}, {"data": "2026-12-10", "publicacoes": []})
-    assert texto.startswith("Olá, doutor Otávio!") and "Bom dia" not in texto and "Bom dia" not in html
+    assert texto.startswith("Chefe, conferi") and "Bom dia" not in texto and "Bom dia" not in html
 
 
 def pub_texto_ausente(texto: str, html: str) -> bool:
@@ -303,7 +303,7 @@ def test_saudacao_doutora_e_contagem_de_salvas(client, perfil):
     from app.services.resumo import corpo_email
 
     _, _, texto, _ = corpo_email({"nome": "Maria Souza", "tratamento": "doutora"}, {"data": "2026-12-10", "publicacoes": []})
-    assert texto.startswith("Olá, doutora Maria!")
+    assert texto.startswith("Chefe,") and "doutor" not in texto
     base = f"/api/perfis/{perfil['id']}"
     assert perfil["tratamento"] == "doutor" and perfil["salvas"] == 0 and perfil["total"] > 0
     r = client.put(base, json={"nome": perfil["nome"], "tratamento": "doutora"}).json()

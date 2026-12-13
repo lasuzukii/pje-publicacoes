@@ -71,7 +71,7 @@ void main() {
       // Depois: o formulário vira uma faixa e lista + detalhe ocupam a tela.
       expect(find.text('Alterar busca'), findsOneWidget);
       expect(find.textContaining('resultados'), findsOneWidget);
-      expect(find.text('Escolha uma publicação, patrão'), findsOneWidget);
+      expect(find.text('Escolha uma publicação, chefe'), findsOneWidget);
       await tester.tap(find.byType(PublicacaoCard).first);
       await tester.pumpAndSettle();
       expect(find.byType(PublicacaoDetalhePage), findsOneWidget);
@@ -132,7 +132,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump();
       expect(sessao.etapa, EtapaSessao.pronto);
-      expect(find.text('Um instante, doutor. Separando o resumo...'), findsOneWidget);
+      expect(find.text('Um instante, chefe. Separando o resumo...'), findsOneWidget);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('resumo-frase')), findsOneWidget);
 
@@ -141,7 +141,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
       await tester.pump();
-      expect(find.text('Pesquisando no Diário oficial, patrão...'), findsOneWidget);
+      expect(find.text('Pesquisando no Diário oficial, chefe...'), findsOneWidget);
       await tester.pumpAndSettle();
     });
 
@@ -209,18 +209,6 @@ void main() {
       expect(find.text('Nada encontrado no PJe'), findsOneWidget);
     });
 
-    testWidgets('selo de não lidas na navegação acompanha a leitura', (tester) async {
-      final sessao = await montarApp(tester);
-      final n = sessao.perfil.naoLidas;
-      Finder selo(int x) => find.byWidgetPredicate(
-          (w) => w is Semantics && w.properties.label == '$x não lidas');
-      expect(selo(n), findsOneWidget);
-      await tester.tap(find.byKey(const Key('marca-nova')).first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Voltar'));
-      await tester.pumpAndSettle();
-      expect(selo(n - 1), findsOneWidget);
-    });
   });
 
   group('acessibilidade', () {

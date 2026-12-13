@@ -12,9 +12,8 @@ void main() {
   });
 
   test('saudação pelo horário', () {
-    expect(Voz.saudacao('MARIA'), 'Olá, doutor Maria.');
-    expect(Voz.saudacao('João'), 'Olá, doutor João.');
-    expect(Voz.saudacao(''), 'Olá, doutor.');
+    expect(Voz.saudacao('MARIA'), 'Olá, chefe.');
+    expect(Voz.saudacao(''), 'Olá, chefe.');
   });
 
   test('frase-resumo', () {

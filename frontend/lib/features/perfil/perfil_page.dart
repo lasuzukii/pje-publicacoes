@@ -472,10 +472,14 @@ class _PersonalizacaoState extends State<_Personalizacao> {
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 4),
-        const Text('O desenho e a cor valem para o app e para o e-mail.'),
+        const Text(
+          'O desenho vale para todos os advogados. A cor é de cada advogado '
+          '(mude em Advogados, no lápis do advogado).',
+        ),
         const SizedBox(height: 12),
         MontarEstagiario(
           valor: valor,
+          mostrarCor: false,
           aoMudar: (e) => setState(() => _valor = e),
         ),
         const SizedBox(height: 12),

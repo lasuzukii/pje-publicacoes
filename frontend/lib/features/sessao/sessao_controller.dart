@@ -922,6 +922,8 @@ class SessaoController extends ChangeNotifier {
     _perfis = [for (final x in _perfis) x.id == p.id ? p : x];
     if (_perfil?.id == p.id) _perfil = p;
     notifyListeners();
+    // a lista de advogados do escritório mostra a foto também
+    if (logado) unawaited(recarregarConta().catchError((_) {}));
   }
 
   /// "Advogado: Todos": Novidades e Publicações mostram os de todos os
@@ -977,7 +979,12 @@ class SessaoController extends ChangeNotifier {
     }
     final p = await repo.criarPerfil(entrada);
     _perfis = [..._perfis, p];
-    await escolherPerfil(p);
+    // continua no advogado aberto; só abre o novo se for o primeiro
+    if (_perfil == null) {
+      await escolherPerfil(p);
+    } else {
+      notifyListeners();
+    }
     if (logado) unawaited(recarregarConta().catchError((_) {}));
     return p;
   }

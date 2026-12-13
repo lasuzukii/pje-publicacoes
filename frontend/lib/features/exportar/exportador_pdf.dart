@@ -107,7 +107,7 @@ class ExportadorPdf {
           'Os documentos originais precisam do servidor, chefe.', erro: true);
       return;
     }
-    mostrarAviso(context, 'Baixando os documentos originais, patrão...');
+    mostrarAviso(context, 'Baixando os documentos originais, chefe...');
     var originaisFora = 0;
     try {
       final zip = Archive();

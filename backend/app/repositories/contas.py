@@ -135,9 +135,10 @@ def advogados_do_escritorio(conn: sqlite3.Connection, escritorio_id: int) -> lis
     """Advogados (perfis) do escritório, com quem monitora cada um."""
     return [
         {"perfil_id": r["id"], "nome": r["nome"], "oab_numero": r["oab_numero"], "oab_uf": r["oab_uf"],
+         "foto": r["foto"],
          "monitorado_por": {"id": f"u_{r['uid']}", "nome": r["unome"] or r["uemail"]} if r["uid"] else None}
         for r in conn.execute(
-            "SELECT p.id, p.nome, p.oab_numero, p.oab_uf, u.id AS uid, u.nome AS unome, u.email AS uemail"
+            "SELECT p.id, p.nome, p.oab_numero, p.oab_uf, p.foto, u.id AS uid, u.nome AS unome, u.email AS uemail"
             " FROM escritorio_perfis ep JOIN perfis p ON p.id = ep.perfil_id"
             " LEFT JOIN usuarios u ON u.id = p.usuario_id WHERE ep.escritorio_id=?"
             " ORDER BY p.nome COLLATE NOCASE", (escritorio_id,))]

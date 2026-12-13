@@ -59,15 +59,12 @@ void main() {
     );
 
     test('falas seguem o tratamento', () {
-      Voz.tratamento = Tratamento.doutora;
-      expect(Voz.saudacao('Maria'), 'Olá, doutora Maria.');
+      // o estagiário chama todo mundo de "chefe"
+      expect(Voz.saudacao('Maria'), 'Olá, chefe.');
       expect(
         Voz.tratar('Um instante, doutor. Certo, patrão.'),
-        'Um instante, doutora. Certo, patroa.',
+        'Um instante, chefe. Certo, chefe.',
       );
-      Voz.tratamento = Tratamento.doutor;
-      expect(Voz.saudacao('Paulo'), 'Olá, doutor Paulo.');
-      expect(Voz.tratar('Certo, patrão.'), 'Certo, patrão.');
     });
 
     test('primeiro dia: Hoje conta o que o cadastro trouxe', () {
@@ -124,20 +121,6 @@ void main() {
       await irPara(tester, 'Publicações');
       expect(cartoes(tester).firstWhere((p) => p.id == id).lida, isTrue);
       expect(repo.chamadas['listarPublicacoes'], listagens);
-    });
-
-    testWidgets('perfil com doutora muda a saudação', (tester) async {
-      await montarApp(tester);
-      await irPara(tester, 'Configurações');
-      await tester.tap(find.byTooltip('Editar advogado'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Doutora'));
-      await tester.pumpAndSettle();
-      await tocarNoFormulario(tester, find.byKey(const Key('perfil-salvar')));
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pumpAndSettle();
-      await irPara(tester, 'Novidades');
-      expect(Voz.tratamento.name, 'doutora');
     });
 
     testWidgets('perfil separa encontradas de salvas', (tester) async {
