@@ -672,6 +672,17 @@ class SessaoController extends ChangeNotifier {
     return t;
   }
 
+  /// Advogado novo: o mesmo estagiário da conta, numa cor que nenhum outro
+  /// advogado dela usa (a cor mostra que trocou de advogado).
+  Estagiario estagiarioParaNovoAdvogado() {
+    final base = _perfil?.estagiario ?? Estagiario.padrao;
+    final usadas = {for (final p in perfisMonitorados) p.estagiario.corPrincipal};
+    final livre = CorEstagiario.todas.where((c) => !usadas.contains(c));
+    return base.copyWith(
+      corPrincipal: livre.isEmpty ? base.corPrincipal : livre.first,
+    );
+  }
+
   /// Estagiário do perfil atual (define cor e voz do app).
   Estagiario get estagiario => _perfil?.estagiario ?? Estagiario.padrao;
 
@@ -984,9 +995,9 @@ class SessaoController extends ChangeNotifier {
     _perfis = [for (final x in _perfis) x.id == p.id ? p : x];
     _perfil = p;
     notifyListeners();
+    // a cor é de cada advogado; o estagiário e o tratamento são da conta
     final mudouAparencia =
         antes.estagiario.icone.id != p.estagiario.icone.id ||
-        antes.estagiario.corPrincipal.id != p.estagiario.corPrincipal.id ||
         antes.tratamento != p.tratamento;
     if (logado && mudouAparencia) await _aparenciaParaAConta(p);
   }
@@ -998,7 +1009,6 @@ class SessaoController extends ChangeNotifier {
       await contaRepo.atualizar(
         aparencia: {
           'estagiario_icone': p.estagiario.icone.id,
-          'estagiario_cor': p.estagiario.corPrincipal.id,
           'tratamento': p.tratamento.name,
         },
       );
@@ -1008,7 +1018,10 @@ class SessaoController extends ChangeNotifier {
     _perfis = [
       for (final x in _perfis)
         eMeu(x)
-            ? x.copyWith(estagiario: p.estagiario, tratamento: p.tratamento)
+            ? x.copyWith(
+                estagiario: x.estagiario.copyWith(icone: p.estagiario.icone),
+                tratamento: p.tratamento,
+              )
             : x,
     ];
     notifyListeners();

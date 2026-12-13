@@ -206,8 +206,8 @@ def montar_conta(conn: sqlite3.Connection, usuario: dict[str, Any]) -> dict[str,
     }
 
 
-PADRAO_APARENCIA = {"estagiario_nome": "Pedro", "estagiario_icone": "penteado", "estagiario_cor": "marinho",
-                    "tratamento": "doutor"}
+# a cor fica em cada advogado (cada um com a sua, para ver que trocou)
+PADRAO_APARENCIA = {"estagiario_nome": "Pedro", "estagiario_icone": "penteado", "tratamento": "doutor"}
 
 
 def aparencia_da_conta(conn: sqlite3.Connection, usuario_id: int) -> dict[str, Any]:

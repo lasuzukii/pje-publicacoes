@@ -56,10 +56,11 @@ class _MontarEstagiarioState extends State<MontarEstagiario> {
           ],
         ),
         const SizedBox(height: 16),
-        Text('Cor principal', style: rotulo),
+        Text('Cor deste advogado', style: rotulo),
         const SizedBox(height: 2),
         Text(
-          'Vale para o app e para o e-mail do resumo.',
+          'Cada advogado tem a sua cor: ela muda o app e o e-mail do resumo, '
+          'e mostra que você trocou de advogado.',
           style: tema.textTheme.bodySmall?.copyWith(
             color: tema.colorScheme.onSurfaceVariant,
           ),

@@ -577,7 +577,7 @@ anotações umas das outras. Outra pessoa no mesmo aparelho entra com a própria
 
 ## v1.6: conta com vários advogados, prazo editável e notificações por escritório
 
-- **Estagiário, cor e doutor/doutora da conta.** `Conta` ganha `estagiario_nome`, `estagiario_icone`, `estagiario_cor` e `tratamento` (sem escolha ainda: os do 1º advogado da conta). `PUT /api/conta` aceita esses campos e copia para todos os advogados da conta; advogado novo já nasce com eles.
+- **Estagiário e doutor/doutora da conta; cor por advogado.** `Conta` ganha `estagiario_nome`, `estagiario_icone` e `tratamento` (sem escolha ainda: os do 1º advogado da conta). `PUT /api/conta` aceita esses campos e copia para todos os advogados da conta; advogado novo já nasce com eles. A cor (`estagiario_cor`) fica em cada advogado: advogado novo da conta ganha a primeira cor que nenhum outro dela usa.
 - **"Advogado: Todos".** `GET /api/perfis/{id}/publicacoes?todos_meus=true` e `GET /api/perfis/{id}/resumo?ultimas_24h=true&todos_meus=true` trazem as publicações de todos os advogados da conta. Cada item vem com `perfil_id` (o advogado dele); as ações no item usam esse perfil.
 - **Data final do prazo editável.** `PATCH /api/perfis/{id}/publicacoes/{pub}` aceita `prazo_data` (`AAAA-MM-DD`; `null` volta para a calculada; ausente mantém). O `prazo` da publicação ganha `editada` (bool) e `data_calculada`; com data editada, `data` é a da pessoa e `estimada` é `false`. O prazo em dias (`rotulo`) continua o do texto. A ordem por prazo e os e-mails usam a data editada.
 - **Foto do advogado.** `Perfil.foto`: `data:image/png|jpeg|webp;base64,...` (até ~400 KB) ou `https://...` (a foto da conta Google). `PUT /api/perfis/{id}/foto {"foto": str|null}`; só quem monitora o advogado (403 `somente_dono`).

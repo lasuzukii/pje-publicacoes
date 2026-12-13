@@ -35,10 +35,13 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
   late final _email = TextEditingController(text: widget.existente?.email);
   late bool _receberEmail = widget.existente?.receberEmail ?? false;
   late Tratamento _tratamento =
-      widget.existente?.tratamento ?? Tratamento.doutor;
+      widget.existente?.tratamento ??
+      context.read<SessaoController>().perfilOuNulo?.tratamento ??
+      Tratamento.doutor;
   late String _hora = widget.existente?.resumoHora ?? Perfil.horaPadrao;
   late Estagiario _estagiario =
-      widget.existente?.estagiario ?? Estagiario.padrao;
+      widget.existente?.estagiario ??
+      context.read<SessaoController>().estagiarioParaNovoAdvogado();
   bool _salvando = false;
   String? _erro;
 

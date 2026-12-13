@@ -466,10 +466,12 @@ def test_estagiario_da_conta_vale_para_todos_os_advogados(app_factory):
         r = c.put("/api/conta", json={"estagiario_nome": "Helena", "estagiario_icone": "chanel",
                                       "estagiario_cor": "vinho", "tratamento": "doutora"})
         assert r.status_code == 200 and r.json()["estagiario_nome"] == "Helena"
-        assert c.get(f"/api/perfis/{a}").json()["estagiario_icone"] == "chanel"
+        antes = c.get(f"/api/perfis/{a}").json()
+        assert antes["estagiario_icone"] == "chanel" and antes["estagiario_cor"] == "marinho"  # cor é do advogado
         b = c.post("/api/perfis", json={"nome": "Pedro Oliveira", "oab_numero": "654321", "oab_uf": "RJ"}).json()["id"]
         novo = c.get(f"/api/perfis/{b}").json()
         assert novo["estagiario_nome"] == "Helena" and novo["tratamento"] == "doutora"
+        assert novo["estagiario_cor"] != "marinho"  # cada advogado com uma cor
 
 
 def test_notificacoes_separadas_por_escritorio(app_factory):

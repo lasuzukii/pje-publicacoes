@@ -5,6 +5,7 @@ import logging
 import shutil
 from datetime import date
 from pathlib import Path
+from typing import get_args
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field, field_validator
@@ -12,7 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 from .. import repositories as repo
 from ..auth import Ator, ator_atual
 from ..deps import erro, get_conn, get_estado, invalido, perfil_ou_404
-from ..schemas import PerfilEntrada
+from ..schemas import CorEstagiario, PerfilEntrada
 from ..services import resumo as resumo_srv
 from ..services.email import EmailErro
 from ..services.sync import sincronizar_perfil
@@ -35,7 +36,16 @@ def criar(dados: PerfilEntrada, sincronizar: bool = True, conn=Depends(get_conn)
         igual = repo.perfil_repetido(conn, ator.usuario["id"], dados.nome, dados.oab_numero, dados.oab_uf)
         if igual is not None:
             raise erro(409, "perfil_repetido", f"Você já monitora {igual['nome']}.")
-    perfil_id = repo.criar_perfil(conn, dados.model_dump(), estado.relogio.agora_iso())
+    valores = dados.model_dump()
+    if ator.usuario is not None:
+        # cada advogado da conta com uma cor: se a pedida já é de outro, pega a primeira livre
+        usadas = {r["estagiario_cor"] for r in conn.execute(
+            "SELECT estagiario_cor FROM perfis WHERE usuario_id=?", (ator.usuario["id"],))}
+        if (valores.get("estagiario_cor") or "marinho") in usadas:
+            livre = next((c for c in get_args(CorEstagiario) if c not in usadas), None)
+            if livre:
+                valores["estagiario_cor"] = livre
+    perfil_id = repo.criar_perfil(conn, valores, estado.relogio.agora_iso())
     if ator.usuario is not None:
         repo.definir_escritorio_do_perfil(conn, perfil_id, ator.escritorio_id)
         repo.definir_dono_do_perfil(conn, perfil_id, ator.usuario["id"])
