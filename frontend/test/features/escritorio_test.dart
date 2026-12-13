@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pje_publicacoes/app.dart';
@@ -133,11 +134,11 @@ void main() {
     expect(sessao.perfil.id, 1);
     // o perfil do Carlos é dele: aparece só na aba Buscar
     expect(sessao.perfisMonitorados.map((p) => p.id), [1]);
-    await irPara(tester, 'Perfil');
+    await irPara(tester, 'Configurações');
     expect(find.text('Trocar de perfil'), findsNothing);
-    // aba Monitorar advogados: só o próprio, e o "Monitorar mais um"
+    // aba Advogados: só o próprio (aberto), e o "Monitorar advogado"
     await abrirAbaDoPerfil(tester, 'perfil-aba-monitorar');
-    expect(find.byKey(const ValueKey('perfil-monitorado-1')), findsOneWidget);
+    expect(find.byKey(const Key('perfil-cartao-perfil')), findsOneWidget);
     expect(find.byKey(const ValueKey('perfil-monitorado-2')), findsNothing);
     expect(find.byKey(const Key('perfil-monitorar-mais')), findsOneWidget);
     // aba Conta: "Adicionar conta" junto do e-mail
@@ -153,10 +154,10 @@ void main() {
           .first,
     );
     expect(find.byKey(const Key('entrar-outra-conta')), findsOneWidget);
-    expect(find.text('Adicionar conta'), findsOneWidget);
+    expect(find.text('Adicionar outra conta'), findsOneWidget);
     // Com login, o servidor é o padrão: sem a tela de configuração.
     expect(find.text('Configuração do servidor'), findsNothing);
-    expect(find.text('Novo perfil'), findsNothing);
+    expect(find.text('Monitorar advogado'), findsNothing);
     expect(find.byType(PerfilPage), findsOneWidget);
   });
 
@@ -208,7 +209,7 @@ void main() {
     expect(sessao.outrasContas, isEmpty);
 
     // Entra o Carlos; a Maria fica guardada para a troca rápida.
-    await irPara(tester, 'Perfil');
+    await irPara(tester, 'Configurações');
     await tocarVisivel(
       tester,
       find.byKey(const Key('entrar-outra-conta')),
@@ -223,7 +224,7 @@ void main() {
 
     // Volta para a Maria com um toque.
     atual = maria;
-    await irPara(tester, 'Perfil');
+    await irPara(tester, 'Configurações');
     await tocarVisivel(
       tester,
       find.byKey(const ValueKey('trocar-conta-u_1')),
@@ -349,23 +350,38 @@ void main() {
     expect(find.byKey(const Key('selo-notificacoes')), findsNothing);
   });
 
-  testWidgets('Escritório > Advogados: um escritório mostra a lista direto', (
+  testWidgets('Escritório: um escritório abre direto, com pessoas e advogados', (
     tester,
   ) async {
-    await _montar(tester);
+    final (sessao, _, conta) = await _montar(tester);
+    conta.advogados.add(
+      const AdvogadoDoEscritorio(
+        perfilId: 2,
+        nome: 'Carlos Pereira',
+        oabNumero: '98765',
+        oabUf: 'RJ',
+        monitoradoPorId: 'u_2',
+        monitoradoPorNome: 'Carlos Pereira',
+      ),
+    );
+    await sessao.recarregarConta();
     await irPara(tester, 'Escritório');
-    final lista = find.byKey(const Key('escritorio-lista'));
+    final lista = find.byKey(const Key('escritorio-detalhe'));
     expect(lista, findsOneWidget);
-    expect(find.text('Souza & Pereira'), findsOneWidget);
+    expect(find.text('Souza & Pereira'), findsWidgets);
     expect(find.byKey(const ValueKey('escritorio-membro-u_1')), findsOneWidget);
     expect(find.byKey(const ValueKey('escritorio-membro-u_2')), findsOneWidget);
     expect(find.textContaining('(você)'), findsOneWidget);
-    expect(find.textContaining('carlos@exemplo.com'), findsWidgets);
-    for (final chave in [
-      'conta-convidar',
-      'conta-criar-escritorio',
-      'escritorio-entrar',
-    ]) {
+    expect(find.byKey(const Key('escritorio-adicionar')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('escritorio-advogado-2')),
+      200,
+      scrollable: find
+          .descendant(of: lista, matching: find.byType(Scrollable))
+          .first,
+    );
+    expect(find.textContaining('monitorado por Carlos'), findsOneWidget);
+    for (final chave in ['conta-criar-escritorio', 'escritorio-entrar']) {
       await tester.scrollUntilVisible(
         find.byKey(Key(chave)),
         200,
@@ -375,10 +391,75 @@ void main() {
       );
       expect(find.byKey(Key(chave)), findsOneWidget, reason: chave);
     }
-    // isso ficou no Perfil
-    expect(find.byKey(const Key('escritorio-monitorar-mais')), findsNothing);
+    // trocar de conta fica em Configurações
     expect(find.byKey(const Key('entrar-outra-conta')), findsNothing);
-    expect(find.text('Neste computador'), findsNothing);
+  });
+
+  testWidgets('Adicionar > Convidar pessoas mostra o código para copiar', (
+    tester,
+  ) async {
+    final (_, _, conta) = await _montar(tester);
+    await irPara(tester, 'Escritório');
+    await tester.tap(find.byKey(const Key('escritorio-adicionar')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('adicionar-convidar')));
+    await tester.pumpAndSettle();
+    expect(find.text('K7M2-QX9P'), findsOneWidget);
+    String? copiado;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copiado = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    await tester.tap(find.byKey(const Key('convite-copiar')));
+    await tester.pumpAndSettle();
+    expect(copiado, 'K7M2QX9P');
+    // quem administra troca o código
+    await tester.tap(find.byKey(const Key('convite-novo-codigo')));
+    await tester.pumpAndSettle();
+    expect(conta.codigo, 'R4T8WZ2N');
+    expect(find.text('R4T8-WZ2N'), findsOneWidget);
+  });
+
+  testWidgets('Adicionar > meus advogados põe o advogado no escritório', (
+    tester,
+  ) async {
+    final (_, _, conta) = await _montar(tester);
+    conta.meusPerfis[1] = 'Maria Souza';
+    await irPara(tester, 'Escritório');
+    expect(find.byKey(const ValueKey('escritorio-advogado-1')), findsNothing);
+    await tester.tap(find.byKey(const Key('escritorio-adicionar')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('adicionar-advogados')));
+    await tester.pumpAndSettle();
+    // o do colega não aparece para marcar
+    expect(find.byKey(const ValueKey('meu-advogado-2')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('meu-advogado-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('meus-advogados-ok')));
+    await tester.pumpAndSettle();
+    expect(conta.advogados.map((a) => a.perfilId), [1]);
+    expect(
+      find.byKey(const ValueKey('escritorio-advogado-1'), skipOffstage: false),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('computador: escritório e notificações lado a lado', (
+    tester,
+  ) async {
+    await _montar(tester, tamanho: computador);
+    await irPara(tester, 'Escritório');
+    expect(find.byKey(const Key('escritorio-detalhe')), findsOneWidget);
+    expect(
+      find.byKey(const Key('escritorio-notificacoes-lado')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('escritorio-notificacoes')), findsNothing);
   });
 
   testWidgets('em dois escritórios: cartões para escolher e filtro na Buscar', (
@@ -422,8 +503,8 @@ void main() {
       ..outros.clear();
     await sessao.recarregarConta();
     await irPara(tester, 'Escritório');
-    expect(find.textContaining('ainda não está em nenhum'), findsOneWidget);
-    expect(find.byKey(const Key('conta-convidar')), findsNothing);
+    expect(find.textContaining('Um escritório junta pessoas'), findsOneWidget);
+    expect(find.byKey(const Key('escritorio-adicionar')), findsNothing);
     expect(find.byKey(const Key('conta-criar-escritorio')), findsOneWidget);
     expect(find.byKey(const Key('escritorio-entrar')), findsOneWidget);
     await tester.tap(find.byKey(const Key('conta-criar-escritorio')));
@@ -432,7 +513,9 @@ void main() {
     await tester.tap(find.byKey(const Key('escritorio-texto-ok')));
     await tester.pumpAndSettle();
     expect(sessao.conta!.escritorio.nome, 'Novo');
-    expect(find.byKey(const Key('conta-convidar')), findsOneWidget);
+    // abre o escritório novo (nunca o cadastro de advogado)
+    expect(sessao.etapa, EtapaSessao.pronto);
+    expect(find.byKey(const Key('escritorio-adicionar')), findsOneWidget);
   });
 
   testWidgets('cadastro repetido do próprio advogado não aparece como colega', (

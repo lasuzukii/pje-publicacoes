@@ -92,6 +92,7 @@ class SessaoController extends ChangeNotifier {
       _ultimaLeitura.remove(p.id);
     }
   }
+
   final CriarRepositorioConta _criarConta;
 
   /// Onde guardar a cópia offline. Sem ele, o app não funciona offline.
@@ -321,7 +322,8 @@ class SessaoController extends ChangeNotifier {
   /// Entrou num escritório: os perfis mudam.
   Future<void> contaMudouDeEscritorio(Conta c) async {
     _conta = c;
-    await _config.salvarPerfil(null);
+    // o advogado aberto continua o mesmo (os advogados são da conta)
+    await _config.salvarPerfil(_perfil?.id);
     _usar(_montar(servidor, ''));
     await _carregarPerfis();
   }
@@ -477,11 +479,45 @@ class SessaoController extends ChangeNotifier {
   Perfil get perfil => _perfil!;
   Perfil? get perfilOuNulo => _perfil;
 
-  /// Perfis que esta conta pode abrir ("Trocar de perfil"): sem login,
-  /// todos; com login, os que não são de outra pessoa do escritório (uma
-  /// pessoa pode monitorar vários advogados com um e-mail só). Os colegas com
-  /// e-mail próprio aparecem na aba Buscar, com filtro por advogado.
-  List<Perfil> get perfisMonitorados => logado ? perfisSemDono : _perfis;
+  /// Advogados que esta conta monitora (a lista do seletor "Vendo" e de
+  /// Configurações > Advogados). Sem login, todos. Com login, os da conta
+  /// (`meu`); os dos colegas aparecem só na aba Buscar, com filtro.
+  List<Perfil> get perfisMonitorados => logado
+      ? [
+          for (final p in _perfis)
+            if (eMeu(p)) p,
+        ]
+      : _perfis;
+
+  /// O advogado é desta conta. Servidor antigo (sem `meu`): os que não são
+  /// de outra pessoa do escritório.
+  bool eMeu(Perfil p) {
+    if (!logado) return true;
+    final m = p.meu;
+    if (m != null) return m;
+    final conta = _conta!;
+    if (p.usuarioId != null) return 'u_${p.usuarioId}' == conta.id;
+    return !conta.escritorio.membros.any(
+      (x) => x.id != conta.id && x.perfilId == p.id,
+    );
+  }
+
+  /// Já monitora este advogado (mesma OAB com a mesma UF, ou mesmo nome)?
+  /// Devolve o que já existe. [ignorar] = o perfil que está sendo editado.
+  Perfil? advogadoRepetido(PerfilEntrada e, {int? ignorar}) {
+    final nome = normalizar(e.nome).trim().replaceAll(RegExp(r'\s+'), ' ');
+    for (final p in perfisMonitorados) {
+      if (p.id == ignorar) continue;
+      final mesmaOab =
+          e.oabNumero.isNotEmpty &&
+          p.oabNumero == e.oabNumero &&
+          p.oabUf.toUpperCase() == e.oabUf.toUpperCase();
+      final mesmoNome =
+          normalizar(p.nome).trim().replaceAll(RegExp(r'\s+'), ' ') == nome;
+      if (mesmaOab || mesmoNome) return p;
+    }
+    return null;
+  }
 
   /// Escritório com mais de um advogado: a aba Buscar pesquisa nas
   /// publicações de todos e filtra por advogado.
@@ -518,34 +554,40 @@ class SessaoController extends ChangeNotifier {
     return '';
   }
 
-  /// "De João Lima" / "De você e Ana Reis" para publicações de colegas na
-  /// pesquisa do escritório; vazio quando é só sua (ou sem escritório).
-  String rotuloAdvogados(Publicacao p) {
-    if (!temColegas || p.perfisEscritorio.isEmpty) return '';
-    final meu = _perfil?.id;
-    if (p.perfisEscritorio.length == 1 && p.perfisEscritorio.first == meu) {
-      return '';
-    }
+  /// Quem do escritório tem a publicação, para o selo do cartão: "Você e +2",
+  /// "Ana Reis" ou "Ana Reis e +1". Vazio quando é só sua (ou sem colegas).
+  /// [nomes] vai na dica ao passar o mouse, um por linha.
+  ({String rotulo, List<String> nomes}) advogadosDaPublicacao(Publicacao p) {
+    const nada = (rotulo: '', nomes: <String>[]);
+    if (!temColegas || p.perfisEscritorio.isEmpty) return nada;
     final meus = {
       for (final x in _perfis)
         if (eMeuAdvogado(x)) x.id,
     };
-    if (p.perfisEscritorio.every(meus.contains)) return '';
-    final nomes = <String>{
-      if (p.perfisEscritorio.any(meus.contains)) 'você',
+    if (p.perfisEscritorio.every(meus.contains)) return nada;
+    final souEu = p.perfisEscritorio.any(meus.contains);
+    final outros = <String>{
       for (final id in p.perfisEscritorio)
         if (!meus.contains(id) && nomeDoPerfil(id).isNotEmpty) nomeDoPerfil(id),
     }.toList();
-    if (nomes.isEmpty) return '';
-    final ultimo = nomes.removeLast();
-    return 'De ${nomes.isEmpty ? ultimo : '${nomes.join(', ')} e $ultimo'}';
+    if (outros.isEmpty) return nada;
+    final nomes = [if (souEu) 'Você', ...outros];
+    final rotulo = souEu
+        ? 'Você e +${outros.length}'
+        : outros.length == 1
+        ? outros.first
+        : '${outros.first} e +${outros.length - 1}';
+    return (rotulo: rotulo, nomes: nomes);
   }
+
+  String rotuloAdvogados(Publicacao p) => advogadosDaPublicacao(p).rotulo;
 
   /// Perfis do escritório que ainda não são de ninguém (criados antes do
   /// login): a pessoa pode dizer "este sou eu".
   List<Perfil> get perfisSemDono {
     final conta = _conta;
-    if (conta == null) return const [];
+    // v1.5: todo advogado tem dono (o servidor manda `meu`)
+    if (conta == null || _perfis.any((p) => p.meu != null)) return const [];
     final usados = {
       for (final m in conta.escritorio.membros)
         if (m.perfilId != null && m.id != conta.id) m.perfilId,
@@ -603,6 +645,16 @@ class SessaoController extends ChangeNotifier {
     if (n == _naoLidasNotificacoes) return;
     if (n > _naoLidasNotificacoes) _versaoNotificacoes++;
     _naoLidasNotificacoes = n;
+    notifyListeners();
+  }
+
+  /// "Gerenciar advogados" (seletor no topo das abas): abre Configurações
+  /// na aba Advogados.
+  int _pedidoConfiguracoes = 0;
+  int get pedidoConfiguracoes => _pedidoConfiguracoes;
+
+  void pedirConfiguracoes() {
+    _pedidoConfiguracoes++;
     notifyListeners();
   }
 
@@ -792,26 +844,30 @@ class SessaoController extends ChangeNotifier {
   Future<void> _carregarPerfis([Future<List<Perfil>>? pedido]) async {
     final lista = await (pedido ?? repo.listarPerfis());
     _perfis = lista;
-    // Com login, cada pessoa fica sempre no próprio perfil (a OAB dela).
-    // Sem ele ainda: cadastra a OAB ou diz qual perfil do escritório é o seu.
     final conta = _conta;
-    if (conta != null && !lista.any((p) => p.id == conta.perfilId)) {
+    final novoModelo = lista.any((p) => p.meu != null);
+    // Com login, abre sempre num advogado desta conta. Sem nenhum: "Monitorar
+    // advogado". (Servidor antigo: sem a OAB da pessoa, cadastra ou diz
+    // qual perfil do escritório é o seu.)
+    final semAdvogado = conta == null
+        ? lista.isEmpty
+        : novoModelo
+        ? perfisMonitorados.isEmpty
+        : !lista.any((p) => p.id == conta.perfilId);
+    if (semAdvogado) {
       _perfil = null;
       _ir(EtapaSessao.novoPerfil);
       return;
     }
-    if (lista.isEmpty) {
-      _perfil = null;
-      _ir(EtapaSessao.novoPerfil);
-      return;
-    }
-    // abre no último perfil escolhido (se ainda puder); senão, com login,
+    // abre no último advogado escolhido (se ainda puder); senão, com login,
     // na OAB da pessoa
     final salvo = _config.perfilId;
     final padrao = conta?.perfilId;
+    final meus = perfisMonitorados;
     _perfil =
-        perfisMonitorados.where((p) => p.id == salvo).firstOrNull ??
-        lista.where((p) => p.id == padrao).firstOrNull ??
+        meus.where((p) => p.id == salvo).firstOrNull ??
+        meus.where((p) => p.id == padrao).firstOrNull ??
+        meus.firstOrNull ??
         lista.first;
     _versaoDados++;
     _ir(EtapaSessao.pronto);
@@ -874,6 +930,13 @@ class SessaoController extends ChangeNotifier {
   }
 
   Future<Perfil> criarPerfil(PerfilEntrada entrada) async {
+    final igual = advogadoRepetido(entrada);
+    if (igual != null) {
+      throw ApiException(
+        'perfil_repetido',
+        'Você já monitora ${igual.nome}${igual.oab.isEmpty ? '' : ' (OAB ${igual.oab})'}.',
+      );
+    }
     final p = await repo.criarPerfil(entrada);
     _perfis = [..._perfis, p];
     await escolherPerfil(p);
@@ -882,16 +945,43 @@ class SessaoController extends ChangeNotifier {
   }
 
   Future<void> atualizarPerfil(PerfilEntrada entrada) async {
+    final igual = advogadoRepetido(entrada, ignorar: perfil.id);
+    if (igual != null) {
+      throw ApiException(
+        'perfil_repetido',
+        'Você já monitora ${igual.nome}${igual.oab.isEmpty ? '' : ' (OAB ${igual.oab})'}.',
+      );
+    }
     final p = await repo.atualizarPerfil(perfil.id, entrada);
     _perfis = [for (final x in _perfis) x.id == p.id ? p : x];
     _perfil = p;
     notifyListeners();
   }
 
-  Future<void> excluirPerfilAtual() async {
-    await repo.excluirPerfil(perfil.id);
-    await _config.salvarPerfil(null);
-    await _carregarPerfis();
+  /// Para de monitorar o advogado aberto e abre outro da conta; se não
+  /// sobrar nenhum, vai para "Monitorar advogado".
+  Future<void> excluirPerfilAtual() => excluirPerfil(perfil);
+
+  Future<void> excluirPerfil(Perfil alvo) async {
+    await repo.excluirPerfil(alvo.id);
+    final eraOAberto = _perfil?.id == alvo.id;
+    if (eraOAberto) await _config.salvarPerfil(null);
+    if (logado) {
+      try {
+        await recarregarConta();
+      } on ApiException {
+        // a lista de advogados do escritório só fica desatualizada
+      }
+    }
+    if (eraOAberto) {
+      await _carregarPerfis();
+    } else {
+      _perfis = [
+        for (final p in _perfis)
+          if (p.id != alvo.id) p,
+      ];
+      notifyListeners();
+    }
   }
 
   /// Relê contagens (não lidas, total) do perfil atual. Falhas são ignoradas.

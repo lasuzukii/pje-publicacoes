@@ -128,8 +128,8 @@ void main() {
 
     testWidgets('perfil com doutora muda a saudação', (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Perfil');
-      await tester.tap(find.byTooltip('Editar perfil'));
+      await irPara(tester, 'Configurações');
+      await tester.tap(find.byTooltip('Editar advogado'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Doutora'));
       await tester.pumpAndSettle();
@@ -142,7 +142,7 @@ void main() {
 
     testWidgets('perfil separa encontradas de salvas', (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Perfil');
+      await irPara(tester, 'Configurações');
       expect(find.byKey(const Key('perfil-encontradas')), findsOneWidget);
       expect(find.text('Salvas: 0'), findsOneWidget);
     });
@@ -172,7 +172,7 @@ void main() {
       await tester.tapAt(const Offset(20, 20));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Salva (alterar pastas)'), findsWidgets);
-      await irPara(tester, 'Perfil');
+      await irPara(tester, 'Configurações');
       expect(find.text('Salvas: 1'), findsOneWidget);
     });
 

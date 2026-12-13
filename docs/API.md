@@ -533,3 +533,44 @@ anotações abertas e rola até o comentário, que aparece destacado; marca como
   WhatsApp Web), e-mail (`mailto:?subject=...&body=...`) e "Copiar texto" (1 toque). O convite do escritório usa as
   mesmas opções.
 - Link do convite na versão web (`<APP_URL>/#/convite/<codigo>`) abre o "Código de convite" já preenchido.
+
+## v1.5: advogados da conta, código do escritório e Configurações
+
+**Modelo (como a pessoa entende):** a **conta** é você (o e-mail com que entra). Nela ficam os **advogados que você
+monitora**. Um **escritório** é um grupo de pessoas que juntam alguns desses advogados para ver as publicações e
+anotações umas das outras. Outra pessoa no mesmo aparelho entra com a própria conta (Configurações > Conta).
+
+**Servidor:**
+- `perfis.usuario_id` = quem monitora o advogado; nova tabela `escritorio_perfis(escritorio_id, perfil_id,
+  adicionado_por, adicionado_em)`. Migração `advogados_da_conta` (uma vez): dono = quem tinha o perfil como OAB, senão
+  quem administra o escritório do perfil; perfis de escritórios (tipo `escritorio`) ficam ligados a eles.
+- `GET /api/perfis` (com login): os advogados da pessoa (`"meu": true`) e os que os colegas puseram no escritório
+  aberto (`"meu": false`). Todo `Perfil` traz `usuario_id` (ou `null`).
+- `POST/PUT /api/perfis`: `409 perfil_repetido` se a pessoa já monitora alguém com a mesma OAB (número e UF) ou o
+  mesmo nome (sem acento/maiúsculas). `PUT`/`DELETE` de advogado de outra pessoa → `403 somente_dono`.
+- Acesso a um perfil: é da pessoa, está num escritório dela, ou é um perfil antigo sem dono do escritório aberto.
+- Anotações compartilhadas e `escritorio=true` usam os advogados do **escritório aberto** de quem pergunta.
+- Criar escritório cria sempre um novo, vazio (a conta individual não vira escritório nem some). Entrar num escritório
+  não leva os advogados: a pessoa escolhe. Sair de um escritório tira de lá os advogados dela.
+- `Escritorio` (em `Conta`) ganha `advogados: [{ "perfil_id", "nome", "oab_numero", "oab_uf",
+  "monitorado_por": {"id": "u_12", "nome": "..."} | null }]` e `codigo` (8 letras/números; `null` na conta individual).
+
+| Método | Rota | Corpo | Resposta |
+|---|---|---|---|
+| POST | `/api/conta/convites/aceitar` | `{ "codigo": "K7M2QX9P" }` — aceita o **código do escritório** (qualquer pessoa; hífen e espaços são ignorados) ou um convite antigo por e-mail | `Conta` (`404 convite_invalido`; `422` se já está nele) |
+| POST | `/api/conta/escritorio/codigo` | — (só dono) troca o código; o antigo deixa de valer | `Conta` |
+| POST | `/api/conta/escritorio/advogados` | `{ "perfis": [3, 7] }` — só advogados da pessoa (outro → 404) | `Conta` |
+| DELETE | `/api/conta/escritorio/advogados/{perfil_id}` | — quem administra ou quem monitora o advogado | `204` |
+
+**App:**
+- Aba **Configurações** (engrenagem) no lugar de Perfil: **Advogados** (o aberto, editar, reler o Diário, parar de
+  monitorar, os outros advogados, "Monitorar advogado"), **Conta** (a pessoa, outras pessoas neste aparelho, sair) e
+  **Estagiário e aparência**.
+- Seletor no topo de Últimas 24h, Buscar e Salvas: "⚖ Nome · OAB ▾" troca de advogado (balança = advogado; foto e
+  e-mail = pessoa).
+- Parar de monitorar abre outro advogado da conta; sem nenhum, "Monitorar advogado". O app recusa advogado repetido.
+- Escritório: com um, abre direto; com vários, cartões e depois o escritório (com voltar). Dentro: Pessoas,
+  Advogados e **Adicionar** (Convidar pessoas: código copiável; Adicionar meus advogados). Telas largas (≥ 900 px):
+  escritório e Notificações lado a lado. Depois de entrar com código, o app pergunta quais advogados pôr lá.
+- Selo do cartão: "Você e +2" (ou "Ana Reis e +1"); ao passar o mouse, os nomes, um por linha.
+- Detalhe da publicação: "Marcar como não lida" à esquerda e **Anotações** na ponta direita.

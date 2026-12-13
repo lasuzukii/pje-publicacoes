@@ -9,7 +9,7 @@ import 'package:pje_publicacoes/shared/widgets/publicacao_card.dart';
 
 import '../helpers.dart';
 
-const abas = ['Últimas 24h', 'Buscar', 'Salvas', 'Geral', 'Perfil'];
+const abas = ['Últimas 24h', 'Buscar', 'Salvas', 'Geral', 'Configurações'];
 
 void main() {
   setUpAll(prepararFormatos);

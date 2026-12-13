@@ -83,7 +83,7 @@ void main() {
       (tester) async {
         final repo = FakePjeRepository();
         final sessao = await montarApp(tester, repo: repo);
-        await irPara(tester, 'Perfil');
+        await irPara(tester, 'Configurações');
         await abrirAbaDoPerfil(tester, 'perfil-aba-personalizacao');
 
         expect(find.byKey(const Key('estagiario-nome')), findsNothing);

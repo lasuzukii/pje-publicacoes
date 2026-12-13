@@ -455,8 +455,8 @@ void main() {
   group('F5 e perfil', () {
     testWidgets('editar perfil', (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Perfil');
-      await tester.tap(find.byTooltip('Editar perfil'));
+      await irPara(tester, 'Configurações');
+      await tester.tap(find.byTooltip('Editar advogado'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('perfil-nome')),
@@ -479,7 +479,7 @@ void main() {
 
     testWidgets('criar segundo perfil e trocar', (tester) async {
       final sessao = await montarApp(tester);
-      await irPara(tester, 'Perfil');
+      await irPara(tester, 'Configurações');
       await tocarVisivel(
         tester,
         find.byKey(const Key('perfil-monitorar-mais')),
@@ -500,24 +500,25 @@ void main() {
 
     testWidgets('excluir perfil pede confirmação', (tester) async {
       final sessao = await montarApp(tester);
-      await irPara(tester, 'Perfil');
+      await irPara(tester, 'Configurações');
       await tocarVisivel(
         tester,
-        find.text('Excluir este perfil'),
+        find.byKey(const Key('perfil-excluir')),
         pagina: PerfilPage,
       );
-      expect(find.text('Excluir perfil?'), findsOneWidget);
+      expect(find.text('Parar de monitorar Maria Souza?'), findsOneWidget);
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(sessao.etapa, EtapaSessao.pronto);
 
       await tocarVisivel(
         tester,
-        find.text('Excluir este perfil'),
+        find.byKey(const Key('perfil-excluir')),
         pagina: PerfilPage,
       );
-      await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
+      await tester.tap(find.byKey(const Key('perfil-excluir-confirmar')));
       await tester.pumpAndSettle();
+      // sem nenhum advogado: vai direto para "Monitorar advogado"
       expect(sessao.etapa, EtapaSessao.novoPerfil);
       expect(
         find.text('Muito prazer, chefe! Quem eu devo acompanhar?'),
@@ -525,9 +526,28 @@ void main() {
       );
     });
 
+    testWidgets('excluir um advogado abre outro sozinho', (tester) async {
+      final repo = FakePjeRepository();
+      await repo.criarPerfil(const PerfilEntrada(nome: 'Carlos Pereira'));
+      final sessao = await montarApp(tester, repo: repo);
+      final antes = sessao.perfil;
+      await irPara(tester, 'Configurações');
+      await tocarVisivel(
+        tester,
+        find.byKey(const Key('perfil-excluir')),
+        pagina: PerfilPage,
+      );
+      await tester.tap(find.byKey(const Key('perfil-excluir-confirmar')));
+      await tester.pumpAndSettle();
+      expect(sessao.etapa, EtapaSessao.pronto);
+      expect(sessao.perfis.map((p) => p.id), isNot(contains(antes.id)));
+      expect(sessao.perfil.id, isNot(antes.id));
+      expect(find.textContaining('Agora você está vendo'), findsOneWidget);
+    });
+
     testWidgets('sincronizar escolhendo o período', (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Perfil');
+      await irPara(tester, 'Configurações');
       await tester.tap(find.byKey(const Key('perfil-ultima-atualizacao')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('30 dias'));
@@ -542,7 +562,8 @@ void main() {
       tester,
     ) async {
       final sessao = await montarApp(tester);
-      await irPara(tester, 'Perfil');
+      await irPara(tester, 'Configurações');
+      await abrirAbaDoPerfil(tester, 'perfil-aba-conta');
       await tocarVisivel(
         tester,
         find.text('Configuração do servidor'),

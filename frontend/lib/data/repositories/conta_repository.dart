@@ -17,7 +17,19 @@ abstract interface class ContaRepository {
   Future<List<Convite>> listarConvites();
   Future<Convite> convidar(String email);
   Future<void> cancelarConvite(int id);
+
+  /// Entra num escritório pelo código do escritório (qualquer pessoa) ou
+  /// por um convite antigo feito para o e-mail dela.
   Future<Conta> aceitarConvite(String codigo);
+
+  /// Troca o código de convite do escritório aberto (só quem administra).
+  Future<Conta> novoCodigo();
+
+  /// Põe no escritório aberto advogados que a pessoa monitora.
+  Future<Conta> adicionarAdvogados(List<int> perfis);
+
+  /// Tira um advogado do escritório aberto (ele continua monitorado).
+  Future<void> tirarAdvogado(int perfilId);
 
   /// O dono remove alguém, ou a própria pessoa sai do escritório.
   Future<void> removerMembro(String id);
@@ -102,6 +114,21 @@ class HttpContaRepository implements ContaRepository {
   );
 
   @override
+  Future<Conta> novoCodigo() async =>
+      Conta.fromJson(_mapa(await _api.post('/conta/escritorio/codigo')));
+
+  @override
+  Future<Conta> adicionarAdvogados(List<int> perfis) async => Conta.fromJson(
+    _mapa(
+      await _api.post('/conta/escritorio/advogados', corpo: {'perfis': perfis}),
+    ),
+  );
+
+  @override
+  Future<void> tirarAdvogado(int perfilId) =>
+      _api.delete('/conta/escritorio/advogados/$perfilId');
+
+  @override
   Future<void> removerMembro(String id) => _api.delete('/conta/membros/$id');
 
   @override
@@ -157,6 +184,17 @@ class FakeContaRepository implements ContaRepository {
   /// Menções recebidas (os testes põem aqui).
   final List<Notificacao> notificacoes = [];
 
+  /// Advogados do escritório aberto e o código de convite dele.
+  final List<AdvogadoDoEscritorio> advogados = [];
+  String codigo = 'K7M2QX9P';
+
+  /// Escritórios que aceitam um código (os testes põem aqui): código → nome.
+  final Map<String, String> codigosDeEscritorio = {};
+
+  /// Advogados desta conta (os testes põem aqui): id → nome. Só estes podem
+  /// ir para o escritório.
+  final Map<int, String> meusPerfis = {};
+
   Membro get _eu => Membro(
     id: id,
     nome: nome,
@@ -189,6 +227,8 @@ class FakeContaRepository implements ContaRepository {
       nome: nomeEscritorio,
       tipo: tipo,
       membros: [_eu, ...outros],
+      advogados: List.of(advogados),
+      codigo: tipo == 'escritorio' ? codigo : null,
     ),
     convitesRecebidos: List.of(recebidos),
     notificacoesNaoLidas: notificacoes.where((n) => !n.lida).length,
@@ -217,12 +257,12 @@ class FakeContaRepository implements ContaRepository {
 
   @override
   Future<Conta> criarEscritorio(String nome) async {
-    if (tipo != 'individual') {
-      _guardarAberto();
-      idAberto = _proximoEscritorio++;
-      outros.clear();
-      perfilId = null;
-    }
+    // v1.5: sempre um escritório novo e vazio; os advogados continuam da
+    // pessoa
+    _guardarAberto();
+    idAberto = _proximoEscritorio++;
+    outros.clear();
+    advogados.clear();
     nomeEscritorio = nome;
     tipo = 'escritorio';
     papel = 'dono';
@@ -245,6 +285,7 @@ class FakeContaRepository implements ContaRepository {
     tipo = alvo.tipo;
     papel = alvo.papel;
     outros.clear();
+    advogados.clear();
     return _conta;
   }
 
@@ -271,25 +312,59 @@ class FakeContaRepository implements ContaRepository {
 
   @override
   Future<Conta> aceitarConvite(String codigo) async {
-    final c = recebidos.where((c) => c.codigo == codigo.toUpperCase());
-    if (c.isEmpty) {
+    final limpo = codigo.replaceAll(RegExp(r'[\s-]'), '').toUpperCase();
+    final c = recebidos.where((c) => c.codigo == limpo);
+    final doEscritorio = codigosDeEscritorio[limpo];
+    if (c.isEmpty && doEscritorio == null) {
       throw const ApiException(
         'convite_invalido',
-        'Convite não encontrado para o seu e-mail. Confira o código.',
+        'Não achei um escritório com este código. Confira e tente de novo.',
       );
     }
     _guardarAberto();
-    if (tipo != 'individual') {
-      idAberto = _proximoEscritorio++;
-      outros.clear();
-      perfilId = null;
-    }
-    nomeEscritorio = c.first.escritorio;
+    idAberto = _proximoEscritorio++;
+    outros.clear();
+    advogados.clear();
+    nomeEscritorio = doEscritorio ?? c.first.escritorio;
     tipo = 'escritorio';
     papel = 'membro';
     recebidos.clear();
     return _conta;
   }
+
+  @override
+  Future<Conta> novoCodigo() async {
+    codigo = codigo == 'K7M2QX9P' ? 'R4T8WZ2N' : 'K7M2QX9P';
+    return _conta;
+  }
+
+  @override
+  Future<Conta> adicionarAdvogados(List<int> perfis) async {
+    for (final id in perfis) {
+      final nome = meusPerfis[id];
+      if (nome == null) {
+        throw const ApiException(
+          CodigosErro.naoEncontrado,
+          'Perfil não encontrado.',
+        );
+      }
+      if (advogados.any((a) => a.perfilId == id)) continue;
+      advogados.add(
+        AdvogadoDoEscritorio(
+          perfilId: id,
+          nome: nome,
+          monitoradoPorId: this.id,
+          monitoradoPorNome: this.nome,
+        ),
+      );
+    }
+    tipo = 'escritorio';
+    return _conta;
+  }
+
+  @override
+  Future<void> tirarAdvogado(int perfilId) async =>
+      advogados.removeWhere((a) => a.perfilId == perfilId);
 
   @override
   Future<void> removerMembro(String id) async =>

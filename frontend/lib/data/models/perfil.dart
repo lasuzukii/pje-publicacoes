@@ -39,7 +39,17 @@ class Perfil {
     this.naoLidas = 0,
     this.salvas = 0,
     this.tratamento = Tratamento.doutor,
+    this.usuarioId,
+    this.meu,
   });
+
+  /// Conta que monitora este advogado (número de "u_12"); null em servidor
+  /// antigo, sem login ou em perfil antigo sem dono.
+  final int? usuarioId;
+
+  /// Na lista de perfis com login: o advogado é desta conta (true) ou de um
+  /// colega do escritório (false). Null em servidor antigo.
+  final bool? meu;
 
   final int id;
   final String nome;
@@ -90,6 +100,8 @@ class Perfil {
     naoLidas: j['nao_lidas'] as int? ?? 0,
     salvas: j['salvas'] as int? ?? 0,
     tratamento: Tratamento.daApi(j['tratamento'] as String?),
+    usuarioId: (j['usuario_id'] as num?)?.toInt(),
+    meu: j['meu'] as bool?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -109,6 +121,8 @@ class Perfil {
     'nao_lidas': naoLidas,
     'salvas': salvas,
     'tratamento': tratamento.name,
+    'usuario_id': usuarioId,
+    'meu': meu,
   };
 
   Perfil copyWith({
@@ -139,6 +153,8 @@ class Perfil {
     naoLidas: naoLidas ?? this.naoLidas,
     salvas: salvas ?? this.salvas,
     tratamento: tratamento ?? this.tratamento,
+    usuarioId: usuarioId,
+    meu: meu,
   );
 }
 

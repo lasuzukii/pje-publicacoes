@@ -207,7 +207,7 @@ void main() {
 
   testWidgets('perfil não tem mais o e-mail de teste', (tester) async {
     await montarApp(tester, repo: FakePjeRepository());
-    await irPara(tester, 'Perfil');
+    await irPara(tester, 'Configurações');
     expect(find.text('Enviar e-mail de teste'), findsNothing);
   });
 }

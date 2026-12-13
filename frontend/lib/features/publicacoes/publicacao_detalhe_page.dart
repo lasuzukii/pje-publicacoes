@@ -342,24 +342,9 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
               )
             : null,
         actions: [
-          if (temPerfil)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: TextButton.icon(
-                key: const Key('detalhe-anotacoes'),
-                onPressed: _abrirAnotacoes,
-                icon: Badge(
-                  isLabelVisible: p.anotacoes.isNotEmpty,
-                  label: Text('${p.anotacoes.length}'),
-                  child: const Icon(Icons.edit_note),
-                ),
-                label: const Text('Anotações'),
-              ),
-            ),
-          // No painel ao lado da lista, a ajuda e o menu da lista bastam:
-          // aqui fica só o botão de desfazer a leitura.
-          if (!widget.embutido) const BotaoAjuda(falas: Ajudas.detalhe),
-          if (p.salva && widget.embutido)
+          // "Marcar como não lida" à esquerda; Anotações sempre na ponta
+          // direita (abre a aba de anotações).
+          if (p.salva)
             IconButton(
               key: const Key('detalhe-nao-lida'),
               tooltip: p.lida ? 'Marcar como não lida' : 'Marcar como lida',
@@ -370,20 +355,20 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
               ),
               onPressed: () => _alterar(lida: !p.lida),
             ),
-          // Abrir já marca como lida; o menu só serve para desfazer.
-          if (p.salva && !widget.embutido)
-            PopupMenuButton<String>(
-              key: const Key('detalhe-menu'),
-              tooltip: 'Mais opções',
-              onSelected: (_) => _alterar(lida: !p.lida),
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 'lida',
-                  child: Text(
-                    p.lida ? 'Marcar como não lida' : 'Marcar como lida',
-                  ),
+          if (!widget.embutido) const BotaoAjuda(falas: Ajudas.detalhe),
+          if (temPerfil)
+            Padding(
+              padding: const EdgeInsets.only(left: 4, right: 8),
+              child: TextButton.icon(
+                key: const Key('detalhe-anotacoes'),
+                onPressed: _abrirAnotacoes,
+                icon: Badge(
+                  isLabelVisible: p.anotacoes.isNotEmpty,
+                  label: Text('${p.anotacoes.length}'),
+                  child: const Icon(Icons.edit_note),
                 ),
-              ],
+                label: const Text('Anotações'),
+              ),
             ),
         ],
       ),
@@ -426,12 +411,17 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                     ),
                     EtiquetaDetalhe(dataCurta(p.dataDisponibilizacao)),
                     if (p.salva) EtiquetaDetalhe(p.lida ? 'Lida' : 'Não lida'),
-                    if (context.watch<SessaoController>().rotuloAdvogados(p)
-                        case final deQuem when deQuem.isNotEmpty)
-                      EtiquetaDetalhe(
-                        deQuem,
-                        fundo: cores.secondaryContainer,
-                        frente: cores.onSecondaryContainer,
+                    if (context.watch<SessaoController>().advogadosDaPublicacao(
+                          p,
+                        )
+                        case final adv when adv.rotulo.isNotEmpty)
+                      Tooltip(
+                        message: adv.nomes.join('\n'),
+                        child: EtiquetaDetalhe(
+                          adv.rotulo,
+                          fundo: cores.secondaryContainer,
+                          frente: cores.onSecondaryContainer,
+                        ),
                       ),
                     for (final x in _pastas.where(
                       (x) => p.pastas.contains(x.id),

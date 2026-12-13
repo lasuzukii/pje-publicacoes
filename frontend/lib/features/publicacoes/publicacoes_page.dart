@@ -22,6 +22,7 @@ import '../exportar/exportador_pdf.dart';
 import '../../shared/selecao.dart';
 import 'publicacao_detalhe_page.dart';
 import '../../shared/widgets/acao_topo.dart';
+import '../../shared/widgets/seletor_advogado.dart';
 
 /// Histórico salvo do perfil, com busca por texto e filtros.
 class PublicacoesPage extends StatefulWidget {
@@ -198,6 +199,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       lista: Scaffold(
         appBar: AppBar(
           title: const Text('Buscar'),
+          bottom: const BarraAdvogado(),
           actions: [
             const BotaoAjuda(falas: Ajudas.buscar),
             AcaoTopo(

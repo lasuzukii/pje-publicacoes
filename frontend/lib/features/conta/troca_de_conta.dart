@@ -25,7 +25,10 @@ class TrocaDeConta extends StatelessWidget {
         if (outras.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: Text('Trocar de conta', style: tema.textTheme.titleSmall),
+            child: Text(
+              'Outras pessoas neste aparelho',
+              style: tema.textTheme.titleSmall,
+            ),
           ),
         for (final c in outras)
           ListTile(
@@ -39,9 +42,11 @@ class TrocaDeConta extends StatelessWidget {
         ListTile(
           key: const Key('entrar-outra-conta'),
           leading: const Icon(Icons.person_add_outlined),
-          title: const Text('Adicionar conta'),
+          title: const Text('Adicionar outra conta'),
           subtitle: const Text(
-            'Entre com outro e-mail e troque entre as contas com um toque',
+            'Outra pessoa usa este aparelho? Cada uma entra com o próprio '
+            'e-mail e troca com um toque. Para acompanhar mais um advogado, '
+            'use "Monitorar advogado".',
           ),
           onTap: () => entrarComOutraConta(context),
         ),
@@ -74,10 +79,7 @@ Future<void> entrarComOutraConta(BuildContext context) async {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Adicionar conta',
-              style: Theme.of(ctx).textTheme.titleLarge,
-            ),
+            Text('Adicionar conta', style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 4),
             const Text(
               'A conta aberta agora fica guardada: dá para voltar para ela '

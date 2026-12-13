@@ -42,12 +42,59 @@ class Membro {
   );
 }
 
+/// Advogado (perfil) que alguém pôs no escritório (v1.5).
+class AdvogadoDoEscritorio {
+  const AdvogadoDoEscritorio({
+    required this.perfilId,
+    required this.nome,
+    this.oabNumero = '',
+    this.oabUf = '',
+    this.monitoradoPorId,
+    this.monitoradoPorNome = '',
+  });
+
+  final int perfilId;
+  final String nome;
+  final String oabNumero;
+  final String oabUf;
+
+  /// Quem monitora (id da conta, ex. "u_12"); null em perfil antigo sem dono.
+  final String? monitoradoPorId;
+  final String monitoradoPorNome;
+
+  String get oab => oabNumero.isEmpty ? '' : '$oabNumero/$oabUf';
+
+  Map<String, Object?> toJson() => {
+    'perfil_id': perfilId,
+    'nome': nome,
+    'oab_numero': oabNumero,
+    'oab_uf': oabUf,
+    'monitorado_por': monitoradoPorId == null
+        ? null
+        : {'id': monitoradoPorId, 'nome': monitoradoPorNome},
+  };
+
+  factory AdvogadoDoEscritorio.fromJson(Map<String, dynamic> j) {
+    final por = j['monitorado_por'] as Map<String, dynamic>?;
+    return AdvogadoDoEscritorio(
+      perfilId: (j['perfil_id'] as num).toInt(),
+      nome: j['nome'] as String? ?? '',
+      oabNumero: j['oab_numero'] as String? ?? '',
+      oabUf: j['oab_uf'] as String? ?? '',
+      monitoradoPorId: por?['id'] as String?,
+      monitoradoPorNome: por?['nome'] as String? ?? '',
+    );
+  }
+}
+
 class Escritorio {
   const Escritorio({
     required this.id,
     required this.nome,
     this.tipo = 'individual',
     this.membros = const [],
+    this.advogados = const [],
+    this.codigo,
   });
 
   final int id;
@@ -55,7 +102,15 @@ class Escritorio {
 
   /// "individual" ou "escritorio".
   final String tipo;
+
+  /// As pessoas (com login) do escritório.
   final List<Membro> membros;
+
+  /// Os advogados monitorados que as pessoas puseram no escritório (v1.5).
+  final List<AdvogadoDoEscritorio> advogados;
+
+  /// Código de convite: quem tiver entra no escritório (v1.5).
+  final String? codigo;
 
   bool get individual => tipo == 'individual';
 
@@ -64,6 +119,8 @@ class Escritorio {
     'nome': nome,
     'tipo': tipo,
     'membros': [for (final m in membros) m.toJson()],
+    'advogados': [for (final a in advogados) a.toJson()],
+    'codigo': codigo,
   };
 
   factory Escritorio.fromJson(Map<String, dynamic> j) => Escritorio(
@@ -74,6 +131,11 @@ class Escritorio {
       for (final m in (j['membros'] as List? ?? const []))
         Membro.fromJson(m as Map<String, dynamic>),
     ],
+    advogados: [
+      for (final a in (j['advogados'] as List? ?? const []))
+        AdvogadoDoEscritorio.fromJson(a as Map<String, dynamic>),
+    ],
+    codigo: j['codigo'] as String?,
   );
 }
 
@@ -179,6 +241,7 @@ class Conta {
     }
     return l;
   }
+
   final List<Convite> convitesRecebidos;
 
   /// Menções com @ ainda não vistas (aba Notificações).

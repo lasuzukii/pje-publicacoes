@@ -24,15 +24,20 @@ log = logging.getLogger(__name__)
 def listar(conn=Depends(get_conn), ator: Ator = Depends(ator_atual)):
     if ator.admin:
         return repo.listar_perfis(conn)
-    return repo.listar_perfis(conn, ator.escritorio_id)
+    return repo.perfis_da_pessoa(conn, ator.usuario["id"], ator.escritorio_id)  # type: ignore[index]
 
 
 @router.post("", status_code=201)
 def criar(dados: PerfilEntrada, sincronizar: bool = True, conn=Depends(get_conn), estado=Depends(get_estado),
           ator: Ator = Depends(ator_atual)):
+    if ator.usuario is not None:
+        igual = repo.perfil_repetido(conn, ator.usuario["id"], dados.nome, dados.oab_numero, dados.oab_uf)
+        if igual is not None:
+            raise erro(409, "perfil_repetido", f"Você já monitora {igual['nome']}.")
     perfil_id = repo.criar_perfil(conn, dados.model_dump(), estado.relogio.agora_iso())
     if ator.usuario is not None:
         repo.definir_escritorio_do_perfil(conn, perfil_id, ator.escritorio_id)
+        repo.definir_dono_do_perfil(conn, perfil_id, ator.usuario["id"])
         if ator.usuario["perfil_id"] is None:  # o 1º perfil que a pessoa cria vira a OAB dela
             repo.atualizar_usuario(conn, ator.usuario["id"], nome=None, perfil_id=perfil_id, mudar_perfil=True)
     if sincronizar:
@@ -51,15 +56,24 @@ def obter(perfil_id: int, conn=Depends(get_conn)):
 
 
 @router.put("/{perfil_id}")
-def atualizar(perfil_id: int, dados: PerfilEntrada, conn=Depends(get_conn)):
-    perfil_ou_404(conn, perfil_id)
+def atualizar(perfil_id: int, dados: PerfilEntrada, conn=Depends(get_conn), ator: Ator = Depends(ator_atual)):
+    p = perfil_ou_404(conn, perfil_id)
+    if ator.usuario is not None and p.get("usuario_id") not in (None, ator.usuario["id"]):
+        raise erro(403, "somente_dono", "Só quem monitora este advogado pode mudar o cadastro dele.")
+    if ator.usuario is not None:
+        igual = repo.perfil_repetido(conn, ator.usuario["id"], dados.nome, dados.oab_numero, dados.oab_uf,
+                                     ignorar=perfil_id)
+        if igual is not None:
+            raise erro(409, "perfil_repetido", f"Você já monitora {igual['nome']}.")
     repo.atualizar_perfil(conn, perfil_id, dados.model_dump())
     return perfil_ou_404(conn, perfil_id)
 
 
 @router.delete("/{perfil_id}", status_code=204)
-def apagar(perfil_id: int, conn=Depends(get_conn), estado=Depends(get_estado)):
-    perfil_ou_404(conn, perfil_id)
+def apagar(perfil_id: int, conn=Depends(get_conn), estado=Depends(get_estado), ator: Ator = Depends(ator_atual)):
+    p = perfil_ou_404(conn, perfil_id)
+    if ator.usuario is not None and p.get("usuario_id") not in (None, ator.usuario["id"]):
+        raise erro(403, "somente_dono", "Só quem monitora este advogado pode parar de monitorar.")
     repo.apagar_perfil(conn, perfil_id)
     # o banco apaga os registros dos anexos em cascata; os arquivos em disco saem aqui
     shutil.rmtree(Path(estado.config.anexos_dir) / str(perfil_id), ignore_errors=True)

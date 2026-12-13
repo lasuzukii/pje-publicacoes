@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/erros.dart';
 import '../../core/estagiarios.dart';
+import '../../data/models/conta.dart';
 import '../../data/models/perfil.dart';
 import '../../shared/widgets/escolha_estagiario.dart';
 import '../../shared/widgets/estados.dart';
@@ -42,6 +43,15 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
   String? _erro;
 
   bool get _editando => widget.existente != null;
+
+  /// Criando um advogado com um escritório aberto: oferece pôr nele.
+  Escritorio? get _escritorioAberto {
+    if (_editando) return null;
+    final esc = context.read<SessaoController>().conta?.escritorio;
+    return esc == null || esc.individual ? null : esc;
+  }
+
+  bool _noEscritorio = true;
 
   Future<void> _escolherHora() async {
     final partes = _hora.split(':');
@@ -117,7 +127,13 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
       if (_editando) {
         await sessao.atualizarPerfil(entrada);
       } else {
-        await sessao.criarPerfil(entrada);
+        final esc = _escritorioAberto;
+        final p = await sessao.criarPerfil(entrada);
+        if (esc != null && _noEscritorio) {
+          sessao.definirConta(
+            await sessao.contaRepo.adicionarAdvogados([p.id]),
+          );
+        }
       }
       if (!mounted) return;
       mostrarAviso(
@@ -139,7 +155,7 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
     final tema = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(_editando ? 'Editar perfil' : 'Novo perfil'),
+        title: Text(_editando ? 'Editar advogado' : 'Monitorar advogado'),
         automaticallyImplyLeading: !widget.primeiroAcesso,
         actions: [
           if (widget.primeiroAcesso && context.read<SessaoController>().logado)
@@ -323,12 +339,24 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
                         style: TextStyle(color: tema.colorScheme.error),
                       ),
                     ],
+                    if (_escritorioAberto case final esc?)
+                      CheckboxListTile(
+                        key: const Key('perfil-no-escritorio'),
+                        contentPadding: EdgeInsets.zero,
+                        value: _noEscritorio,
+                        onChanged: (v) =>
+                            setState(() => _noEscritorio = v ?? false),
+                        title: Text('Pôr no escritório ${esc.nome}'),
+                        subtitle: const Text(
+                          'Os colegas veem as publicações deste advogado',
+                        ),
+                      ),
                     const SizedBox(height: 16),
                     FilledButton(
                       key: const Key('perfil-salvar'),
                       onPressed: _salvando ? null : _salvar,
                       child: Text(
-                        _editando ? 'Salvar alterações' : 'Criar perfil',
+                        _editando ? 'Salvar alterações' : 'Monitorar',
                       ),
                     ),
                   ],

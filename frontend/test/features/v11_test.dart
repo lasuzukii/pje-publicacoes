@@ -188,9 +188,9 @@ void main() {
     testWidgets('horário do e-mail diário no perfil', (tester) async {
       final repo = FakePjeRepository();
       final sessao = await montarApp(tester, repo: repo);
-      await irPara(tester, 'Perfil');
+      await irPara(tester, 'Configurações');
       expect(find.textContaining('todo dia às 07:00'), findsOneWidget);
-      await tester.tap(find.byTooltip('Editar perfil'));
+      await tester.tap(find.byTooltip('Editar advogado'));
       await tester.pumpAndSettle();
       expect(find.text('Horário do e-mail: 07:00'), findsOneWidget);
       expect(sessao.perfil.resumoHora, '07:00');

@@ -65,6 +65,10 @@ class CodigoEntrada(BaseModel):
     codigo: str = Field(min_length=4, max_length=20)
 
 
+class AdvogadosEntrada(BaseModel):
+    perfis: list[int] = Field(min_length=1, max_length=50)
+
+
 @router.get("")
 def obter(ator: Ator = Depends(_pessoa), conn=Depends(get_conn)):
     conta = repo.montar_conta(conn, ator.usuario)  # type: ignore[arg-type]
@@ -78,7 +82,7 @@ def obter(ator: Ator = Depends(_pessoa), conn=Depends(get_conn)):
 def atualizar(dados: ContaEntrada, ator: Ator = Depends(_pessoa), conn=Depends(get_conn)):
     mudar_perfil = "perfil_id" in dados.model_fields_set
     if mudar_perfil and dados.perfil_id is not None and \
-            not repo.perfil_do_escritorio(conn, dados.perfil_id, ator.escritorio_id):
+            not repo.pode_ver_perfil(conn, dados.perfil_id, ator.usuario):  # type: ignore[arg-type]
         raise nao_encontrado("Perfil")
     if mudar_perfil and dados.perfil_id is not None and conn.execute(
             "SELECT 1 FROM participacoes WHERE perfil_id=? AND usuario_id<>?",
@@ -173,14 +177,55 @@ def cancelar_convite(convite_id: int, ator: Ator = Depends(_dono), conn=Depends(
 
 @router.post("/convites/aceitar")
 def aceitar(dados: CodigoEntrada, ator: Ator = Depends(_pessoa), conn=Depends(get_conn), estado=Depends(get_estado)):
-    c = repo.convite_pelo_codigo(conn, dados.codigo)
+    """Entra num escritório pelo código do escritório (v1.5, vale para qualquer pessoa) ou por um convite
+    antigo, feito para o e-mail da pessoa."""
     u = ator.usuario
+    esc = repo.escritorio_pelo_codigo(conn, dados.codigo)
+    if esc is not None:
+        if repo.participa(conn, u["id"], esc):  # type: ignore[index]
+            raise invalido("Você já faz parte deste escritório.")
+        repo.entrar_pelo_codigo(conn, esc, u["id"])  # type: ignore[index]
+        return obter(Ator(repo.obter_usuario(conn, u["id"])), conn)  # type: ignore[index]
+    c = repo.convite_pelo_codigo(conn, dados.codigo)
     if c is None or c["email"].lower() != (u["email"] or "").lower():  # type: ignore[index]
-        raise erro(404, "convite_invalido", "Convite não encontrado para o seu e-mail. Confira o código.")
+        raise erro(404, "convite_invalido", "Não achei um escritório com este código. Confira e tente de novo.")
     if repo.participa(conn, u["id"], c["escritorio_id"]):  # type: ignore[index]
         raise invalido("Você já faz parte deste escritório.")
     repo.aceitar_convite(conn, c["id"], u["id"], estado.relogio.agora_iso())  # type: ignore[index]
     return obter(Ator(repo.obter_usuario(conn, u["id"])), conn)  # type: ignore[index]
+
+
+@router.post("/escritorio/codigo")
+def novo_codigo(ator: Ator = Depends(_dono), conn=Depends(get_conn)):
+    """Troca o código de convite do escritório aberto (o antigo deixa de valer)."""
+    repo.atualizar_escritorio(conn, ator.escritorio_id, None, "escritorio")  # type: ignore[arg-type]
+    repo.codigo_do_escritorio(conn, ator.escritorio_id, novo=True)  # type: ignore[arg-type]
+    return obter(ator, conn)
+
+
+@router.post("/escritorio/advogados")
+def adicionar_advogados(dados: AdvogadosEntrada, ator: Ator = Depends(_pessoa), conn=Depends(get_conn),
+                        estado=Depends(get_estado)):
+    """Põe no escritório aberto advogados que a pessoa monitora."""
+    uid = ator.usuario["id"]  # type: ignore[index]
+    for pid in dados.perfis:
+        if not repo.perfil_da_pessoa(conn, pid, uid):
+            raise nao_encontrado("Perfil")
+    repo.adicionar_perfis_ao_escritorio(conn, ator.escritorio_id, list(dict.fromkeys(dados.perfis)), uid,  # type: ignore[arg-type]
+                                        estado.relogio.agora_iso())
+    return obter(Ator(repo.obter_usuario(conn, uid)), conn)
+
+
+@router.delete("/escritorio/advogados/{perfil_id}", status_code=204)
+def tirar_advogado(perfil_id: int, ator: Ator = Depends(_pessoa), conn=Depends(get_conn)):
+    """Tira um advogado do escritório aberto (ele continua monitorado por quem o cadastrou). Pode quem
+    administra o escritório ou quem monitora o advogado."""
+    u = ator.usuario
+    if u["papel"] != "dono" and not repo.perfil_da_pessoa(conn, perfil_id, u["id"]):  # type: ignore[index]
+        raise erro(403, "somente_dono", "Só quem administra o escritório ou monitora o advogado pode tirá-lo.")
+    if not repo.tirar_perfil_do_escritorio(conn, ator.escritorio_id, perfil_id):  # type: ignore[arg-type]
+        raise nao_encontrado("Advogado")
+    return Response(status_code=204)
 
 
 @router.delete("/membros/{membro_id}", status_code=204)

@@ -8,92 +8,52 @@ import '../../data/models/perfil.dart';
 import '../../shared/widgets/estados.dart';
 import '../conta/conta_page.dart';
 import '../notificacoes/notificacoes_page.dart';
+import '../perfil/perfil_form_page.dart';
 import '../publicacoes/encaminhar.dart';
 import '../sessao/sessao_controller.dart';
 
-/// Aba "Escritório" (com login): "Advogados" e "Notificações" (menções com @).
+/// A partir desta largura, o escritório e as notificações ficam lado a lado.
+const _larguraLadoALado = 900.0;
+
+/// Aba "Escritório" (com login).
 ///
-/// Em "Advogados" ficam só os escritórios: criar, entrar (a pessoa pode estar
-/// em mais de um) e, no escritório escolhido, a lista de advogados e o
-/// convidar. Monitorar mais advogados e trocar de conta ficam no Perfil.
-class EscritorioPage extends StatelessWidget {
+/// Um escritório é um grupo de pessoas que juntam alguns dos advogados que
+/// monitoram para ver as publicações e anotações umas das outras.
+/// - Sem escritório: "Criar escritório" e "Entrar com código".
+/// - Com um: abre direto no escritório.
+/// - Com mais de um: primeiro um cartão por escritório; tocar abre.
+///
+/// Dentro do escritório: Pessoas, Advogados e o botão "Adicionar" (convidar
+/// com código ou pôr meus advogados). No computador as notificações ficam
+/// ao lado; no celular, numa aba.
+class EscritorioPage extends StatefulWidget {
   const EscritorioPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final naoLidas = context.select<SessaoController, int>(
-      (s) => s.notificacoesNaoLidas,
-    );
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Escritório'),
-          bottom: TabBar(
-            tabs: [
-              const Tab(key: Key('escritorio-advogados'), text: 'Advogados'),
-              Tab(
-                key: const Key('escritorio-notificacoes'),
-                child: Badge(
-                  isLabelVisible: naoLidas > 0,
-                  offset: const Offset(14, -6),
-                  label: Text(naoLidas > 99 ? '99+' : '$naoLidas'),
-                  child: const Text(
-                    'Notificações',
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        body: const TabBarView(
-          children: [_Advogados(), NotificacoesPage(embutida: true)],
-        ),
-      ),
-    );
-  }
+  State<EscritorioPage> createState() => _EscritorioPageState();
 }
 
-class _Advogados extends StatefulWidget {
-  const _Advogados();
-
-  @override
-  State<_Advogados> createState() => _AdvogadosState();
-}
-
-class _AdvogadosState extends State<_Advogados> {
+class _EscritorioPageState extends State<EscritorioPage> {
   late final SessaoController _sessao = context.read<SessaoController>();
-  List<Convite> _pendentes = const [];
-  bool _ocupado = false;
 
   /// Com mais de um escritório: mostra os cartões até a pessoa escolher.
   bool _escolhendo = true;
+  bool _ocupado = false;
 
   @override
   void initState() {
     super.initState();
-    _carregar();
+    _recarregar();
   }
 
-  Future<void> _carregar() async {
+  Future<void> _recarregar() async {
     try {
       await _sessao.recarregarConta();
-      await _carregarPendentes();
     } on ApiException catch (e) {
       if (mounted) mostrarAviso(context, e.mensagem, erro: true);
     }
   }
 
-  Future<void> _carregarPendentes() async {
-    final conta = _sessao.conta;
-    final lista = conta != null && conta.dono && !conta.escritorio.individual
-        ? await _sessao.contaRepo.listarConvites()
-        : const <Convite>[];
-    if (mounted) setState(() => _pendentes = lista);
-  }
-
-  /// Roda uma ação mostrando o erro, se houver.
   Future<void> _fazer(Future<void> Function() acao, {String? ok}) async {
     setState(() => _ocupado = true);
     try {
@@ -106,375 +66,743 @@ class _AdvogadosState extends State<_Advogados> {
     }
   }
 
-  Future<String?> _pedirTexto({
-    required String titulo,
-    required String rotulo,
-    String inicial = '',
-    String? ajuda,
-    TextInputType? teclado,
-    String botao = 'Salvar',
-  }) {
-    final ctl = TextEditingController(text: inicial);
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(titulo),
-        content: TextField(
-          key: const Key('escritorio-texto'),
-          controller: ctl,
-          autofocus: true,
-          keyboardType: teclado,
-          decoration: InputDecoration(
-            labelText: rotulo,
-            helperText: ajuda,
-            helperMaxLines: 3,
-            border: const OutlineInputBorder(),
-          ),
-          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            key: const Key('escritorio-texto-ok'),
-            onPressed: () => Navigator.pop(ctx, ctl.text.trim()),
-            child: Text(botao),
-          ),
-        ],
-      ),
-    );
-  }
+  Future<void> _escolher(EscritorioDaConta e) => _fazer(() async {
+    await _sessao.abrirEscritorio(e.id);
+    setState(() => _escolhendo = false);
+  });
 
-  Future<void> _criarEscritorio() async {
-    final nome = await _pedirTexto(
+  Future<void> _criar() async {
+    final nome = await pedirTexto(
+      context,
       titulo: 'Criar escritório',
       rotulo: 'Nome do escritório',
-      ajuda: 'Depois convide os advogados pelo e-mail de cada um.',
+      ajuda:
+          'Depois toque em "Adicionar" para convidar pessoas e pôr seus '
+          'advogados nele.',
       botao: 'Criar',
     );
     if (nome == null || nome.length < 2) return;
     await _fazer(() async {
       await _sessao.criarEscritorio(nome);
       setState(() => _escolhendo = false);
-      await _carregarPendentes();
-    }, ok: 'Escritório criado. Agora convide os advogados.');
+    }, ok: 'Escritório criado. Toque em "Adicionar" para chamar as pessoas.');
   }
 
-  Future<void> _escolher(EscritorioDaConta e) => _fazer(() async {
-    await _sessao.abrirEscritorio(e.id);
-    setState(() => _escolhendo = false);
-    await _carregarPendentes();
+  @override
+  Widget build(BuildContext context) {
+    final conta = context.watch<SessaoController>().conta;
+    if (conta == null) return const Scaffold(body: Carregando());
+    final escritorios = conta.escritoriosDeVerdade;
+    final aberto = !conta.escritorio.individual;
+    final varios = escritorios.length > 1;
+
+    final acoesGerais = [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+        child: OutlinedButton.icon(
+          key: const Key('conta-criar-escritorio'),
+          onPressed: _ocupado ? null : _criar,
+          icon: const Icon(Icons.add_business_outlined),
+          label: const Text('Criar escritório'),
+        ),
+      ),
+      const ConvitesRecebidos(botaoEntrar: true),
+    ];
+
+    // Sem escritório, ou escolhendo entre vários: uma página só, sem abas.
+    if (escritorios.isEmpty || !aberto || (varios && _escolhendo)) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('Escritório'),
+          actions: [_SeloNotificacoes(aoAbrir: () => _abrirNotificacoes())],
+        ),
+        body: LarguraLimitada(
+          largura: 640,
+          child: AbsorbPointer(
+            absorbing: _ocupado,
+            child: RefreshIndicator(
+              onRefresh: _recarregar,
+              child: ListView(
+                key: const Key('escritorio-lista'),
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                children: [
+                  if (escritorios.isEmpty || !aberto && !varios)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Text(
+                        'Um escritório junta pessoas que querem ver as '
+                        'publicações e anotações umas das outras. Crie um e '
+                        'convide os colegas com um código, ou entre com o '
+                        'código que recebeu.',
+                      ),
+                    )
+                  else ...[
+                    const _Titulo('Seus escritórios'),
+                    for (final e in escritorios)
+                      Card(
+                        key: ValueKey('escritorio-cartao-${e.id}'),
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 6,
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          leading: const Icon(Icons.apartment_outlined),
+                          title: Text(e.nome),
+                          subtitle: Text(
+                            e.dono ? 'Você administra' : 'Você é membro',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: _ocupado ? null : () => _escolher(e),
+                        ),
+                      ),
+                  ],
+                  const SizedBox(height: 12),
+                  ...acoesGerais,
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Dentro de um escritório.
+    final voltar = varios
+        ? IconButton(
+            key: const Key('escritorio-voltar'),
+            tooltip: 'Seus escritórios',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => setState(() => _escolhendo = true),
+          )
+        : null;
+    final detalhe = _DetalheEscritorio(
+      ocupado: _ocupado,
+      fazer: _fazer,
+      aoRecarregar: _recarregar,
+      rodape: varios ? const [] : acoesGerais,
+      aoSair: () => setState(() => _escolhendo = true),
+    );
+
+    return LayoutBuilder(
+      builder: (context, c) {
+        if (c.maxWidth >= _larguraLadoALado) {
+          return Scaffold(
+            appBar: AppBar(
+              leading: voltar,
+              automaticallyImplyLeading: false,
+              title: Text(conta.escritorio.nome),
+            ),
+            body: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(flex: 5, child: detalhe),
+                const VerticalDivider(width: 1),
+                Expanded(
+                  flex: 4,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                        child: Text(
+                          'Notificações',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      const Expanded(
+                        key: Key('escritorio-notificacoes-lado'),
+                        child: NotificacoesPage(embutida: true),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+        final naoLidas = context.select<SessaoController, int>(
+          (s) => s.notificacoesNaoLidas,
+        );
+        return DefaultTabController(
+          length: 2,
+          child: Scaffold(
+            appBar: AppBar(
+              leading: voltar,
+              automaticallyImplyLeading: false,
+              title: Text(conta.escritorio.nome),
+              bottom: TabBar(
+                tabs: [
+                  const Tab(
+                    key: Key('escritorio-advogados'),
+                    text: 'Escritório',
+                  ),
+                  Tab(
+                    key: const Key('escritorio-notificacoes'),
+                    child: Badge(
+                      isLabelVisible: naoLidas > 0,
+                      offset: const Offset(14, -6),
+                      label: Text(naoLidas > 99 ? '99+' : '$naoLidas'),
+                      child: const Text(
+                        'Notificações',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            body: TabBarView(
+              children: [detalhe, const NotificacoesPage(embutida: true)],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Sem escritório aberto: as menções antigas abrem numa página própria.
+  Future<void> _abrirNotificacoes() => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => const NotificacoesPage()));
+}
+
+/// Sino com o número de menções (na página sem escritório aberto).
+class _SeloNotificacoes extends StatelessWidget {
+  const _SeloNotificacoes({required this.aoAbrir});
+  final VoidCallback aoAbrir;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = context.select<SessaoController, int>(
+      (s) => s.notificacoesNaoLidas,
+    );
+    return IconButton(
+      tooltip: 'Notificações',
+      onPressed: aoAbrir,
+      icon: Badge(
+        isLabelVisible: n > 0,
+        label: Text(n > 99 ? '99+' : '$n'),
+        child: const Icon(Icons.notifications_outlined),
+      ),
+    );
+  }
+}
+
+/// O escritório aberto: nome, "Adicionar", pessoas e advogados.
+class _DetalheEscritorio extends StatefulWidget {
+  const _DetalheEscritorio({
+    required this.ocupado,
+    required this.fazer,
+    required this.aoRecarregar,
+    required this.rodape,
+    required this.aoSair,
   });
 
+  final bool ocupado;
+  final Future<void> Function(Future<void> Function() acao, {String? ok}) fazer;
+  final Future<void> Function() aoRecarregar;
+  final List<Widget> rodape;
+  final VoidCallback aoSair;
+
+  @override
+  State<_DetalheEscritorio> createState() => _DetalheEscritorioState();
+}
+
+class _DetalheEscritorioState extends State<_DetalheEscritorio> {
+  late final SessaoController _sessao = context.read<SessaoController>();
+  List<Convite> _pendentes = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _carregarPendentes();
+  }
+
+  /// Convites por e-mail da versão anterior que ainda não foram aceitos.
+  Future<void> _carregarPendentes() async {
+    final conta = _sessao.conta;
+    if (conta == null || !conta.dono) return;
+    try {
+      final lista = await _sessao.contaRepo.listarConvites();
+      if (mounted) setState(() => _pendentes = lista);
+    } on ApiException {
+      // só informativo
+    }
+  }
+
   Future<void> _renomear(Escritorio esc) async {
-    final nome = await _pedirTexto(
+    final nome = await pedirTexto(
+      context,
       titulo: 'Nome do escritório',
       rotulo: 'Nome',
       inicial: esc.nome,
     );
     if (nome == null || nome.length < 2) return;
-    await _fazer(
+    await widget.fazer(
       () async => _sessao.definirConta(
         await _sessao.contaRepo.atualizarEscritorio(nome: nome),
       ),
     );
   }
 
-  Future<void> _convidar() async {
-    final email = await _pedirTexto(
-      titulo: 'Convidar advogado',
-      rotulo: 'E-mail da pessoa',
-      teclado: TextInputType.emailAddress,
-      ajuda:
-          'A pessoa entra no app com este e-mail, cadastra a OAB dela e '
-          'passa a ver as publicações e anotações do escritório.',
-      botao: 'Convidar',
-    );
-    if (email == null || email.isEmpty) return;
-    await _fazer(() async {
-      final c = await _sessao.contaRepo.convidar(email);
-      await _carregar();
-      if (mounted) await _mostrarCodigo(c);
-    });
-  }
-
-  /// Texto do convite para mandar por WhatsApp, e-mail ou copiar.
-  String _textoConvite(Convite c) {
-    final conta = _sessao.conta!;
-    final servidor = _sessao.servidor;
-    return [
-      '${conta.nome} convidou você para o escritório '
-          '"${conta.escritorio.nome}" no Digníssimo Estagiário.',
-      'Entre no app com o e-mail ${c.email} e use o código ${c.codigo} '
-          '(Escritório > Entrar em escritório).',
-      if (servidor.startsWith('https://')) '$servidor/#/convite/${c.codigo}',
-    ].join('\n\n');
-  }
-
-  Future<void> _enviarConvite(Convite c) => compartilharTexto(
-    context,
-    _textoConvite(c),
-    assunto: 'Convite para o escritório ${_sessao.conta?.escritorio.nome}',
-    titulo: 'Enviar convite',
-    avisoCopia: 'Copiei o convite, chefe.',
-  );
-
-  Future<void> _mostrarCodigo(Convite c) => showDialog<void>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('Convite criado'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            c.emailEnviado
-                ? 'Mandei o convite para ${c.email}. Se não chegar, passe '
-                      'este código:'
-                : 'Passe este código para ${c.email}. Ela entra no app com '
-                      'esse e-mail e toca em "Entrar em escritório":',
-          ),
-          const SizedBox(height: 12),
-          SelectableText(
-            c.codigo,
-            key: const Key('convite-codigo'),
-            style: Theme.of(
-              ctx,
-            ).textTheme.headlineSmall?.copyWith(letterSpacing: 3),
-          ),
-        ],
+  Future<void> _adicionar() async {
+    final escolha = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      constraints: const BoxConstraints(maxWidth: 520),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                'Adicionar ao escritório',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
+            ),
+            ListTile(
+              key: const Key('adicionar-convidar'),
+              leading: const Icon(Icons.vpn_key_outlined),
+              title: const Text('Convidar pessoas'),
+              subtitle: const Text(
+                'Um código para copiar e mandar. Quem tiver o código entra.',
+              ),
+              onTap: () => Navigator.pop(ctx, 'convidar'),
+            ),
+            ListTile(
+              key: const Key('adicionar-advogados'),
+              leading: const Icon(Icons.balance),
+              title: const Text('Adicionar meus advogados'),
+              subtitle: const Text(
+                'Escolha quais advogados que você monitora entram aqui',
+              ),
+              onTap: () => Navigator.pop(ctx, 'advogados'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Clipboard.setData(ClipboardData(text: c.codigo)),
-          child: const Text('Copiar código'),
-        ),
-        TextButton(
-          key: const Key('convite-enviar'),
-          onPressed: () {
-            Navigator.pop(ctx);
-            _enviarConvite(c);
-          },
-          child: const Text('Enviar convite'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Pronto'),
-        ),
-      ],
-    ),
-  );
+    );
+    if (!mounted) return;
+    switch (escolha) {
+      case 'convidar':
+        await mostrarCodigoDoEscritorio(context);
+      case 'advogados':
+        await escolherMeusAdvogados(context);
+    }
+  }
 
-  Future<void> _sairDoEscritorio(Conta conta) => _fazer(() async {
+  Future<void> _tirarAdvogado(AdvogadoDoEscritorio a) => widget.fazer(() async {
+    await _sessao.contaRepo.tirarAdvogado(a.perfilId);
+    await widget.aoRecarregar();
+    await _sessao.recarregarPerfis();
+  }, ok: '${a.nome} saiu do escritório (continua monitorado).');
+
+  Future<void> _sair(Conta conta) => widget.fazer(() async {
     await _sessao.contaRepo.removerMembro(conta.id);
     await _sessao.contaMudouDeEscritorio(await _sessao.contaRepo.obter());
-    setState(() => _escolhendo = true);
-    await _carregarPendentes();
+    widget.aoSair();
   });
 
   @override
   Widget build(BuildContext context) {
     final sessao = context.watch<SessaoController>();
-    final conta = sessao.conta;
-    if (conta == null) return const Carregando();
-    final escritorios = conta.escritoriosDeVerdade;
-    final varios = escritorios.length > 1;
-    final mostrarCartoes = varios && _escolhendo;
-    final aberto = !conta.escritorio.individual;
-
-    final filhos = <Widget>[
-      if (escritorios.isEmpty)
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Text(
-            'Você ainda não está em nenhum escritório. Crie um e convide os '
-            'advogados, ou entre no escritório que convidou você.',
-          ),
-        )
-      else if (mostrarCartoes) ...[
-        const _Titulo('Seus escritórios'),
-        for (final e in escritorios)
-          Card(
-            key: ValueKey('escritorio-cartao-${e.id}'),
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              leading: const Icon(Icons.apartment_outlined),
-              title: Text(e.nome),
-              subtitle: Text(e.dono ? 'Você administra' : 'Você é membro'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: _ocupado ? null : () => _escolher(e),
-            ),
-          ),
-      ] else if (aberto)
-        ..._lista(sessao, conta, varios),
-      const SizedBox(height: 12),
-      if (!mostrarCartoes || escritorios.isEmpty) ...[
-        if (aberto && conta.dono)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-            child: FilledButton.icon(
-              key: const Key('conta-convidar'),
-              onPressed: _convidar,
-              icon: const Icon(Icons.person_add_alt_outlined),
-              label: const Text('Convidar advogados'),
-            ),
-          ),
-      ],
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-        child: OutlinedButton.icon(
-          key: const Key('conta-criar-escritorio'),
-          onPressed: _criarEscritorio,
-          icon: const Icon(Icons.add_business_outlined),
-          label: const Text('Criar escritório'),
-        ),
-      ),
-      const ConvitesRecebidos(botaoEntrar: true),
-      if (aberto && !conta.dono && !mostrarCartoes)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: TextButton.icon(
-              key: const Key('escritorio-sair'),
-              onPressed: () => _sairDoEscritorio(conta),
-              icon: const Icon(Icons.logout),
-              label: Text('Sair de ${conta.escritorio.nome}'),
-            ),
-          ),
-        ),
-    ];
+    final conta = sessao.conta!;
+    final esc = conta.escritorio;
+    final tema = Theme.of(context);
+    final meus = {for (final p in sessao.perfisMonitorados) p.id};
 
     return LarguraLimitada(
       largura: 640,
       child: AbsorbPointer(
-        absorbing: _ocupado,
+        absorbing: widget.ocupado,
         child: RefreshIndicator(
-          onRefresh: _carregar,
+          onRefresh: () async {
+            await widget.aoRecarregar();
+            await _carregarPendentes();
+          },
           child: ListView(
-            key: const Key('escritorio-lista'),
+            key: const Key('escritorio-detalhe'),
             padding: const EdgeInsets.symmetric(vertical: 8),
-            children: filhos,
+            children: [
+              ListTile(
+                key: const Key('escritorio-nome'),
+                leading: const Icon(Icons.apartment_outlined),
+                title: Text(esc.nome, style: tema.textTheme.titleMedium),
+                subtitle: Text(
+                  '${esc.membros.length} '
+                  '${esc.membros.length == 1 ? 'pessoa' : 'pessoas'} · '
+                  '${esc.advogados.length} '
+                  '${esc.advogados.length == 1 ? 'advogado' : 'advogados'}',
+                ),
+                trailing: conta.dono
+                    ? IconButton(
+                        tooltip: 'Mudar o nome',
+                        icon: const Icon(Icons.edit_outlined),
+                        onPressed: () => _renomear(esc),
+                      )
+                    : null,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: FilledButton.icon(
+                  key: const Key('escritorio-adicionar'),
+                  onPressed: _adicionar,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Adicionar'),
+                ),
+              ),
+              const _Titulo('Pessoas'),
+              for (final m in esc.membros)
+                ListTile(
+                  key: ValueKey('escritorio-membro-${m.id}'),
+                  leading: AvatarConta(membro: m),
+                  title: Text(m.id == conta.id ? '${m.nome} (você)' : m.nome),
+                  subtitle: Text(
+                    [m.email, if (m.dono) 'administra'].join(' · '),
+                  ),
+                  trailing: conta.dono && !m.dono
+                      ? IconButton(
+                          tooltip: 'Tirar do escritório',
+                          icon: const Icon(Icons.person_remove_outlined),
+                          onPressed: () => widget.fazer(() async {
+                            await _sessao.contaRepo.removerMembro(m.id);
+                            await widget.aoRecarregar();
+                          }, ok: '${m.nome} saiu do escritório.'),
+                        )
+                      : null,
+                ),
+              for (final c in _pendentes)
+                ListTile(
+                  leading: const Icon(Icons.schedule_send_outlined),
+                  title: Text(c.email),
+                  subtitle: Text('Convite pendente · código ${c.codigo}'),
+                  trailing: IconButton(
+                    tooltip: 'Cancelar convite',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => widget.fazer(() async {
+                      await _sessao.contaRepo.cancelarConvite(c.id);
+                      await _carregarPendentes();
+                    }),
+                  ),
+                ),
+              const _Titulo('Advogados'),
+              if (esc.advogados.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: Text(
+                    'Nenhum advogado ainda. Toque em "Adicionar" e escolha '
+                    'quais dos seus advogados entram no escritório.',
+                  ),
+                ),
+              for (final a in esc.advogados)
+                ListTile(
+                  key: ValueKey('escritorio-advogado-${a.perfilId}'),
+                  leading: const CircleAvatar(
+                    child: Icon(Icons.balance, size: 20),
+                  ),
+                  title: Text(a.nome),
+                  subtitle: Text(
+                    [
+                      if (a.oab.isNotEmpty) 'OAB ${a.oab}',
+                      if (a.monitoradoPorId == conta.id)
+                        'monitorado por você'
+                      else if (a.monitoradoPorNome.isNotEmpty)
+                        'monitorado por ${a.monitoradoPorNome}',
+                    ].join(' · '),
+                  ),
+                  trailing: conta.dono || meus.contains(a.perfilId)
+                      ? IconButton(
+                          tooltip: 'Tirar do escritório',
+                          icon: const Icon(Icons.remove_circle_outline),
+                          onPressed: () => _tirarAdvogado(a),
+                        )
+                      : null,
+                ),
+              const SizedBox(height: 12),
+              ...widget.rodape,
+              if (!conta.dono)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: TextButton.icon(
+                      key: const Key('escritorio-sair'),
+                      onPressed: () => _sair(conta),
+                      icon: const Icon(Icons.logout),
+                      label: Text('Sair de ${esc.nome}'),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
     );
   }
+}
 
-  /// O escritório aberto: nome, advogados e convites pendentes.
-  List<Widget> _lista(SessaoController sessao, Conta conta, bool varios) {
-    final esc = conta.escritorio;
-    final tema = Theme.of(context);
-    final donos = {
-      for (final m in esc.membros)
-        if (m.perfilId != null) m.perfilId!: m,
-    };
-    final perfisPorId = {for (final p in sessao.perfis) p.id: p};
-    // Perfis acompanhados no escritório que não são de ninguém.
-    final semDono = [
-      for (final p in sessao.perfis)
-        if (!donos.containsKey(p.id)) p,
-    ];
-
-    String oab(Perfil? p) => p == null || p.oab.isEmpty ? '' : 'OAB ${p.oab}';
-
-    return [
-      if (varios)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: TextButton.icon(
-              key: const Key('escritorio-voltar'),
-              onPressed: () => setState(() => _escolhendo = true),
-              icon: const Icon(Icons.arrow_back),
-              label: const Text('Seus escritórios'),
-            ),
-          ),
-        ),
-      ListTile(
-        key: const Key('escritorio-nome'),
-        leading: const Icon(Icons.apartment_outlined),
-        title: Text(esc.nome, style: tema.textTheme.titleMedium),
-        subtitle: Text(
-          '${esc.membros.length} '
-          '${esc.membros.length == 1 ? 'advogado' : 'advogados'}',
-        ),
-        trailing: conta.dono
-            ? IconButton(
-                tooltip: 'Mudar o nome',
-                icon: const Icon(Icons.edit_outlined),
-                onPressed: () => _renomear(esc),
-              )
-            : null,
-      ),
-      const _Titulo('Advogados'),
-      for (final m in esc.membros)
-        ListTile(
-          key: ValueKey('escritorio-membro-${m.id}'),
-          leading: AvatarConta(membro: m),
-          title: Text(m.id == conta.id ? '${m.nome} (você)' : m.nome),
-          subtitle: Text(
-            [
-              m.email,
-              oab(perfisPorId[m.perfilId]),
-              if (m.dono) 'administra',
-            ].where((t) => t.isNotEmpty).join(' · '),
-          ),
-          trailing: conta.dono && !m.dono
-              ? IconButton(
-                  tooltip: 'Tirar do escritório',
-                  icon: const Icon(Icons.person_remove_outlined),
-                  onPressed: () => _fazer(() async {
-                    await _sessao.contaRepo.removerMembro(m.id);
-                    await _carregar();
-                  }, ok: '${m.nome} saiu do escritório.'),
-                )
-              : null,
-        ),
-      for (final p in semDono)
-        ListTile(
-          key: ValueKey('escritorio-advogado-${p.id}'),
-          leading: CircleAvatar(
-            child: Text(p.nome.isEmpty ? '?' : p.nome[0].toUpperCase()),
-          ),
-          title: Text(p.nome),
-          subtitle: Text(
-            [
-              oab(p),
-              'Monitorado no escritório',
-            ].where((t) => t.isNotEmpty).join(' · '),
-          ),
-        ),
-      for (final c in _pendentes)
-        ListTile(
-          leading: const Icon(Icons.schedule_send_outlined),
-          title: Text(c.email),
-          subtitle: Text('Convite pendente · código ${c.codigo}'),
-          trailing: Row(
+/// "Convidar pessoas": o código do escritório, grande, para copiar ou
+/// mandar. Quem administra pode trocar o código (o antigo deixa de valer).
+Future<void> mostrarCodigoDoEscritorio(BuildContext context) async {
+  final sessao = context.read<SessaoController>();
+  var conta = sessao.conta!;
+  if (conta.escritorio.codigo == null) {
+    try {
+      await sessao.recarregarConta();
+      conta = sessao.conta!;
+    } on ApiException catch (e) {
+      if (context.mounted) mostrarAviso(context, e.mensagem, erro: true);
+      return;
+    }
+  }
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setStateDialogo) {
+        final c = sessao.conta!;
+        final codigo = c.escritorio.codigo ?? '';
+        final legivel = codigo.length == 8
+            ? '${codigo.substring(0, 4)}-${codigo.substring(4)}'
+            : codigo;
+        final texto = [
+          '${c.nome} convidou você para o escritório "${c.escritorio.nome}" '
+              'no Digníssimo Estagiário.',
+          'Entre no app, abra Escritório > "Entrar com código" e digite: '
+              '$legivel',
+          if (sessao.servidor.startsWith('https://'))
+            '${sessao.servidor}/#/convite/$codigo',
+        ].join('\n\n');
+        return AlertDialog(
+          title: const Text('Convidar pessoas'),
+          content: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              IconButton(
-                tooltip: 'Enviar convite de novo',
-                icon: const Icon(Icons.send_outlined),
-                onPressed: () => _enviarConvite(c),
+              const Text(
+                'Quem tiver este código entra no escritório. Mande só para '
+                'quem você quer aqui.',
               ),
-              IconButton(
-                tooltip: 'Cancelar convite',
-                icon: const Icon(Icons.close),
-                onPressed: () => _fazer(() async {
-                  await _sessao.contaRepo.cancelarConvite(c.id);
-                  await _carregar();
-                }),
+              const SizedBox(height: 16),
+              Center(
+                child: SelectableText(
+                  legivel,
+                  key: const Key('convite-codigo'),
+                  style: Theme.of(ctx).textTheme.headlineMedium
+                      ?.copyWith(letterSpacing: 3, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  FilledButton.icon(
+                    key: const Key('convite-copiar'),
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: codigo));
+                      if (ctx.mounted) {
+                        mostrarAviso(ctx, 'Copiei o código, chefe.');
+                      }
+                    },
+                    icon: const Icon(Icons.copy),
+                    label: const Text('Copiar código'),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('convite-enviar'),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      compartilharTexto(
+                        context,
+                        texto,
+                        assunto:
+                            'Convite para o escritório ${c.escritorio.nome}',
+                        titulo: 'Enviar convite',
+                        avisoCopia: 'Copiei o convite, chefe.',
+                      );
+                    },
+                    icon: const Icon(Icons.send_outlined),
+                    label: const Text('Enviar'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            if (c.dono)
+              TextButton(
+                key: const Key('convite-novo-codigo'),
+                onPressed: () async {
+                  try {
+                    sessao.definirConta(await sessao.contaRepo.novoCodigo());
+                    setStateDialogo(() {});
+                  } on ApiException catch (e) {
+                    if (ctx.mounted) mostrarAviso(ctx, e.mensagem, erro: true);
+                  }
+                },
+                child: const Text('Gerar novo código'),
+              ),
+            FilledButton.tonal(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Pronto'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+/// "Adicionar meus advogados": marca quais dos advogados que a pessoa
+/// monitora entram no escritório aberto. [aposEntrar] muda o texto (logo
+/// depois de entrar com um código).
+Future<void> escolherMeusAdvogados(
+  BuildContext context, {
+  bool aposEntrar = false,
+}) async {
+  final sessao = context.read<SessaoController>();
+  final conta = sessao.conta;
+  if (conta == null || conta.escritorio.individual) return;
+  final jaNoEscritorio = {
+    for (final a in conta.escritorio.advogados) a.perfilId,
+  };
+  final livres = [
+    for (final p in sessao.perfisMonitorados)
+      if (!jaNoEscritorio.contains(p.id)) p,
+  ];
+  if (aposEntrar && livres.isEmpty) return;
+  final marcados = <int>{
+    if (aposEntrar)
+      for (final p in livres)
+        if (p.id == conta.perfilId) p.id,
+  };
+  final escolha = await showDialog<Object>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setStateDialogo) => AlertDialog(
+        title: Text(
+          aposEntrar
+              ? 'Quer pôr seus advogados em ${conta.escritorio.nome}?'
+              : 'Adicionar meus advogados',
+        ),
+        content: SizedBox(
+          width: 420,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Text(
+                livres.isEmpty
+                    ? 'Todos os advogados que você monitora já estão neste '
+                          'escritório.'
+                    : 'Os colegas passam a ver as publicações e anotações '
+                          'dos advogados marcados.',
+              ),
+              const SizedBox(height: 8),
+              for (final Perfil p in livres)
+                CheckboxListTile(
+                  key: ValueKey('meu-advogado-${p.id}'),
+                  contentPadding: EdgeInsets.zero,
+                  value: marcados.contains(p.id),
+                  onChanged: (v) => setStateDialogo(
+                    () =>
+                        v == true ? marcados.add(p.id) : marcados.remove(p.id),
+                  ),
+                  title: Text(
+                    p.id == conta.perfilId ? '${p.nome} (você)' : p.nome,
+                  ),
+                  subtitle: p.oab.isEmpty ? null : Text('OAB ${p.oab}'),
+                ),
+              TextButton.icon(
+                key: const Key('meus-advogados-monitorar'),
+                onPressed: () => Navigator.pop(ctx, 'novo'),
+                icon: const Icon(Icons.person_add_alt_outlined),
+                label: const Text('Monitorar advogado'),
               ),
             ],
           ),
         ),
-    ];
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(aposEntrar ? 'Agora não' : 'Cancelar'),
+          ),
+          FilledButton(
+            key: const Key('meus-advogados-ok'),
+            onPressed: marcados.isEmpty
+                ? null
+                : () => Navigator.pop(ctx, marcados.toList()),
+            child: const Text('Adicionar'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (!context.mounted) return;
+  if (escolha == 'novo') {
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const PerfilFormPage()));
+    return;
   }
+  if (escolha is! List<int>) return;
+  try {
+    sessao.definirConta(await sessao.contaRepo.adicionarAdvogados(escolha));
+    await sessao.recarregarPerfis();
+    if (context.mounted) {
+      mostrarAviso(
+        context,
+        escolha.length == 1
+            ? 'Advogado adicionado ao escritório.'
+            : '${escolha.length} advogados adicionados ao escritório.',
+      );
+    }
+  } on ApiException catch (e) {
+    if (context.mounted) mostrarAviso(context, e.mensagem, erro: true);
+  }
+}
+
+/// Caixa com um campo de texto (nome do escritório etc.).
+Future<String?> pedirTexto(
+  BuildContext context, {
+  required String titulo,
+  required String rotulo,
+  String inicial = '',
+  String? ajuda,
+  String botao = 'Salvar',
+}) {
+  final ctl = TextEditingController(text: inicial);
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(titulo),
+      content: TextField(
+        key: const Key('escritorio-texto'),
+        controller: ctl,
+        autofocus: true,
+        decoration: InputDecoration(
+          labelText: rotulo,
+          helperText: ajuda,
+          helperMaxLines: 3,
+          border: const OutlineInputBorder(),
+        ),
+        onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          key: const Key('escritorio-texto-ok'),
+          onPressed: () => Navigator.pop(ctx, ctl.text.trim()),
+          child: Text(botao),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Titulo extends StatelessWidget {
@@ -483,12 +811,11 @@ class _Titulo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
     child: Text(
       texto,
-      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-        color: Theme.of(context).colorScheme.primary,
-      ),
+      style: Theme.of(context).textTheme.titleSmall
+          ?.copyWith(color: Theme.of(context).colorScheme.primary),
     ),
   );
 }

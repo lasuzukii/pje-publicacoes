@@ -131,7 +131,7 @@ void main() {
 
     testWidgets('modo escuro e letra maior no Perfil', (tester) async {
       final sessao = await montarApp(tester);
-      await irPara(tester, 'Perfil');
+      await irPara(tester, 'Configurações');
       await abrirAbaDoPerfil(tester, 'perfil-aba-personalizacao');
       final rolagem = find
           .descendant(

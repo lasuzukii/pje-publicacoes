@@ -181,6 +181,15 @@ CREATE TABLE IF NOT EXISTS notificacoes (   -- avisos para a pessoa: hoje, menç
 );
 CREATE INDEX IF NOT EXISTS idx_notificacoes_usuario ON notificacoes(usuario_id, lida_em);
 
+CREATE TABLE IF NOT EXISTS escritorio_perfis (   -- v1.5: advogados (perfis) que a pessoa pôs num escritório
+    escritorio_id INTEGER NOT NULL REFERENCES escritorios(id) ON DELETE CASCADE,
+    perfil_id INTEGER NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,
+    adicionado_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+    adicionado_em TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (escritorio_id, perfil_id)
+);
+CREATE INDEX IF NOT EXISTS idx_escritorio_perfis_perfil ON escritorio_perfis(perfil_id);
+
 CREATE TABLE IF NOT EXISTS migracoes (nome TEXT PRIMARY KEY, feita_em TEXT NOT NULL);  -- passos que rodam uma vez só
 
 CREATE TABLE IF NOT EXISTS execucoes_perfil (   -- resumo automático já rodou para o perfil neste dia
@@ -274,6 +283,17 @@ def _migrar(conn: sqlite3.Connection) -> None:
     conn.execute(  # v1.4: cada pessoa passa a ter a lista dos seus escritórios
         "INSERT OR IGNORE INTO participacoes (usuario_id, escritorio_id, papel, perfil_id)"
         " SELECT id, escritorio_id, papel, perfil_id FROM usuarios")
+    # v1.5: cada advogado monitorado é de uma pessoa (perfis.usuario_id) e entra nos escritórios pela
+    # tabela escritorio_perfis; o escritório ganha um código de convite (quem tiver o código entra)
+    if "usuario_id" not in colunas:
+        conn.execute("ALTER TABLE perfis ADD COLUMN usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_perfis_usuario ON perfis(usuario_id)")
+    col_esc = {r["name"] for r in conn.execute("PRAGMA table_info(escritorios)")}
+    if "codigo" not in col_esc:
+        conn.execute("ALTER TABLE escritorios ADD COLUMN codigo TEXT")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_escritorios_codigo ON escritorios(codigo)"
+                 " WHERE codigo IS NOT NULL")
+    _uma_vez(conn, "advogados_da_conta", _advogados_da_conta)
     if "estagiario" in colunas:  # versão com personagens fixos: converte e remove o campo antigo
         for antigo, (nome, icone, cor) in MIGRACAO.items():
             conn.execute(
@@ -288,6 +308,24 @@ def _uma_vez(conn: sqlite3.Connection, nome: str, passo) -> None:
         return
     passo(conn)
     conn.execute("INSERT INTO migracoes (nome, feita_em) VALUES (?, datetime('now'))", (nome,))
+
+
+def _advogados_da_conta(conn: sqlite3.Connection) -> None:
+    """Dono de cada perfil: quem disse "sou eu" nele; senão, quem administra o escritório do perfil. Perfis de
+    escritórios de verdade (não individuais) ficam ligados a eles. Perfis sem escritório (criados com a chave)
+    continuam sem dono."""
+    conn.execute(
+        "UPDATE perfis SET usuario_id = COALESCE("
+        " (SELECT pa.usuario_id FROM participacoes pa WHERE pa.perfil_id = perfis.id ORDER BY pa.papel = 'membro'"
+        "  LIMIT 1),"
+        " (SELECT u.id FROM usuarios u WHERE u.perfil_id = perfis.id LIMIT 1),"
+        " (SELECT pa.usuario_id FROM participacoes pa WHERE pa.escritorio_id = perfis.escritorio_id"
+        "  AND pa.papel = 'dono' ORDER BY pa.usuario_id LIMIT 1))"
+        " WHERE usuario_id IS NULL AND escritorio_id IS NOT NULL")
+    conn.execute(
+        "INSERT OR IGNORE INTO escritorio_perfis (escritorio_id, perfil_id, adicionado_por)"
+        " SELECT p.escritorio_id, p.id, p.usuario_id FROM perfis p JOIN escritorios e ON e.id = p.escritorio_id"
+        " WHERE e.tipo = 'escritorio'")
 
 
 def _nota_vira_anotacao(conn: sqlite3.Connection) -> None:

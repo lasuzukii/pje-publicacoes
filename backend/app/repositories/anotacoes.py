@@ -4,6 +4,8 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
+from ..contexto import escritorio_aberto
+
 
 def _anexo(r: sqlite3.Row) -> dict[str, Any]:
     return {"id": r["id"], "nome": r["nome"], "tipo": r["tipo"], "tamanho": r["tamanho"], "criado_em": r["criado_em"],
@@ -11,13 +13,21 @@ def _anexo(r: sqlite3.Row) -> dict[str, Any]:
 
 
 def perfis_do_escritorio(conn: sqlite3.Connection, perfil_id: int) -> list[int]:
-    """Perfis que dividem anotações com este: os do mesmo escritório (ele primeiro). Sem escritório, só ele."""
-    esc = conn.execute("SELECT escritorio_id FROM perfis WHERE id=?", (perfil_id,)).fetchone()
-    if esc is None or esc[0] is None:
-        return [perfil_id]
-    outros = [r[0] for r in conn.execute(
-        "SELECT id FROM perfis WHERE escritorio_id=? AND id<>? ORDER BY id", (esc[0], perfil_id))]
-    return [perfil_id, *outros]
+    """Perfis que dividem anotações com este (ele primeiro): os advogados ligados ao escritório aberto de quem
+    pergunta, se este estiver nele. Sem escritório aberto (administração), os de todos os escritórios dele."""
+    esc = escritorio_aberto.get()
+    if esc is not None:
+        if conn.execute("SELECT 1 FROM escritorio_perfis WHERE escritorio_id=? AND perfil_id=?",
+                        (esc, perfil_id)).fetchone() is None:
+            return [perfil_id]
+        linhas = conn.execute("SELECT perfil_id FROM escritorio_perfis WHERE escritorio_id=? AND perfil_id<>?"
+                              " ORDER BY perfil_id", (esc, perfil_id))
+    else:
+        linhas = conn.execute(
+            "SELECT DISTINCT b.perfil_id FROM escritorio_perfis a JOIN escritorio_perfis b"
+            " ON b.escritorio_id = a.escritorio_id WHERE a.perfil_id=? AND b.perfil_id<>? ORDER BY b.perfil_id",
+            (perfil_id, perfil_id))
+    return [perfil_id, *(r[0] for r in linhas)]
 
 
 def anotacoes_de(conn: sqlite3.Connection, perfil_ids: int | list[int], pub_ids: list[int]

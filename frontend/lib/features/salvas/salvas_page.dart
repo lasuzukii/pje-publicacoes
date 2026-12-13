@@ -12,6 +12,7 @@ import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/salvar.dart';
 import '../sessao/sessao_controller.dart';
 import 'lista_filtrada_page.dart';
+import '../../shared/widgets/seletor_advogado.dart';
 
 /// Aba "Salvas": pastas (com cor e contagem), todas as salvas e as sem pasta.
 class SalvasPage extends StatefulWidget {
@@ -292,6 +293,7 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Salvas'),
+        bottom: const BarraAdvogado(),
         actions: const [BotaoAjuda(falas: Ajudas.salvas)],
       ),
       body: corpo,

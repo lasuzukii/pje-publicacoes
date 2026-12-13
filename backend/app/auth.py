@@ -17,6 +17,7 @@ from fastapi import Depends, Request
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 
 from . import repositories as repo
+from .contexto import escritorio_aberto
 from .db import conectar, fechar_ao_fim
 from .deps import erro, nao_encontrado
 
@@ -125,7 +126,14 @@ def ator_atual(
     perfil_id = request.path_params.get("perfil_id") or request.query_params.get("perfil_id")
     if perfil_id and str(perfil_id).isdigit() and ator.usuario is not None:
         with fechar_ao_fim(conectar(request.app.state.config.db_path)) as conn:
-            if not repo.perfil_do_escritorio(conn, int(perfil_id), ator.escritorio_id):
+            if not repo.pode_ver_perfil(conn, int(perfil_id), ator.usuario):
                 raise nao_encontrado("Perfil")
     request.state.ator = ator
+    return ator
+
+
+async def contexto_da_pessoa(ator: Ator = Depends(ator_atual)) -> Ator:
+    """Guarda o escritório aberto para o SQL das anotações e da pesquisa no escritório. Assíncrona de
+    propósito: roda na tarefa da requisição, e a rota (em outra thread) recebe uma cópia do contexto."""
+    escritorio_aberto.set(ator.escritorio_id)
     return ator

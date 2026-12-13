@@ -30,6 +30,7 @@ class ShellPage extends StatefulWidget {
 class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   int _indice = 0;
   int _pedidoVisto = 0;
+  int _pedidoConfigVisto = 0;
   static const _indiceBusca = 3;
 
   static const _paginas = [
@@ -128,7 +129,11 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
     }
 
     final destinos = <(Widget, Widget, String)>[
-      (const Icon(Icons.today_outlined), const Icon(Icons.today), 'Últimas 24h'),
+      (
+        const Icon(Icons.today_outlined),
+        const Icon(Icons.today),
+        'Últimas 24h',
+      ),
       (iconePublicacoes(false), iconePublicacoes(true), 'Buscar'),
       (
         const Icon(Icons.bookmarks_outlined),
@@ -146,9 +151,18 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
           _iconeEscritorio(true, sessao.notificacoesNaoLidas),
           'Escritório',
         ),
-      (const Icon(Icons.person_outline), const Icon(Icons.person), 'Perfil'),
+      (
+        const Icon(Icons.settings_outlined),
+        const Icon(Icons.settings),
+        'Configurações',
+      ),
     ];
     final paginas = sessao.logado ? _paginasComConta : _paginas;
+    // "Gerenciar advogados" no seletor do topo: vai para Configurações.
+    if (sessao.pedidoConfiguracoes != _pedidoConfigVisto) {
+      _pedidoConfigVisto = sessao.pedidoConfiguracoes;
+      _indice = paginas.length - 1;
+    }
     if (_indice >= paginas.length) _indice = paginas.length - 1;
 
     final conteudo = Column(
@@ -212,9 +226,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
 
 /// Escritório, com o número de menções ainda não vistas.
 Widget _iconeEscritorio(bool selecionado, int naoLidas) {
-  final icone = Icon(
-    selecionado ? Icons.apartment : Icons.apartment_outlined,
-  );
+  final icone = Icon(selecionado ? Icons.apartment : Icons.apartment_outlined);
   if (naoLidas == 0) return icone;
   return Badge(
     key: const Key('selo-notificacoes'),

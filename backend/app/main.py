@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .auth import ator_atual, verificador_padrao
+from .auth import contexto_da_pessoa, verificador_padrao
 from .config import CHAVE_PADRAO, VERSAO, Config, carregar_config
 from .db import iniciar_banco
 from .pje_client import PjeClient, PjeErro, criar_cliente
@@ -77,7 +77,7 @@ def criar_app(
         )
 
     app.include_router(sistema.router, prefix="/api")
-    protegido = [Depends(ator_atual)]
+    protegido = [Depends(contexto_da_pessoa)]
     for modulo in (conta, perfis, publicacoes, pastas, anexos, anotacoes, busca, email):
         app.include_router(modulo.router, prefix="/api", dependencies=protegido)
     return app
