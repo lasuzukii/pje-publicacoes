@@ -536,7 +536,7 @@ void main() {
     await tester.pumpAndSettle();
     final noFiltro = find.byKey(const Key('filtro-advogado'));
     expect(
-      find.descendant(of: noFiltro, matching: find.byType(ChoiceChip)),
+      find.descendant(of: noFiltro, matching: find.byType(FilterChip)),
       findsNWidgets(3), // Todos, eu e o Carlos
     );
     expect(find.byKey(ValueKey('advogado-${repetido.id}')), findsNothing);
@@ -586,11 +586,11 @@ Future<void> _escolherAdvogado(WidgetTester tester, Key chave) async {
   Finder nome(String t) =>
       find.descendant(of: noFiltro, matching: find.text(t));
   expect(nome('Todos'), findsOneWidget);
-  expect(
-    find.descendant(of: noFiltro, matching: find.textContaining('(eu)')),
-    findsOneWidget,
-  );
+  expect(find.byKey(const Key('advogado-eu')), findsOneWidget);
   expect(nome('Carlos Pereira'), findsOneWidget);
+  // vários podem ficar marcados: começa do "Todos" e marca só este
+  await tester.tap(find.byKey(const Key('advogado-todos')));
+  await tester.pumpAndSettle();
   await tester.tap(find.byKey(chave));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('filtro-aplicar')));

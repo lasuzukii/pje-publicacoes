@@ -454,6 +454,11 @@ def test_advogado_todos_junta_os_advogados_da_conta(app_factory):
         pj = _perfil(c, JOAO, "João Lima", "654321")
         r = c.get(f"/api/perfis/{p1['id']}/publicacoes", params={"todos_meus": "true"}, headers=MARIA).json()
         assert pj["id"] not in {i["perfil_id"] for i in r["itens"]}
+        # só alguns dos meus advogados (filtro com mais de um)
+        r = c.get(f"/api/perfis/{p1['id']}/publicacoes",
+                  params={"todos_meus": "true", "advogados": str(p2["id"]), "itens_por_pagina": 100},
+                  headers=MARIA).json()
+        assert {i["perfil_id"] for i in r["itens"]} <= {p2["id"]}
 
 
 def test_estagiario_da_conta_vale_para_todos_os_advogados(app_factory):

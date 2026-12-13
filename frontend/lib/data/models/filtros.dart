@@ -88,7 +88,7 @@ class FiltroPublicacoes {
     if (escritorio) 'escritorio': true,
     if (advogados.isNotEmpty)
       'advogados': (advogados.toList()..sort()).join(','),
-    if (todosMeus && !escritorio && advogados.isEmpty) 'todos_meus': true,
+    if (todosMeus && !escritorio) 'todos_meus': true,
   };
 
   FiltroPublicacoes copyWith({

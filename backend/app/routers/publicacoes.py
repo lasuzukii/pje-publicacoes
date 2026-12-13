@@ -58,12 +58,16 @@ def publicacoes(
     ids_adv = [x.strip() for x in advogados.split(",") if x.strip()]
     if any(not x.isdigit() for x in ids_adv):
         raise invalido("advogados: use ids de perfil separados por vírgula.")
+    ids = [int(x) for x in ids_adv]
+    meus = repo.ids_dos_meus_perfis(conn, ator.usuario, perfil_id) if todos_meus else None
+    if meus is not None and ids and not escritorio:  # só alguns dos meus advogados
+        meus = [m for m in meus if m in ids] or [perfil_id]
+        ids = []
     return repo.buscar_publicacoes(
         conn, perfil_id, q=q, inicio=inicio.isoformat() if inicio else None, fim=fim.isoformat() if fim else None,
         tribunal=tribunal, somente_nao_lidas=somente_nao_lidas, somente_favoritas=somente_favoritas,
         pasta_id=pasta_id, sem_pasta=sem_pasta, categorias=ler_categorias(categoria), autor_id=autor_id, ordem=ordem,
-        escritorio=escritorio, advogados=[int(x) for x in ids_adv] or None,
-        meus=repo.ids_dos_meus_perfis(conn, ator.usuario, perfil_id) if todos_meus else None,
+        escritorio=escritorio, advogados=ids or None, meus=meus,
         hoje=estado.relogio.hoje().isoformat(),
         pagina=pagina, itens_por_pagina=itens_por_pagina,
     )

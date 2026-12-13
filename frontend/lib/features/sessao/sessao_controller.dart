@@ -939,7 +939,7 @@ class SessaoController extends ChangeNotifier {
 
   /// Nome do advogado de um item da lista "Todos os advogados".
   String? advogadoDoItem(Publicacao p) {
-    if (!todosOsAdvogados || p.perfilId == null) return null;
+    if (p.perfilId == null || perfisMonitorados.length < 2) return null;
     for (final x in _perfis) {
       if (x.id == p.perfilId) return x.nome;
     }

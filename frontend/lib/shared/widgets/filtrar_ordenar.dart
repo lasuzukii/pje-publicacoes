@@ -137,6 +137,20 @@ class EscolhaAdvogado {
   final ValueChanged<int?> aoEscolher;
 }
 
+/// Escolha de um ou mais advogados na janela "Filtrar" (vazio = todos).
+class EscolhaAdvogados {
+  const EscolhaAdvogados({
+    required this.opcoes,
+    required this.escolhidos,
+    required this.aoEscolher,
+  });
+  final List<OpcaoAdvogado> opcoes;
+  final Set<int> escolhidos;
+
+  /// Chamado ao tocar em "Mostrar resultados".
+  final ValueChanged<Set<int>> aoEscolher;
+}
+
 /// Janela "Filtrar": escritório (quem está em mais de um), advogado (em
 /// escritório), categorias, período,
 /// tribunal e não lidas.
@@ -147,7 +161,7 @@ Future<FiltroPublicacoes?> abrirFiltrar(
   FiltroPublicacoes atual, {
   bool semTribunalEPeriodo = false,
   bool mostrarNaoLidas = true,
-  EscolhaAdvogado? advogado,
+  EscolhaAdvogados? advogado,
   EscolhaAdvogado? escritorio,
 }) => showModalBottomSheet<FiltroPublicacoes>(
   context: context,
@@ -174,7 +188,7 @@ class _JanelaFiltrar extends StatefulWidget {
   final FiltroPublicacoes atual;
   final bool semTribunalEPeriodo;
   final bool mostrarNaoLidas;
-  final EscolhaAdvogado? advogado;
+  final EscolhaAdvogados? advogado;
 
   /// Escritório aberto (sempre um; não sai no "Limpar").
   final EscolhaAdvogado? escritorio;
@@ -185,7 +199,7 @@ class _JanelaFiltrar extends StatefulWidget {
 
 class _JanelaFiltrarState extends State<_JanelaFiltrar> {
   late FiltroPublicacoes _f = widget.atual;
-  late int? _advogado = widget.advogado?.escolhido;
+  late Set<int> _advogados = {...?widget.advogado?.escolhidos};
   late int? _escritorio = widget.escritorio?.escolhido;
 
   Future<void> _periodo() async {
@@ -201,7 +215,7 @@ class _JanelaFiltrarState extends State<_JanelaFiltrar> {
   }
 
   void _limpar() => setState(() {
-    _advogado = null;
+    _advogados = {};
     _f = FiltroPublicacoes(
       q: _f.q,
       ordem: _f.ordem,
@@ -213,7 +227,7 @@ class _JanelaFiltrarState extends State<_JanelaFiltrar> {
   void _aplicar() {
     widget.escritorio?.aoEscolher(_escritorio);
     widget.advogado?.aoEscolher(
-      _escritorio == widget.escritorio?.escolhido ? _advogado : null,
+      _escritorio == widget.escritorio?.escolhido ? _advogados : {},
     );
     Navigator.pop(context, _f);
   }
@@ -259,20 +273,44 @@ class _JanelaFiltrarState extends State<_JanelaFiltrar> {
                   ],
                   if (widget.advogado case final a?
                       when _escritorio == widget.escritorio?.escolhido) ...[
-                    Text('Advogado', style: tema.textTheme.titleSmall),
+                    Text('Advogados', style: tema.textTheme.titleSmall),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Escolha um, vários ou todos.',
+                      style: tema.textTheme.bodySmall,
+                    ),
                     const SizedBox(height: 8),
                     Wrap(
                       key: const Key('filtro-advogado'),
                       spacing: 8,
                       runSpacing: 8,
                       children: [
+                        FilterChip(
+                          key: const Key('advogado-todos'),
+                          label: const Text('Todos'),
+                          selected: _advogados.isEmpty,
+                          onSelected: (_) => setState(() => _advogados = {}),
+                        ),
                         for (final o in a.opcoes)
-                          ChoiceChip(
-                            key: o.chave,
-                            label: Text(o.nome),
-                            selected: _advogado == o.id,
-                            onSelected: (_) => setState(() => _advogado = o.id),
-                          ),
+                          if (o.id case final id?)
+                            FilterChip(
+                              key: o.chave,
+                              label: Text(o.nome),
+                              selected: _advogados.contains(id),
+                              onSelected: (sim) => setState(() {
+                                _advogados = {..._advogados};
+                                sim
+                                    ? _advogados.add(id)
+                                    : _advogados.remove(id);
+                                // todos marcados um a um = "Todos"
+                                if (_advogados.length ==
+                                    a.opcoes
+                                        .where((x) => x.id != null)
+                                        .length) {
+                                  _advogados = {};
+                                }
+                              }),
+                            ),
                       ],
                     ),
                     const SizedBox(height: 16),
