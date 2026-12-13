@@ -87,7 +87,7 @@ class _PainelAnotacoesState extends State<PainelAnotacoes> {
     Future<void> Function(int perfilId) acao, {
     String? aviso,
   }) async {
-    final id = _sessao.perfilOuNulo?.id;
+    final id = _p.perfilId ?? _sessao.perfilOuNulo?.id;
     if (id == null || _ocupado) return false;
     setState(() => _ocupado = true);
     try {

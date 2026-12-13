@@ -36,7 +36,7 @@ class Agendador:
             resultado = self.tarefa(conn)
         if resultado:
             log.info("Resumo diário: %s", resultado)
-        if any(str(v).startswith("erro") for v in resultado.values()):
+        if resultado and all(str(v).startswith("erro") for v in resultado.values()):
             self._nao_antes_de = agora_ts + self.ESPERA_APOS_FALHA
         return bool(resultado)
 

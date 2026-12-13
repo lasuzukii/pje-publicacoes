@@ -83,6 +83,27 @@ def ultimas_24h(conn: sqlite3.Connection, relogio: Relogio, perfil_id: int) -> d
     }
 
 
+def ultimas_24h_de_varios(conn: sqlite3.Connection, relogio: Relogio, perfis: list[int]) -> dict[str, Any]:
+    """Últimas 24h de vários advogados juntas (o primeiro manda quando a publicação é de mais de um)."""
+    vistos: dict[int, dict[str, Any]] = {}
+    for pid in perfis:
+        for p in ultimas_24h(conn, relogio, pid)["publicacoes"]:
+            if p["id"] not in vistos:
+                vistos[p["id"]] = {**p, "perfil_id": pid}
+    pubs = sorted(vistos.values(), key=lambda p: (p["data_disponibilizacao"], p["id"]), reverse=True)
+    return {
+        "perfil_id": perfis[0],
+        "data": relogio.agora().date().isoformat(),
+        "total": len(pubs),
+        "novas": sum(1 for p in pubs if not p["lida"]),
+        "gerado_em": relogio.agora().isoformat(),
+        "enviado_email_em": None,
+        "ultimas_24h": True,
+        "todos_meus": True,
+        "publicacoes": pubs,
+    }
+
+
 def assunto_email(n: int, m: int) -> str:
     if n == 0:
         return "Chefe, nada novo hoje"
@@ -104,25 +125,17 @@ def texto_prazo(pr: dict) -> str:
     return pr["rotulo"]
 
 
-def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any], app_url: str = "") -> tuple[str, str, str, str]:
-    """Devolve (remetente, assunto, texto, html) na voz do estagiário escolhido."""
-    e = estagiarios.do_perfil(perfil)
+AVISO_24H = ("Aqui estão as publicações que chegaram nas 24 horas antes deste aviso, "
+             "contadas a partir do horário em que ele foi enviado.")
+RODAPE = "Os prazos e audiências são encontrados automaticamente no texto; confira a publicação original."
+
+
+def _itens(e: Any, pubs: list[dict[str, Any]], app_url: str) -> tuple[list[str], list[str], int]:
+    """Linhas de texto, blocos HTML e quantas têm prazo ou audiência."""
     esc = html.escape
-    data_br = "/".join(reversed(resumo["data"].split("-")))
-    pubs = resumo["publicacoes"]
     prazos = [_prazo(p) for p in pubs]
-    n, m = len(pubs), sum(1 for pr in prazos if pr)
-    assunto = assunto_email(n, m)
-    nome = estagiarios.primeiro_nome(perfil.get("nome", ""))
-    tratamento = "doutora" if perfil.get("tratamento") == "doutora" else "doutor"
-    ola = f"Olá, {tratamento} {nome}!" if nome else f"Olá, {tratamento}!"
-    if n == 0:
-        abertura = f"{ola} Conferi o Diário de hoje ({data_br}) e não saiu nada novo para o senhor(a)."
-    else:
-        abertura = (f"{ola} Separei {n} publicaç{'ão' if n == 1 else 'ões'} de hoje ({data_br})"
-                    + (f", {m} com prazo ou audiência." if m else "."))
-    linhas = [abertura, ""]
-    blocos = []
+    linhas: list[str] = []
+    blocos: list[str] = []
     for p, pr in zip(pubs, prazos, strict=True):
         # só título, prazo, classe e os links (sem trecho do texto, pedido da Laura)
         cat = estagiarios.CATEGORIAS[p.get("categoria") or estagiarios.categoria(p.get("tipo_comunicacao", ""))]
@@ -146,20 +159,82 @@ def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any], app_url: str = "
             + (f"<div>{botoes}</div>" if botoes else "")
             + "</div>"
         )
-    linhas += [f"Respeitosamente, {e.seu_estagiario}", "",
-               "Os prazos e audiências são encontrados automaticamente no texto; confira a publicação original.",
-               "Fonte: Comunica PJe / DJEN."]
-    data_extenso = estagiarios.data_por_extenso(date.fromisoformat(resumo["data"]))
+    return linhas, blocos, sum(1 for pr in prazos if pr)
+
+
+def _ola(perfil: dict[str, Any]) -> str:
+    nome = estagiarios.primeiro_nome(perfil.get("nome", ""))
+    tratamento = "doutora" if perfil.get("tratamento") == "doutora" else "doutor"
+    return f"Olá, {tratamento} {nome}!" if nome else f"Olá, {tratamento}!"
+
+
+def _montar(e: Any, assunto: str, abertura: str, data: str, linhas: list[str], miolo: str) -> tuple[str, str, str, str]:
+    esc = html.escape
+    linhas = [abertura, AVISO_24H, ""] + linhas + [
+        f"Respeitosamente, {e.seu_estagiario}", "", RODAPE, "Fonte: Comunica PJe / DJEN."]
+    data_extenso = estagiarios.data_por_extenso(date.fromisoformat(data))
     corpo_html = layout_email.moldura(e, (
         layout_email.cabecalho(e, e.titulo, f"Resumo de {data_extenso}")
         + "<div style='padding:16px'>"
         f"<p style='margin:0 0 6px;font-size:17px;font-weight:bold;color:{e.cor}'>{esc(assunto)}</p>"
-        f"<p style='margin:0 0 14px'>{esc(abertura)}</p>{''.join(blocos)}"
+        f"<p style='margin:0 0 6px'>{esc(abertura)}</p>"
+        f"<p style='margin:0 0 14px;color:#555;font-size:13px'>{esc(AVISO_24H)}</p>{miolo}"
         f"<p style='margin:18px 0 0'>Respeitosamente,<br><b>{esc(e.titulo)}</b></p>"
-        "<p style='color:#777;font-size:12px;margin-top:18px'>Os prazos e audiências são encontrados automaticamente "
-        "no texto; confira a publicação original. Fonte: Comunica PJe / DJEN.</p></div>"
+        f"<p style='color:#777;font-size:12px;margin-top:18px'>{esc(RODAPE)} Fonte: Comunica PJe / DJEN.</p></div>"
     ))
     return e.remetente, assunto, "\n".join(linhas), corpo_html
+
+
+def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any], app_url: str = "") -> tuple[str, str, str, str]:
+    """Devolve (remetente, assunto, texto, html) na voz do estagiário escolhido."""
+    e = estagiarios.do_perfil(perfil)
+    data_br = "/".join(reversed(resumo["data"].split("-")))
+    pubs = resumo["publicacoes"]
+    linhas, blocos, m = _itens(e, pubs, app_url)
+    n = len(pubs)
+    assunto = assunto_email(n, m)
+    ola = _ola(perfil)
+    if n == 0:
+        abertura = f"{ola} Conferi o Diário de hoje ({data_br}) e não saiu nada novo para o senhor(a)."
+    else:
+        abertura = (f"{ola} Separei {n} publicaç{'ão' if n == 1 else 'ões'} de hoje ({data_br})"
+                    + (f", {m} com prazo ou audiência." if m else "."))
+    return _montar(e, assunto, abertura, resumo["data"], linhas, "".join(blocos))
+
+
+def corpo_email_conta(itens: list[tuple[dict[str, Any], dict[str, Any]]], app_url: str = ""
+                      ) -> tuple[str, str, str, str]:
+    """Um e-mail só para a conta que monitora vários advogados, com o resumo de cada um."""
+    esc = html.escape
+    dono = itens[0][0]
+    e = estagiarios.do_perfil(dono)
+    data = itens[0][1]["data"]
+    data_br = "/".join(reversed(data.split("-")))
+    linhas: list[str] = []
+    miolo: list[str] = []
+    n_total = m_total = 0
+    for perfil, resumo in itens:
+        pubs = resumo["publicacoes"]
+        lin, b, m = _itens(e, pubs, app_url)
+        n_total += len(pubs)
+        m_total += m
+        oab = f" · OAB {perfil['oab_numero']}/{perfil['oab_uf']}" if perfil.get("oab_numero") else ""
+        cab = f"{perfil.get('nome', '')}{oab}"
+        qtd = "nada novo"
+        if pubs:
+            qtd = f"{len(pubs)} publicaç{'ão' if len(pubs) == 1 else 'ões'}"
+            qtd += f", {m} com prazo ou audiência" if m else ""
+        linhas += [f"== {cab}: {qtd} ==", ""] + lin
+        miolo.append(
+            f"<h3 style='margin:18px 0 8px;font-size:15px;color:{e.cor};"
+            "border-bottom:1px solid #ddd;padding-bottom:4px'>"
+            f"⚖ {esc(cab)} <span style='color:#777;font-weight:normal;font-size:13px'>· {esc(qtd)}</span></h3>"
+            + ("".join(b) if b else "<p style='color:#777;margin:0 0 12px'>Nada novo para este advogado.</p>")
+        )
+    assunto = assunto_email(n_total, m_total)
+    abertura = (f"{_ola(dono)} Conferi o Diário de hoje ({data_br}) para os {len(itens)} advogados que o senhor(a) "
+                f"acompanha. Separei o resumo de cada um abaixo.")
+    return _montar(e, assunto, abertura, data, linhas, "".join(miolo))
 
 
 def imagens_email(perfil: dict[str, Any]) -> dict[str, bytes]:
@@ -199,15 +274,22 @@ def perfis_pendentes(conn: sqlite3.Connection, relogio: Relogio) -> list[dict[st
     ]
 
 
+def preparar_resumo_perfil(
+    conn: sqlite3.Connection, cliente: PjeClient, relogio: Relogio, perfil: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Sincroniza e gera o resumo (tudo desde o último e-mail), sem enviar."""
+    hoje = relogio.hoje()
+    sincronizar_perfil(conn, cliente, relogio, perfil, DIAS_SINCRONIZACAO_DIARIA)
+    perfil = repo.obter_perfil(conn, perfil["id"]) or perfil
+    return perfil, gerar_resumo(conn, relogio, perfil["id"], hoje, desde=perfil.get("ultimo_email_em"))
+
+
 def rodar_resumo_perfil(
     conn: sqlite3.Connection, cfg: Config, cliente: PjeClient, relogio: Relogio, enviador: Enviador,
     perfil: dict[str, Any],
 ) -> str:
     """Sincroniza, gera o resumo (tudo desde o último e-mail) e envia. Devolve o status."""
-    hoje = relogio.hoje()
-    sincronizar_perfil(conn, cliente, relogio, perfil, DIAS_SINCRONIZACAO_DIARIA)
-    perfil = repo.obter_perfil(conn, perfil["id"]) or perfil
-    resumo = gerar_resumo(conn, relogio, perfil["id"], hoje, desde=perfil.get("ultimo_email_em"))
+    perfil, resumo = preparar_resumo_perfil(conn, cliente, relogio, perfil)
     status = "ok"
     if resumo["enviado_email_em"] is None:
         try:
@@ -216,8 +298,56 @@ def rodar_resumo_perfil(
         except Exception:  # noqa: BLE001
             log.exception("Falha ao enviar e-mail do perfil %s", perfil["id"])
             status = "ok_sem_email"
-    repo.registrar_execucao_perfil(conn, perfil["id"], hoje.isoformat(), relogio.agora_iso())
+    repo.registrar_execucao_perfil(conn, perfil["id"], relogio.hoje().isoformat(), relogio.agora_iso())
     return status
+
+
+def rodar_resumo_conta(
+    conn: sqlite3.Connection, cfg: Config, cliente: PjeClient, relogio: Relogio, enviador: Enviador,
+    perfis: list[dict[str, Any]],
+) -> dict[int, str]:
+    """Vários advogados da mesma conta e do mesmo e-mail: um e-mail só, com o resumo de cada um."""
+    resultado: dict[int, str] = {}
+    itens: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    hoje = relogio.hoje().isoformat()
+    for perfil in perfis:
+        try:
+            p, r = preparar_resumo_perfil(conn, cliente, relogio, perfil)
+            itens.append((p, r))
+            resultado[perfil["id"]] = "ok"
+        except Exception as e:  # noqa: BLE001
+            log.exception("Falha no resumo do perfil %s", perfil["id"])
+            resultado[perfil["id"]] = f"erro: {e}"
+    pendentes = [(p, r) for p, r in itens if r["enviado_email_em"] is None]
+    if pendentes and cfg.smtp_ativo:
+        try:
+            remetente, assunto, texto, corpo_html = corpo_email_conta(pendentes, cfg.app_url)
+            enviador(cfg, pendentes[0][0]["email"], assunto, texto, corpo_html, remetente=remetente,
+                     imagens=imagens_email(pendentes[0][0]))
+            agora = relogio.agora_iso()
+            for p, r in pendentes:
+                repo.marcar_resumo_enviado(conn, p["id"], r["data"], agora)
+                repo.marcar_email_enviado(conn, p["id"], agora)
+                resultado[p["id"]] = "ok_email"
+        except Exception:  # noqa: BLE001
+            log.exception("Falha ao enviar o e-mail da conta")
+            for p, _ in pendentes:
+                resultado[p["id"]] = "ok_sem_email"
+    for p, _ in itens:
+        repo.registrar_execucao_perfil(conn, p["id"], hoje, relogio.agora_iso())
+    return resultado
+
+
+def _grupos_por_conta(perfis: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """Junta os advogados da mesma conta que recebem e-mail no mesmo endereço."""
+    grupos: dict[Any, list[dict[str, Any]]] = {}
+    for p in perfis:
+        if p.get("usuario_id") and p.get("receber_email") and p.get("email"):
+            chave: Any = (p["usuario_id"], p["email"].strip().lower())
+        else:
+            chave = ("só", p["id"])
+        grupos.setdefault(chave, []).append(p)
+    return list(grupos.values())
 
 
 def limpeza_diaria(conn: sqlite3.Connection, relogio: Relogio) -> None:
@@ -238,7 +368,17 @@ def rodar_resumo_diario(
 ) -> dict[int, str]:
     """Roda o resumo dos perfis pendentes (cada um no seu horário). Falha de um não impede os outros."""
     resultado: dict[int, str] = {}
-    for perfil in perfis_pendentes(conn, relogio):
+    agora = relogio.agora()
+    hoje = agora.date().isoformat()
+    a_fazer = [p for p in repo.listar_perfis(conn) if not repo.execucao_perfil_feita(conn, p["id"], hoje)]
+    for grupo in _grupos_por_conta(a_fazer):
+        # a conta recebe tudo junto no horário do primeiro advogado dela
+        if not any((agora.hour, agora.minute) >= hora_do_perfil(p) for p in grupo):
+            continue
+        if len(grupo) > 1:
+            resultado.update(rodar_resumo_conta(conn, cfg, cliente, relogio, enviador, grupo))
+            continue
+        perfil = grupo[0]
         try:
             resultado[perfil["id"]] = rodar_resumo_perfil(conn, cfg, cliente, relogio, enviador, perfil)
         except Exception as e:  # noqa: BLE001

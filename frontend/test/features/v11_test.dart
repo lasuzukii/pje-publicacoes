@@ -282,7 +282,7 @@ void main() {
 
     testWidgets('ordenar publicações por prazo e por data', (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Publicações');
       await tester.tap(find.byKey(const Key('botao-ordenar')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('ordem-prazo')));
@@ -379,7 +379,7 @@ void main() {
       );
       expect(salvas.total, 0);
 
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Publicações');
       final antes = cartoes(tester);
       expect(antes, isNotEmpty);
       // Cada cartão tem a etiqueta da sua categoria.

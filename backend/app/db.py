@@ -294,6 +294,19 @@ def _migrar(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_escritorios_codigo ON escritorios(codigo)"
                  " WHERE codigo IS NOT NULL")
     _uma_vez(conn, "advogados_da_conta", _advogados_da_conta)
+    # v1.6: estagiário, cor e doutor/doutora passam a ser da conta; notificações separadas por escritório
+    col_usu = {r["name"] for r in conn.execute("PRAGMA table_info(usuarios)")}
+    for coluna in ("estagiario_nome", "estagiario_icone", "estagiario_cor", "tratamento"):
+        if coluna not in col_usu:
+            conn.execute(f"ALTER TABLE usuarios ADD COLUMN {coluna} TEXT")
+    if "foto" not in {r["name"] for r in conn.execute("PRAGMA table_info(perfis)")}:
+        conn.execute("ALTER TABLE perfis ADD COLUMN foto TEXT")  # foto do advogado (data: URL ou https)
+    col_pp = {r["name"] for r in conn.execute("PRAGMA table_info(perfil_publicacao)")}
+    if "prazo_data_editada" not in col_pp:  # data final do prazo corrigida pela pessoa (feriado etc.)
+        conn.execute("ALTER TABLE perfil_publicacao ADD COLUMN prazo_data_editada TEXT")
+    col_not = {r["name"] for r in conn.execute("PRAGMA table_info(notificacoes)")}
+    if "escritorio_id" not in col_not:  # avisos antigos ficam sem escritório e aparecem em todos
+        conn.execute("ALTER TABLE notificacoes ADD COLUMN escritorio_id INTEGER")
     if "estagiario" in colunas:  # versão com personagens fixos: converte e remove o campo antigo
         for antigo, (nome, icone, cor) in MIGRACAO.items():
             conn.execute(

@@ -10,6 +10,7 @@ import '../../core/formatos.dart';
 import '../../data/models/perfil.dart';
 import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/escolha_estagiario.dart';
+import '../../shared/widgets/foto_advogado.dart';
 import '../sessao/sessao_controller.dart';
 import 'perfil_form_page.dart';
 import '../conta/conta_page.dart';
@@ -153,7 +154,32 @@ class _PerfilPageState extends State<PerfilPage>
             children: [
               Row(
                 children: [
-                  Icon(Icons.balance, color: tema.colorScheme.primary),
+                  Tooltip(
+                    message: 'Mudar a foto',
+                    child: InkWell(
+                      key: const Key('perfil-foto'),
+                      customBorder: const CircleBorder(),
+                      onTap: () => escolherFotoDoAdvogado(context, perfil),
+                      child: Stack(
+                        children: [
+                          FotoAdvogado(perfil, raio: 28),
+                          Positioned(
+                            right: 0,
+                            bottom: 0,
+                            child: CircleAvatar(
+                              radius: 10,
+                              backgroundColor: tema.colorScheme.primary,
+                              child: Icon(
+                                Icons.photo_camera,
+                                size: 12,
+                                color: tema.colorScheme.onPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -279,9 +305,9 @@ class _PerfilPageState extends State<PerfilPage>
             ListTile(
               key: ValueKey('perfil-monitorado-${p.id}'),
               contentPadding: EdgeInsets.zero,
-              leading: const CircleAvatar(child: Icon(Icons.balance, size: 20)),
+              leading: FotoAdvogado(p),
               title: Text(
-                p.id == sessao.conta?.perfilId ? '${p.nome} (você)' : p.nome,
+                p.nome,
               ),
               subtitle: Text(
                 [

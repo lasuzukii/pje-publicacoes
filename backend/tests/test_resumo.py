@@ -312,3 +312,43 @@ def test_saudacao_doutora_e_contagem_de_salvas(client, perfil):
     assert client.put(base, json={"nome": perfil["nome"], "tratamento": "dr"}).status_code == 422
     client.patch(f"{base}/publicacoes/900001", json={"favorita": True})
     assert client.get(base).json()["salvas"] == 1
+
+
+def test_conta_com_varios_advogados_recebe_um_email_so(tmp_path, relogio):
+    from app.main import criar_app
+    from tests.conftest import make_config, token, verificador_teste
+
+    enviados = []
+    cfg = make_config(tmp_path, smtp_host="smtp.x", smtp_remetente="app@x.com")
+    env = lambda c, para, a, t, h, **kw: enviados.append((para, t, h))  # noqa: E731
+    app = criar_app(cfg, FixturesClient(), relogio, env, verificador=verificador_teste)
+    with TestClient(app, headers=token("s1", "ana@ex.com", "Ana")) as c:
+        assert c.post("/api/perfis", json={"nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP",
+                                           "email": "ana@ex.com"}).status_code == 201
+        assert c.post("/api/perfis", json={"nome": "Pedro Oliveira", "oab_numero": "654321", "oab_uf": "RJ",
+                                           "email": "ana@ex.com", "resumo_hora": "09:00"}).status_code == 201
+    relogio.momento = datetime(2026, 12, 10, 7, 0, tzinfo=relogio.tz)
+    conn = conectar(cfg.db_path)
+    res = resumo_srv.rodar_resumo_diario(conn, cfg, FixturesClient(), relogio, env)
+    assert len(res) == 2 and len(enviados) == 1  # os dois no horário do primeiro, num e-mail só
+    _, texto, html = enviados[0]
+    assert "Maria Souza" in texto and "Pedro Oliveira" in texto and "24 horas antes deste aviso" in texto
+    assert "Pedro Oliveira" in html
+    assert resumo_srv.rodar_resumo_diario(conn, cfg, FixturesClient(), relogio, env) == {}
+
+
+def test_data_final_do_prazo_editavel(client, perfil):
+    base = f"/api/perfis/{perfil['id']}/publicacoes"
+    itens = client.get(base, params={"itens_por_pagina": 100}).json()["itens"]
+    pub = next(i for i in itens if i["prazo"] and i["prazo"]["tipo"] == "prazo")
+    calculada = pub["prazo"]["data"]
+    r = client.patch(f"{base}/{pub['id']}", json={"prazo_data": "2030-01-07"})
+    assert r.status_code == 200
+    pr = r.json()["prazo"]
+    assert pr["data"] == "2030-01-07" and pr["editada"] and not pr["estimada"]
+    assert pr["data_calculada"] == calculada and pr["rotulo"] == pub["prazo"]["rotulo"]
+    # outras marcas não mexem na data
+    assert client.patch(f"{base}/{pub['id']}", json={"lida": True}).json()["prazo"]["data"] == "2030-01-07"
+    assert client.patch(f"{base}/{pub['id']}", json={"prazo_data": "x"}).status_code == 422
+    r = client.patch(f"{base}/{pub['id']}", json={"prazo_data": None})
+    assert r.json()["prazo"]["data"] == calculada and r.json()["prazo"]["editada"] is False

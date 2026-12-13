@@ -574,3 +574,14 @@ anotações umas das outras. Outra pessoa no mesmo aparelho entra com a própria
   escritório e Notificações lado a lado. Depois de entrar com código, o app pergunta quais advogados pôr lá.
 - Selo do cartão: "Você e +2" (ou "Ana Reis e +1"); ao passar o mouse, os nomes, um por linha.
 - Detalhe da publicação: "Marcar como não lida" à esquerda e **Anotações** na ponta direita.
+
+## v1.6: conta com vários advogados, prazo editável e notificações por escritório
+
+- **Estagiário, cor e doutor/doutora da conta.** `Conta` ganha `estagiario_nome`, `estagiario_icone`, `estagiario_cor` e `tratamento` (sem escolha ainda: os do 1º advogado da conta). `PUT /api/conta` aceita esses campos e copia para todos os advogados da conta; advogado novo já nasce com eles.
+- **"Advogado: Todos".** `GET /api/perfis/{id}/publicacoes?todos_meus=true` e `GET /api/perfis/{id}/resumo?ultimas_24h=true&todos_meus=true` trazem as publicações de todos os advogados da conta. Cada item vem com `perfil_id` (o advogado dele); as ações no item usam esse perfil.
+- **Data final do prazo editável.** `PATCH /api/perfis/{id}/publicacoes/{pub}` aceita `prazo_data` (`AAAA-MM-DD`; `null` volta para a calculada; ausente mantém). O `prazo` da publicação ganha `editada` (bool) e `data_calculada`; com data editada, `data` é a da pessoa e `estimada` é `false`. O prazo em dias (`rotulo`) continua o do texto. A ordem por prazo e os e-mails usam a data editada.
+- **Foto do advogado.** `Perfil.foto`: `data:image/png|jpeg|webp;base64,...` (até ~400 KB) ou `https://...` (a foto da conta Google). `PUT /api/perfis/{id}/foto {"foto": str|null}`; só quem monitora o advogado (403 `somente_dono`).
+- **Notificações por escritório.** `Notificacao.escritorio_id`. `GET /api/conta/notificacoes` e `POST /api/conta/notificacoes/lidas` aceitam `escritorio_id` (padrão: o aberto; 404 se a pessoa não estiver nele). Avisos antigos, sem escritório, aparecem em todos. `Conta.notificacoes_nao_lidas` conta só o escritório aberto e cada item de `Conta.escritorios` traz `notificacoes_nao_lidas`.
+- **Quem pode o quê no escritório.** Só quem criou o escritório (papel `dono` na participação do escritório aberto) tira pessoas, troca o código e renomeia. O app não mostra mais "administra".
+- **E-mail diário por conta.** Advogados da mesma conta com o mesmo e-mail recebem um e-mail só, no horário do primeiro deles, com uma seção por advogado. Todo resumo diz que traz as publicações das 24 horas antes do aviso.
+- **Segurança.** `POST /api/email/teste` com login só envia para o e-mail da pessoa ou de um advogado dela (403 `email_de_outra_pessoa`). `GET /api/saude?verificar_pje=1` consulta o PJe no máximo uma vez por minuto. Só o autor edita ou apaga a própria anotação ou anexo (403 `somente_autor`). Convite por e-mail exige e-mail confirmado (403 `email_nao_confirmado`).

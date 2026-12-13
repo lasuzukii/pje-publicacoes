@@ -255,7 +255,7 @@ void main() {
     final doCarlos = await repo.listarPublicacoes(2, const FiltroPublicacoes());
     final minhas = await repo.listarPublicacoes(1, const FiltroPublicacoes());
     expect(doCarlos.total, greaterThan(0));
-    await irPara(tester, 'Buscar');
+    await irPara(tester, 'Publicações');
     expect(find.byKey(const Key('filtro-advogado')), findsNothing);
     // Todos (padrão): as do escritório
     final todas = await repo.listarPublicacoes(
@@ -279,7 +279,7 @@ void main() {
     tester,
   ) async {
     final (_, repo, _) = await _montar(tester, tamanho: computador);
-    await irPara(tester, 'Buscar');
+    await irPara(tester, 'Publicações');
     await _escolherAdvogado(tester, const ValueKey('advogado-2'));
     await tester.tap(find.byType(PublicacaoCard).first);
     await tester.pumpAndSettle();
@@ -485,7 +485,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('escritorio-cartao-1')), findsOneWidget);
     // Buscar > Filtrar: escolher o escritório troca o aberto
-    await irPara(tester, 'Buscar');
+    await irPara(tester, 'Publicações');
     await tester.tap(find.byKey(const Key('botao-filtrar')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('filtro-escritorio')), findsOneWidget);
@@ -531,7 +531,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(sessao.eMeuAdvogado(repetido), isTrue);
     expect(sessao.colegasDoEscritorio.map((p) => p.nome), ['Carlos Pereira']);
-    await irPara(tester, 'Buscar');
+    await irPara(tester, 'Publicações');
     await tester.tap(find.byKey(const Key('botao-filtrar')));
     await tester.pumpAndSettle();
     final noFiltro = find.byKey(const Key('filtro-advogado'));

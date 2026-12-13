@@ -404,7 +404,11 @@ class CachePjeRepository extends ChangeNotifier
         itensPorPagina: itensPorPagina,
       );
       final itens = [for (final p in pag.itens) _comPendentes(perfilId, p)];
-      await _guardarPubs(perfilId, itens);
+      // "Todos os advogados": cada item é de um advogado; guarda só os deste
+      await _guardarPubs(perfilId, [
+        for (final p in itens)
+          if (p.perfilId == null || p.perfilId == perfilId) p,
+      ]);
       return Pagina(
         itens: itens,
         pagina: pag.pagina,
@@ -514,6 +518,23 @@ class CachePjeRepository extends ChangeNotifier
         await _guardarPubs(perfilId, [p]);
         return p;
       }, precisaInternet: true);
+
+  @override
+  Future<Perfil> mudarFotoDoPerfil(int id, String? foto) => _executar(
+    () => _remoto.mudarFotoDoPerfil(id, foto),
+    precisaInternet: true,
+  );
+
+  @override
+  Future<Publicacao> editarDataDoPrazo(
+    int perfilId,
+    int publicacaoId,
+    DateTime? data,
+  ) => _executar(() async {
+    final p = await _remoto.editarDataDoPrazo(perfilId, publicacaoId, data);
+    await _guardarPubs(perfilId, [p]);
+    return p;
+  }, precisaInternet: true);
 
   @override
   Future<int> marcarTodasLidas(int perfilId, {DateTime? data}) => _executar(
@@ -638,8 +659,16 @@ class CachePjeRepository extends ChangeNotifier
       _executar(() => _remoto.enviarEmailTeste(para), precisaInternet: true);
 
   @override
-  Future<Resumo> resumo(int perfilId, {DateTime? data}) => _executar(
+  Future<Resumo> resumo(
+    int perfilId, {
+    DateTime? data,
+    bool todosMeus = false,
+  }) => _executar(
     () async {
+      if (todosMeus && data == null) {
+        // de vários advogados: não guarda no aparelho (cada um tem o seu)
+        return _remoto.resumo(perfilId, todosMeus: true);
+      }
       final r = await _remoto.resumo(perfilId, data: data);
       final ajustado = r.copyWith(
         publicacoes: [

@@ -53,7 +53,11 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
       _erro = null;
     });
     try {
-      final r = await sessao.repo.resumo(perfilId, data: _data);
+      final r = await sessao.repo.resumo(
+        perfilId,
+        data: _data,
+        todosMeus: sessao.todosOsAdvogados,
+      );
       if (!mounted || sessao.perfilOuNulo?.id != perfilId) return;
       setState(() => _resumo = r);
     } catch (e) {
@@ -113,13 +117,27 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
     recarregar();
   }
 
+  /// Marca como lidas exatamente as publicações da lista na tela (em
+  /// "Novidades" elas podem ser de dias diferentes).
   Future<void> _marcarTodas() async {
     final sessao = _sessao;
+    final perfilId = sessao.perfil.id;
+    final alvo = [
+      for (final p in _resumo?.publicacoes ?? const <Publicacao>[])
+        if (p.salva && !p.lida) p,
+    ];
     try {
-      final n = await sessao.repo.marcarTodasLidas(
-        sessao.perfil.id,
-        data: _resumo?.data,
-      );
+      var n = 0;
+      for (final p in alvo) {
+        sessao.publicacaoAlterada(
+          await sessao.repo.atualizarPublicacao(
+            p.perfilId ?? perfilId,
+            p.id,
+            lida: true,
+          ),
+        );
+        n++;
+      }
       if (mounted) {
         mostrarAviso(
           context,
@@ -192,7 +210,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
     return ListaComDetalhe(
       lista: Scaffold(
         appBar: AppBar(
-          title: Text(_data == null ? 'Últimas 24h' : 'Resumo do dia'),
+          title: Text(_data == null ? 'Novidades' : 'Resumo do dia'),
           bottom: const BarraAdvogado(),
           actions: [
             const BotaoAjuda(falas: Ajudas.hoje),
@@ -346,7 +364,6 @@ class _Cabecalho extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final estagiario = context.watch<SessaoController>().estagiario;
     final enviado = resumo.enviadoEmailEm;
     final comDestaque = resumo.publicacoes
         .where((p) => encontrarDestaque(p.texto) != null)
@@ -357,20 +374,10 @@ class _Cabecalho extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 64, bottom: 4),
-            child: Text(
-              '${estagiario.titulo} · ${dataLonga(resumo.data)}',
-              style: tema.textTheme.bodySmall?.copyWith(color: cinza),
-            ),
-          ),
           FalaEstagiario(
             foto: const FotoEstagiario(tamanho: 48),
             tamanhoFoto: 48,
             grande: true,
-            titulo: Voz.saudacao(
-              context.watch<SessaoController>().perfil.primeiroNome,
-            ),
             texto: Voz.resumo(
               total: resumo.total,
               novas: resumo.novas,
@@ -395,7 +402,7 @@ class _Cabecalho extends StatelessWidget {
                 label: Text(
                   outroDia
                       ? dataCurta(resumo.data)
-                      : 'Últimas 24h · ${DateFormat("d 'de' MMM", localeApp).format(resumo.data)}',
+                      : 'Chegaram nas últimas 24h · ${DateFormat("d 'de' MMM", localeApp).format(resumo.data)}',
                 ),
               ),
               if (outroDia)
@@ -406,7 +413,19 @@ class _Cabecalho extends StatelessWidget {
                 ),
             ],
           ),
-          if (resumo.geradoEm != null || enviado != null) ...[
+          if (!outroDia) ...[
+            const SizedBox(height: 8),
+            Text(
+              enviado != null
+                  ? 'São as publicações das 24 horas antes do aviso, contadas '
+                        'a partir do horário em que ele foi enviado '
+                        '(${hora(enviado)}).'
+                  : 'São as publicações das últimas 24 horas, contadas a '
+                        'partir do horário do aviso.',
+              key: const Key('resumo-24h'),
+              style: tema.textTheme.bodySmall?.copyWith(color: cinza),
+            ),
+          ] else if (resumo.geradoEm != null || enviado != null) ...[
             const SizedBox(height: 8),
             Text(
               [

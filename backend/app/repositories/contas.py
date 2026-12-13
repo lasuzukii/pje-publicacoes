@@ -5,6 +5,8 @@ import secrets
 import sqlite3
 from typing import Any
 
+from .notificacoes import contar_nao_lidas
+
 _ALFABETO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # sem 0/O e 1/I, para ditar o código sem confusão
 
 
@@ -101,7 +103,15 @@ def perfil_da_pessoa(conn: sqlite3.Connection, perfil_id: int, usuario_id: int) 
 
 
 def definir_dono_do_perfil(conn: sqlite3.Connection, perfil_id: int, usuario_id: int) -> None:
+    """O advogado passa a ser da conta e ganha o estagiário que a conta já escolheu."""
+    u = conn.execute("SELECT estagiario_nome, estagiario_icone, estagiario_cor, tratamento FROM usuarios"
+                     " WHERE id=?", (usuario_id,)).fetchone()
     conn.execute("UPDATE perfis SET usuario_id=? WHERE id=?", (usuario_id, perfil_id))
+    if u is not None:
+        valores = {c: u[c] for c in PADRAO_APARENCIA if u[c]}
+        if valores:
+            conn.execute(f"UPDATE perfis SET {', '.join(f'{c}=?' for c in valores)} WHERE id=?",
+                         [*valores.values(), perfil_id])
     conn.commit()
 
 
@@ -180,7 +190,8 @@ def montar_conta(conn: sqlite3.Connection, usuario: dict[str, Any]) -> dict[str,
     esc = conn.execute("SELECT * FROM escritorios WHERE id=?", (usuario["escritorio_id"],)).fetchone()
     escritorios = [
         {"id": r["id"], "nome": r["nome"], "tipo": r["tipo"], "papel": r["papel"],
-         "aberto": r["id"] == usuario["escritorio_id"]}
+         "aberto": r["id"] == usuario["escritorio_id"],
+         "notificacoes_nao_lidas": contar_nao_lidas(conn, usuario["id"], r["id"])}
         for r in conn.execute(
             "SELECT e.id, e.nome, e.tipo, p.papel FROM participacoes p JOIN escritorios e ON e.id = p.escritorio_id"
             " WHERE p.usuario_id=? ORDER BY e.tipo = 'individual', e.nome COLLATE NOCASE", (usuario["id"],))]
@@ -191,7 +202,32 @@ def montar_conta(conn: sqlite3.Connection, usuario: dict[str, Any]) -> dict[str,
                        "advogados": advogados_do_escritorio(conn, esc["id"]),
                        "codigo": codigo_do_escritorio(conn, esc["id"]) if esc["tipo"] == "escritorio" else None},
         "escritorios": escritorios,
+        **aparencia_da_conta(conn, usuario["id"]),
     }
+
+
+PADRAO_APARENCIA = {"estagiario_nome": "Pedro", "estagiario_icone": "penteado", "estagiario_cor": "marinho",
+                    "tratamento": "doutor"}
+
+
+def aparencia_da_conta(conn: sqlite3.Connection, usuario_id: int) -> dict[str, Any]:
+    """Estagiário, cor e doutor/doutora da conta. Sem escolha ainda: os do 1º advogado dela."""
+    u = conn.execute("SELECT estagiario_nome, estagiario_icone, estagiario_cor, tratamento FROM usuarios"
+                     " WHERE id=?", (usuario_id,)).fetchone()
+    p = conn.execute("SELECT estagiario_nome, estagiario_icone, estagiario_cor, tratamento FROM perfis"
+                     " WHERE usuario_id=? ORDER BY id LIMIT 1", (usuario_id,)).fetchone()
+    return {c: (u and u[c]) or (p and p[c]) or padrao for c, padrao in PADRAO_APARENCIA.items()}
+
+
+def mudar_aparencia_da_conta(conn: sqlite3.Connection, usuario_id: int, valores: dict[str, Any]) -> None:
+    """Grava na conta e copia para todos os advogados dela (os e-mails saem com o mesmo estagiário)."""
+    valores = {c: v for c, v in valores.items() if c in PADRAO_APARENCIA and v is not None}
+    if not valores:
+        return
+    sets = ", ".join(f"{c}=?" for c in valores)
+    conn.execute(f"UPDATE usuarios SET {sets} WHERE id=?", [*valores.values(), usuario_id])
+    conn.execute(f"UPDATE perfis SET {sets} WHERE usuario_id=?", [*valores.values(), usuario_id])
+    conn.commit()
 
 
 def atualizar_usuario(conn: sqlite3.Connection, usuario_id: int, *, nome: str | None, perfil_id: int | None,

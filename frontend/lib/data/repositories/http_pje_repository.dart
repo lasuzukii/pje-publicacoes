@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../../core/api_client.dart';
+import '../../core/formatos.dart';
 import '../models/filtros.dart';
 import '../models/pasta.dart';
 import '../models/perfil.dart';
@@ -89,6 +90,18 @@ class HttpPjeRepository implements PjeRepository {
           .post('/perfis/$perfilId/publicacoes/$publicacaoId/salvar')));
 
   @override
+  Future<Perfil> mudarFotoDoPerfil(int id, String? foto) async =>
+      Perfil.fromJson(
+          _mapa(await _api.put('/perfis/$id/foto', corpo: {'foto': foto})));
+
+  @override
+  Future<Publicacao> editarDataDoPrazo(
+          int perfilId, int publicacaoId, DateTime? data) async =>
+      Publicacao.fromJson(_mapa(await _api.patch(
+          '/perfis/$perfilId/publicacoes/$publicacaoId',
+          corpo: {'prazo_data': data == null ? null : dataApi(data)})));
+
+  @override
   Future<int> marcarTodasLidas(int perfilId, {DateTime? data}) async {
     final r = _mapa(await _api.post(
         '/perfis/$perfilId/publicacoes/marcar-todas-lidas',
@@ -129,10 +142,15 @@ class HttpPjeRepository implements PjeRepository {
       _api.post('/email/teste', parametros: {'para': para}, tempoLimite: _tempoLongo);
 
   @override
-  Future<Resumo> resumo(int perfilId, {DateTime? data}) async =>
+  Future<Resumo> resumo(int perfilId,
+          {DateTime? data, bool todosMeus = false}) async =>
       // sem data: as últimas 24 horas, calculadas na hora (docs/API.md)
       Resumo.fromJson(_mapa(await _api.get('/perfis/$perfilId/resumo',
-          parametros: {'data': data, if (data == null) 'ultimas_24h': true})));
+          parametros: {
+            'data': data,
+            if (data == null) 'ultimas_24h': true,
+            if (data == null && todosMeus) 'todos_meus': true,
+          })));
 
   @override
   Future<Resumo> enviarResumo(int perfilId, {DateTime? data}) async =>

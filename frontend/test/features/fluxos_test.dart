@@ -188,7 +188,7 @@ void main() {
       tester,
     ) async {
       await montarApp(tester);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Publicações');
       final total = find.textContaining(RegExp(r'^\d+ publicações$'));
       expect(total, findsOneWidget);
 
@@ -208,7 +208,7 @@ void main() {
 
     testWidgets('nada encontrado → limpar filtros', (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Publicações');
       await tester.enterText(
         find.byKey(const Key('campo-busca-historico')),
         'xyzzy',
@@ -232,7 +232,7 @@ void main() {
     testWidgets('filtro "Não lidas"', (tester) async {
       final repo = FakePjeRepository();
       final sessao = await montarApp(tester, repo: repo);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Publicações');
       await filtrar(tester, () async {
         await tester.tap(find.byKey(const Key('filtro-nao-lidas')));
         await tester.pumpAndSettle();
@@ -249,7 +249,7 @@ void main() {
       tester,
     ) async {
       await montarApp(tester, tamanho: computador);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Publicações');
       await tester.tap(find.byKey(const Key('botao-filtrar')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('filtro-periodo')));
@@ -324,7 +324,7 @@ void main() {
       final repo = FakePjeRepository();
       await salvarExemplos(repo);
       await montarApp(tester, repo: repo);
-      await irPara(tester, 'Geral');
+      await irPara(tester, 'Buscar no Diário');
       // Tudo aberto, avisa que um campo basta e o botão só liga com algo preenchido.
       // A explicação fica no "?" do topo.
       await tester.tap(find.byKey(const Key('ajuda')).last);
@@ -373,7 +373,7 @@ void main() {
       final repo = FakePjeRepository();
       await salvarExemplos(repo);
       await montarApp(tester, repo: repo);
-      await irPara(tester, 'Geral');
+      await irPara(tester, 'Buscar no Diário');
       await tester.tap(find.text('Usar meus dados'));
       await tester.pumpAndSettle();
       expect(find.text('123456/SP'), findsOneWidget);
@@ -388,7 +388,7 @@ void main() {
     testWidgets('busca por outro advogado e salva no perfil', (tester) async {
       final repo = FakePjeRepository();
       await montarApp(tester, repo: repo);
-      await irPara(tester, 'Geral');
+      await irPara(tester, 'Buscar no Diário');
       await tester.enterText(
         find.byKey(const Key('busca-principal')),
         'Carlos Pereira',
@@ -415,7 +415,7 @@ void main() {
 
     testWidgets('filtro de texto junto com nome', (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Geral');
+      await irPara(tester, 'Buscar no Diário');
       await tester.enterText(
         find.byKey(const Key('busca-principal')),
         'Maria Souza',
@@ -439,7 +439,7 @@ void main() {
         simularErro: (op) => op == 'buscarNoPje' ? erroLimite : null,
       );
       await montarApp(tester, repo: repo);
-      await irPara(tester, 'Geral');
+      await irPara(tester, 'Buscar no Diário');
       await tester.enterText(find.byKey(const Key('busca-principal')), 'Maria');
       await tester.pump();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));

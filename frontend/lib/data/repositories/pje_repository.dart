@@ -19,6 +19,9 @@ abstract interface class PjeRepository {
   Future<Perfil> criarPerfil(PerfilEntrada entrada, {bool sincronizar = true});
   Future<Perfil> atualizarPerfil(int id, PerfilEntrada entrada);
   Future<void> excluirPerfil(int id);
+
+  /// Foto do advogado (data: URL ou https); nula tira a foto.
+  Future<Perfil> mudarFotoDoPerfil(int id, String? foto);
   Future<Sincronizacao> sincronizar(int perfilId, {int dias = 30});
 
   Future<Pagina> listarPublicacoes(
@@ -36,6 +39,11 @@ abstract interface class PjeRepository {
     String? nota,
   });
   Future<Publicacao> salvarPublicacao(int perfilId, int publicacaoId);
+
+  /// Corrige a data final do prazo (feriado etc.); nulo volta para a
+  /// calculada a partir do texto.
+  Future<Publicacao> editarDataDoPrazo(
+      int perfilId, int publicacaoId, DateTime? data);
   Future<int> marcarTodasLidas(int perfilId, {DateTime? data});
 
   /// Define a lista completa de pastas da publicação (qualquer pasta já a
@@ -49,7 +57,7 @@ abstract interface class PjeRepository {
       {required String nome, String cor = ''});
   Future<void> excluirPasta(int perfilId, int pastaId);
 
-  Future<Resumo> resumo(int perfilId, {DateTime? data});
+  Future<Resumo> resumo(int perfilId, {DateTime? data, bool todosMeus = false});
   Future<Resumo> enviarResumo(int perfilId, {DateTime? data});
 
   /// Busca ao vivo no PJe, feita pelo servidor no Brasil.

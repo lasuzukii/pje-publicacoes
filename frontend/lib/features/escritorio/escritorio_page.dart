@@ -149,10 +149,20 @@ class _EscritorioPageState extends State<EscritorioPage> {
                         child: ListTile(
                           leading: const Icon(Icons.apartment_outlined),
                           title: Text(e.nome),
-                          subtitle: Text(
-                            e.dono ? 'Você administra' : 'Você é membro',
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (e.notificacoesNaoLidas > 0)
+                                Badge(
+                                  key: ValueKey('escritorio-avisos-${e.id}'),
+                                  label: Text('${e.notificacoesNaoLidas}'),
+                                  child: const Icon(
+                                    Icons.notifications_outlined,
+                                  ),
+                                ),
+                              const Icon(Icons.chevron_right),
+                            ],
                           ),
-                          trailing: const Icon(Icons.chevron_right),
                           onTap: _ocupado ? null : () => _escolher(e),
                         ),
                       ),
@@ -394,17 +404,74 @@ class _DetalheEscritorioState extends State<_DetalheEscritorio> {
     }
   }
 
-  Future<void> _tirarAdvogado(AdvogadoDoEscritorio a) => widget.fazer(() async {
-    await _sessao.contaRepo.tirarAdvogado(a.perfilId);
-    await widget.aoRecarregar();
-    await _sessao.recarregarPerfis();
-  }, ok: '${a.nome} saiu do escritório (continua monitorado).');
+  /// Pergunta antes de tirar ou cancelar, com o nome de quem sai.
+  Future<bool> _confirmar(String titulo, String texto, String botao) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(titulo),
+          content: Text(texto),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              key: const Key('escritorio-confirmar'),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(botao),
+            ),
+          ],
+        ),
+      ) ==
+      true;
 
-  Future<void> _sair(Conta conta) => widget.fazer(() async {
-    await _sessao.contaRepo.removerMembro(conta.id);
-    await _sessao.contaMudouDeEscritorio(await _sessao.contaRepo.obter());
-    widget.aoSair();
-  });
+  Future<void> _tirarAdvogado(AdvogadoDoEscritorio a) async {
+    if (!await _confirmar(
+      'Tirar ${a.nome} do escritório?',
+      'As publicações dele deixam de aparecer para o escritório. '
+          'Ele continua monitorado por quem o acompanha.',
+      'Tirar',
+    )) {
+      return;
+    }
+    await widget.fazer(() async {
+      await _sessao.contaRepo.tirarAdvogado(a.perfilId);
+      await widget.aoRecarregar();
+      await _sessao.recarregarPerfis();
+    }, ok: '${a.nome} saiu do escritório (continua monitorado).');
+  }
+
+  Future<void> _tirarPessoa(Membro m) async {
+    if (!await _confirmar(
+      'Tirar ${m.nome} do escritório?',
+      '${m.nome} deixa de ver as publicações e anotações daqui. '
+          'Dá para convidar de novo depois.',
+      'Tirar',
+    )) {
+      return;
+    }
+    await widget.fazer(() async {
+      await _sessao.contaRepo.removerMembro(m.id);
+      await widget.aoRecarregar();
+    }, ok: '${m.nome} saiu do escritório.');
+  }
+
+  Future<void> _sair(Conta conta) async {
+    if (!await _confirmar(
+      'Sair de ${conta.escritorio.nome}?',
+      'Você deixa de ver as publicações e anotações deste escritório. '
+          'Para voltar, vai precisar do código de novo.',
+      'Sair',
+    )) {
+      return;
+    }
+    await widget.fazer(() async {
+      await _sessao.contaRepo.removerMembro(conta.id);
+      await _sessao.contaMudouDeEscritorio(await _sessao.contaRepo.obter());
+      widget.aoSair();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -461,16 +528,13 @@ class _DetalheEscritorioState extends State<_DetalheEscritorio> {
                   leading: AvatarConta(membro: m),
                   title: Text(m.id == conta.id ? '${m.nome} (você)' : m.nome),
                   subtitle: Text(
-                    [m.email, if (m.dono) 'administra'].join(' · '),
+                    m.email,
                   ),
                   trailing: conta.dono && !m.dono
                       ? IconButton(
                           tooltip: 'Tirar do escritório',
                           icon: const Icon(Icons.person_remove_outlined),
-                          onPressed: () => widget.fazer(() async {
-                            await _sessao.contaRepo.removerMembro(m.id);
-                            await widget.aoRecarregar();
-                          }, ok: '${m.nome} saiu do escritório.'),
+                          onPressed: () => _tirarPessoa(m),
                         )
                       : null,
                 ),
@@ -482,10 +546,19 @@ class _DetalheEscritorioState extends State<_DetalheEscritorio> {
                   trailing: IconButton(
                     tooltip: 'Cancelar convite',
                     icon: const Icon(Icons.close),
-                    onPressed: () => widget.fazer(() async {
-                      await _sessao.contaRepo.cancelarConvite(c.id);
-                      await _carregarPendentes();
-                    }),
+                    onPressed: () async {
+                      if (!await _confirmar(
+                        'Cancelar o convite de ${c.email}?',
+                        'O código deste convite deixa de valer.',
+                        'Cancelar convite',
+                      )) {
+                        return;
+                      }
+                      await widget.fazer(() async {
+                        await _sessao.contaRepo.cancelarConvite(c.id);
+                        await _carregarPendentes();
+                      });
+                    },
                   ),
                 ),
               const _Titulo('Advogados'),
@@ -712,7 +785,7 @@ Future<void> escolherMeusAdvogados(
                         v == true ? marcados.add(p.id) : marcados.remove(p.id),
                   ),
                   title: Text(
-                    p.id == conta.perfilId ? '${p.nome} (você)' : p.nome,
+                    p.nome,
                   ),
                   subtitle: p.oab.isEmpty ? null : Text('OAB ${p.oab}'),
                 ),

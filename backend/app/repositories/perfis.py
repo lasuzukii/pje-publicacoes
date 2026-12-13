@@ -68,6 +68,15 @@ def perfis_da_pessoa(conn: sqlite3.Connection, usuario_id: int, escritorio_id: i
     return saida  # type: ignore[return-value]
 
 
+def ids_dos_meus_perfis(conn: sqlite3.Connection, usuario: dict[str, Any] | None, perfil_id: int) -> list[int]:
+    """"Advogado: Todos": os advogados da pessoa (sem login, só o perfil pedido e os sem escritório)."""
+    if usuario is None:
+        ids = [r[0] for r in conn.execute("SELECT id FROM perfis WHERE escritorio_id IS NULL ORDER BY id")]
+    else:
+        ids = [r[0] for r in conn.execute("SELECT id FROM perfis WHERE usuario_id=? ORDER BY id", (usuario["id"],))]
+    return list(dict.fromkeys([perfil_id, *ids]))
+
+
 def perfil_repetido(conn: sqlite3.Connection, usuario_id: int, nome: str, oab_numero: str, oab_uf: str,
                     ignorar: int | None = None) -> dict[str, Any] | None:
     """Outro advogado que a pessoa já monitora com a mesma OAB (número e UF) ou o mesmo nome."""

@@ -364,12 +364,8 @@ class SessaoController extends ChangeNotifier {
     await _config.salvarPerfil(null);
     _erro = null;
     if (cfg != null && t != null) unawaited(_login.sair(cfg, t));
-    // outra pessoa também entrou neste aparelho: abre a conta dela
-    final outra = outrasContas.firstOrNull;
-    if (outra != null) {
-      await trocarConta(outra.id);
-      return;
-    }
+    // Outras pessoas deste aparelho: a tela de entrada pergunta "Quem está
+    // usando?" (não abre a conta de ninguém sozinha).
     _ir(EtapaSessao.entrar);
   }
 
@@ -909,7 +905,38 @@ class SessaoController extends ChangeNotifier {
     if (podeVoltarDaConfiguracao) _ir(EtapaSessao.pronto);
   }
 
+  /// Foto do advogado (enviada ou a da conta Google); nula tira.
+  Future<void> mudarFotoDoPerfil(Perfil alvo, String? foto) async {
+    final p = await repo.mudarFotoDoPerfil(alvo.id, foto);
+    _perfis = [for (final x in _perfis) x.id == p.id ? p : x];
+    if (_perfil?.id == p.id) _perfil = p;
+    notifyListeners();
+  }
+
+  /// "Advogado: Todos": Novidades e Publicações mostram os de todos os
+  /// advogados da conta, cada item com o nome do advogado.
+  bool _todosOsAdvogados = false;
+  bool get todosOsAdvogados =>
+      _todosOsAdvogados && perfisMonitorados.length > 1;
+
+  void verTodosOsAdvogados(bool sim) {
+    if (sim == _todosOsAdvogados) return;
+    _todosOsAdvogados = sim;
+    _versaoDados++;
+    notifyListeners();
+  }
+
+  /// Nome do advogado de um item da lista "Todos os advogados".
+  String? advogadoDoItem(Publicacao p) {
+    if (!todosOsAdvogados || p.perfilId == null) return null;
+    for (final x in _perfis) {
+      if (x.id == p.perfilId) return x.nome;
+    }
+    return null;
+  }
+
   Future<void> escolherPerfil(Perfil p) async {
+    _todosOsAdvogados = false;
     _perfil = p;
     await _config.salvarPerfil(p.id);
     _versaoDados++;
@@ -952,11 +979,41 @@ class SessaoController extends ChangeNotifier {
         'Você já monitora ${igual.nome}${igual.oab.isEmpty ? '' : ' (OAB ${igual.oab})'}.',
       );
     }
+    final antes = perfil;
     final p = await repo.atualizarPerfil(perfil.id, entrada);
     _perfis = [for (final x in _perfis) x.id == p.id ? p : x];
     _perfil = p;
     notifyListeners();
+    final mudouAparencia =
+        antes.estagiario.icone.id != p.estagiario.icone.id ||
+        antes.estagiario.corPrincipal.id != p.estagiario.corPrincipal.id ||
+        antes.tratamento != p.tratamento;
+    if (logado && mudouAparencia) await _aparenciaParaAConta(p);
   }
+
+  /// Estagiário, cor e doutor/doutora valem para a conta toda: o servidor
+  /// copia para todos os advogados dela (os e-mails saem iguais).
+  Future<void> _aparenciaParaAConta(Perfil p) async {
+    try {
+      await contaRepo.atualizar(
+        aparencia: {
+          'estagiario_icone': p.estagiario.icone.id,
+          'estagiario_cor': p.estagiario.corPrincipal.id,
+          'tratamento': p.tratamento.name,
+        },
+      );
+    } on ApiException {
+      return; // servidor antigo: fica só neste advogado
+    }
+    _perfis = [
+      for (final x in _perfis)
+        eMeu(x)
+            ? x.copyWith(estagiario: p.estagiario, tratamento: p.tratamento)
+            : x,
+    ];
+    notifyListeners();
+  }
+
 
   /// Para de monitorar o advogado aberto e abre outro da conta; se não
   /// sobrar nenhum, vai para "Monitorar advogado".

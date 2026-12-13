@@ -41,7 +41,12 @@ class Perfil {
     this.tratamento = Tratamento.doutor,
     this.usuarioId,
     this.meu,
+    this.foto,
   });
+
+  /// Foto do advogado: "data:image/...;base64,..." (enviada) ou "https://..."
+  /// (a da conta Google). Nula: aparece a balança.
+  final String? foto;
 
   /// Conta que monitora este advogado (número de "u_12"); null em servidor
   /// antigo, sem login ou em perfil antigo sem dono.
@@ -102,6 +107,7 @@ class Perfil {
     tratamento: Tratamento.daApi(j['tratamento'] as String?),
     usuarioId: (j['usuario_id'] as num?)?.toInt(),
     meu: j['meu'] as bool?,
+    foto: j['foto'] as String?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -123,6 +129,7 @@ class Perfil {
     'tratamento': tratamento.name,
     'usuario_id': usuarioId,
     'meu': meu,
+    'foto': foto,
   };
 
   Perfil copyWith({
@@ -138,6 +145,7 @@ class Perfil {
     int? naoLidas,
     int? salvas,
     Tratamento? tratamento,
+    String? Function()? foto,
   }) => Perfil(
     id: id,
     nome: nome ?? this.nome,
@@ -155,6 +163,7 @@ class Perfil {
     tratamento: tratamento ?? this.tratamento,
     usuarioId: usuarioId,
     meu: meu,
+    foto: foto != null ? foto() : this.foto,
   );
 }
 

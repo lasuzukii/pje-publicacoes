@@ -101,10 +101,14 @@ def _usuario_do_token(request: Request, token: str) -> dict[str, Any]:
         raise erro(401, "sessao_expirada", "Sua sessão expirou. Entre de novo.") from e
     nome = claims.get("name") or " ".join(x for x in (claims.get("given_name"), claims.get("family_name")) if x)
     with fechar_ao_fim(conectar(request.app.state.config.db_path)) as conn:
-        return repo.entrar_usuario(
+        usuario = repo.entrar_usuario(
             conn, sub=str(claims["sub"]), email=str(claims.get("email") or ""), nome=nome or "",
             foto_url=claims.get("picture"), agora=request.app.state.relogio.agora_iso(),
         )
+    # o Cognito diz se o e-mail foi confirmado (texto "false" ou False quando a pessoa trocou o e-mail e não
+    # confirmou); sem a informação, vale como confirmado (login pelo Google)
+    usuario["email_verificado"] = str(claims.get("email_verified", True)).lower() != "false"
+    return usuario
 
 
 def ator_atual(

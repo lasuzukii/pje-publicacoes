@@ -173,6 +173,8 @@ class PrazoPublicacao {
     required this.rotulo,
     required this.data,
     this.estimada = true,
+    this.editada = false,
+    this.dataCalculada,
   });
 
   /// "audiencia" ou "prazo".
@@ -181,6 +183,11 @@ class PrazoPublicacao {
   final DateTime data;
   final bool estimada;
 
+  /// A pessoa corrigiu a data final (feriado etc.). O prazo em dias continua
+  /// o do texto; [dataCalculada] é a que o app tinha estimado.
+  final bool editada;
+  final DateTime? dataCalculada;
+
   bool get audiencia => tipo == 'audiencia';
 
   factory PrazoPublicacao.fromJson(Map<String, dynamic> j) => PrazoPublicacao(
@@ -188,6 +195,10 @@ class PrazoPublicacao {
     rotulo: j['rotulo'] as String? ?? '',
     data: lerDataApi(j['data'] as String),
     estimada: j['estimada'] as bool? ?? true,
+    editada: j['editada'] as bool? ?? false,
+    dataCalculada: j['data_calculada'] is String
+        ? lerDataApi(j['data_calculada'] as String)
+        : null,
   );
 
   Map<String, dynamic> toJson() => {
@@ -195,6 +206,8 @@ class PrazoPublicacao {
     'rotulo': rotulo,
     'data': dataApi(data),
     'estimada': estimada,
+    'editada': editada,
+    if (dataCalculada case final d?) 'data_calculada': dataApi(d),
   };
 }
 
@@ -223,6 +236,7 @@ class Publicacao {
     this.anexos = const [],
     this.codigoCategoria = '',
     this.perfisEscritorio = const [],
+    this.perfilId,
     List<Anotacao>? anotacoes,
     // Parâmetro nomeado não pode ser privado.
     // ignore: prefer_initializing_formals
@@ -264,6 +278,10 @@ class Publicacao {
   /// Perfis do escritório (ids) que têm esta publicação: mostra de qual
   /// advogado ela é na pesquisa do escritório.
   final List<int> perfisEscritorio;
+
+  /// Advogado (perfil) da conta a que o item pertence, na lista "Todos os
+  /// advogados" (`todos_meus`). Nas outras listas vem nulo.
+  final int? perfilId;
 
   final List<Anotacao>? _anotacoes;
 
@@ -332,6 +350,7 @@ class Publicacao {
       for (final x in (j['perfis_escritorio'] as List? ?? const []))
         (x as num).toInt(),
     ],
+    perfilId: (j['perfil_id'] as num?)?.toInt(),
     anotacoes: j['anotacoes'] is List
         ? [
             for (final a in j['anotacoes'] as List)
@@ -364,6 +383,7 @@ class Publicacao {
     'anexos': [for (final a in anexos) a.toJson()],
     'categoria': categoria.id,
     'perfis_escritorio': perfisEscritorio,
+    'perfil_id': ?perfilId,
     if (_anotacoes case final l?) 'anotacoes': [for (final a in l) a.toJson()],
   };
 
@@ -401,6 +421,7 @@ class Publicacao {
     anexos: anexos ?? this.anexos,
     codigoCategoria: codigoCategoria,
     perfisEscritorio: perfisEscritorio ?? this.perfisEscritorio,
+    perfilId: perfilId,
     anotacoes: anotacoes ?? _anotacoes,
   );
 }

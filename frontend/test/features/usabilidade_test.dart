@@ -9,7 +9,7 @@ import 'package:pje_publicacoes/shared/widgets/publicacao_card.dart';
 
 import '../helpers.dart';
 
-const abas = ['Últimas 24h', 'Buscar', 'Salvas', 'Geral', 'Configurações'];
+const abas = ['Novidades', 'Publicações', 'Salvas', 'Buscar no Diário', 'Configurações'];
 
 void main() {
   setUpAll(prepararFormatos);
@@ -32,7 +32,7 @@ void main() {
           expect(tester.takeException(), isNull, reason: 'aba $aba');
         }
         // Busca com resultados também cabe na tela.
-        await irPara(tester, 'Geral');
+        await irPara(tester, 'Buscar no Diário');
         await tocarVisivel(tester, find.text('Usar meus dados'));
         await tocarVisivel(tester, find.byKey(const Key('botao-buscar-pje')));
         await tester.pumpAndSettle();
@@ -44,7 +44,7 @@ void main() {
     testWidgets('no celular a busca recolhe o formulário e mostra os resultados',
         (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Geral');
+      await irPara(tester, 'Buscar no Diário');
       await tester.tap(find.text('Usar meus dados'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
@@ -60,7 +60,7 @@ void main() {
     testWidgets('no computador formulário e resultados ficam lado a lado',
         (tester) async {
       await montarApp(tester, tamanho: computador);
-      await irPara(tester, 'Geral');
+      await irPara(tester, 'Buscar no Diário');
       await tester.tap(find.text('Usar meus dados'));
       await tester.pumpAndSettle();
       // Antes de buscar: formulário e área de resultados lado a lado.
@@ -136,7 +136,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('resumo-frase')), findsOneWidget);
 
-      await irPara(tester, 'Geral');
+      await irPara(tester, 'Buscar no Diário');
       await tester.tap(find.text('Usar meus dados'));
       await tester.pump();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));
@@ -165,7 +165,7 @@ void main() {
           simularErro: (op) => revogada && op == 'listarPublicacoes' ? erroChave : null);
       final sessao = await montarApp(tester, repo: repo);
       revogada = true;
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Publicações');
       await puxarParaAtualizar(tester);
       expect(find.text('Chave de acesso incorreta'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5)); // aviso some
@@ -192,7 +192,7 @@ void main() {
       await montarApp(tester, repo: repo);
       await tester.enterText(find.byKey(const Key('perfil-nome')), 'Fulano Sem Publicações');
       await tocarNoFormulario(tester, find.byKey(const Key('perfil-salvar')));
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Publicações');
       expect(find.text('Ainda não separei nada, chefe'), findsOneWidget);
 
       // sem botão Atualizar: o app lê o Diário sozinho
@@ -201,7 +201,7 @@ void main() {
 
     testWidgets('busca ao vivo sem resultados', (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Geral');
+      await irPara(tester, 'Buscar no Diário');
       await tester.enterText(find.byKey(const Key('busca-principal')), 'Ninguém Existe');
       await tester.pump();
       await tester.tap(find.byKey(const Key('botao-buscar-pje')));

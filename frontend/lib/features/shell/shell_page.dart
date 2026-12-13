@@ -132,9 +132,9 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
       (
         const Icon(Icons.today_outlined),
         const Icon(Icons.today),
-        'Últimas 24h',
+        'Novidades',
       ),
-      (iconePublicacoes(false), iconePublicacoes(true), 'Buscar'),
+      (iconePublicacoes(false), iconePublicacoes(true), 'Publicações'),
       (
         const Icon(Icons.bookmarks_outlined),
         const Icon(Icons.bookmarks),
@@ -143,7 +143,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
       (
         const Icon(Icons.travel_explore_outlined),
         const Icon(Icons.travel_explore),
-        'Geral',
+        'Buscar no Diário',
       ),
       if (sessao.logado)
         (

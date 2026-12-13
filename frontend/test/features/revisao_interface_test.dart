@@ -121,7 +121,7 @@ void main() {
       await tester.tap(find.byTooltip('Voltar'));
       await tester.pumpAndSettle();
       final listagens = repo.chamadas['listarPublicacoes'];
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Publicações');
       expect(cartoes(tester).firstWhere((p) => p.id == id).lida, isTrue);
       expect(repo.chamadas['listarPublicacoes'], listagens);
     });
@@ -136,8 +136,8 @@ void main() {
       await tocarNoFormulario(tester, find.byKey(const Key('perfil-salvar')));
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
-      await irPara(tester, 'Últimas 24h');
-      expect(find.textContaining('Olá, doutora'), findsOneWidget);
+      await irPara(tester, 'Novidades');
+      expect(Voz.tratamento.name, 'doutora');
     });
 
     testWidgets('perfil separa encontradas de salvas', (tester) async {
@@ -165,7 +165,7 @@ void main() {
     ) async {
       final repo = FakePjeRepository();
       await montarApp(tester, repo: repo);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Publicações');
       await tester.tap(find.byTooltip('Salvar').first);
       await tester.pumpAndSettle();
       // Fecha tocando fora da folha.
@@ -183,7 +183,7 @@ void main() {
       await montarApp(tester, repo: repo, tamanho: computador);
       expect(find.byKey(const Key('selecionar')), findsOneWidget);
       expect(find.byKey(const Key('resumo-atualizar-topo')), findsNothing);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Publicações');
       expect(
         find.byKey(const Key('publicacoes-atualizar-topo')),
         findsNothing,

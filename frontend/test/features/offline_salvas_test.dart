@@ -31,7 +31,7 @@ void main() {
     Future<void> cairRede(WidgetTester tester) async {
       semRede = true;
       // Qualquer chamada detecta a falta de rede; aqui, puxar para atualizar a lista.
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Publicações');
       await tester.enterText(
         find.byKey(const Key('campo-busca-historico')),
         'tutela',
@@ -52,7 +52,7 @@ void main() {
       );
       expect(cartoes(tester), isNotEmpty);
       // Busca ao vivo explica que precisa de internet.
-      await irPara(tester, 'Geral');
+      await irPara(tester, 'Buscar no Diário');
       expect(find.text('A busca geral precisa de internet'), findsOneWidget);
       expect(find.byKey(const Key('botao-buscar-pje')), findsNothing);
     });
@@ -62,7 +62,7 @@ void main() {
     ) async {
       await montar(tester);
       await cairRede(tester);
-      await irPara(tester, 'Últimas 24h');
+      await irPara(tester, 'Novidades');
       final antes = repo.chamadas['atualizarPublicacao'] ?? 0;
       await tocarVisivel(tester, find.byKey(const Key('marca-nova')).first);
       expect(find.byType(PublicacaoDetalhePage), findsOneWidget);

@@ -7,6 +7,7 @@ from datetime import date
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Query, Response
+from pydantic import BaseModel, Field, field_validator
 
 from .. import repositories as repo
 from ..auth import Ator, ator_atual
@@ -69,6 +70,36 @@ def atualizar(perfil_id: int, dados: PerfilEntrada, conn=Depends(get_conn), ator
     return perfil_ou_404(conn, perfil_id)
 
 
+FOTO_MAX = 400_000  # caracteres do data: URL (a foto chega reduzida pelo app)
+
+
+class FotoEntrada(BaseModel):
+    # "data:image/png;base64,..." (enviada pela pessoa) ou "https://..." (a foto da conta Google); null tira
+    foto: str | None = Field(default=None, max_length=FOTO_MAX)
+
+    @field_validator("foto")
+    @classmethod
+    def _foto(cls, v: str | None) -> str | None:
+        if not v:
+            return None
+        if v.startswith(("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,")):
+            return v
+        if v.startswith("https://") and " " not in v and len(v) <= 2000:
+            return v
+        raise ValueError("Envie uma foto PNG, JPG ou WEBP.")
+
+
+@router.put("/{perfil_id}/foto")
+def mudar_foto(perfil_id: int, dados: FotoEntrada, conn=Depends(get_conn), ator: Ator = Depends(ator_atual)):
+    """Foto do advogado monitorado: a pessoa envia uma ou usa a da conta Google."""
+    p = perfil_ou_404(conn, perfil_id)
+    if ator.usuario is not None and p.get("usuario_id") not in (None, ator.usuario["id"]):
+        raise erro(403, "somente_dono", "Só quem monitora este advogado pode mudar a foto dele.")
+    conn.execute("UPDATE perfis SET foto=? WHERE id=?", (dados.foto, perfil_id))
+    conn.commit()
+    return repo.obter_perfil(conn, perfil_id)
+
+
 @router.delete("/{perfil_id}", status_code=204)
 def apagar(perfil_id: int, conn=Depends(get_conn), estado=Depends(get_estado), ator: Ator = Depends(ator_atual)):
     p = perfil_ou_404(conn, perfil_id)
@@ -87,10 +118,13 @@ def sincronizar(perfil_id: int, dias: int = Query(30, ge=1, le=90), conn=Depends
 
 
 @router.get("/{perfil_id}/resumo")
-def resumo(perfil_id: int, data: date | None = None, ultimas_24h: bool = False, conn=Depends(get_conn),
-           estado=Depends(get_estado)):
+def resumo(perfil_id: int, data: date | None = None, ultimas_24h: bool = False, todos_meus: bool = False,
+           conn=Depends(get_conn), estado=Depends(get_estado), ator: Ator = Depends(ator_atual)):
     perfil_ou_404(conn, perfil_id)
     if ultimas_24h and data is None:
+        if todos_meus:  # "Advogado: Todos": junta os advogados da pessoa; cada item diz de qual advogado é
+            ids = repo.ids_dos_meus_perfis(conn, ator.usuario, perfil_id)
+            return resumo_srv.ultimas_24h_de_varios(conn, estado.relogio, ids)
         return resumo_srv.ultimas_24h(conn, estado.relogio, perfil_id)
     return resumo_srv.obter_ou_gerar(conn, estado.relogio, perfil_id, data or estado.relogio.hoje())
 

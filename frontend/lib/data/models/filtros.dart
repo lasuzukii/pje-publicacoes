@@ -29,7 +29,12 @@ class FiltroPublicacoes {
     this.categorias = const {},
     this.escritorio = false,
     this.advogados = const {},
+    this.todosMeus = false,
   });
+
+  /// "Advogado: Todos": publicações de todos os advogados da conta, cada uma
+  /// com o `perfil_id` do advogado dela.
+  final bool todosMeus;
 
   /// Pesquisa no escritório: publicações de todos os advogados (perfis) do
   /// escritório, com as marcas (lida, salva) do perfil de quem pesquisa.
@@ -83,6 +88,7 @@ class FiltroPublicacoes {
     if (escritorio) 'escritorio': true,
     if (advogados.isNotEmpty)
       'advogados': (advogados.toList()..sort()).join(','),
+    if (todosMeus && !escritorio && advogados.isEmpty) 'todos_meus': true,
   };
 
   FiltroPublicacoes copyWith({
@@ -97,6 +103,7 @@ class FiltroPublicacoes {
     Set<String>? categorias,
     bool? escritorio,
     Set<int>? advogados,
+    bool? todosMeus,
   }) => FiltroPublicacoes(
     q: q ?? this.q,
     inicio: inicio != null ? inicio() : this.inicio,
@@ -110,6 +117,7 @@ class FiltroPublicacoes {
     categorias: categorias ?? this.categorias,
     escritorio: escritorio ?? this.escritorio,
     advogados: advogados ?? this.advogados,
+    todosMeus: todosMeus ?? this.todosMeus,
   );
 
   /// Quantos filtros estão ligados (para o selo do botão Filtrar).

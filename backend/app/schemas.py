@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .texto import email_valido
 
-IconeEstagiario = Literal["penteado", "coque", "cachos", "chanel", "careca"]
+IconeEstagiario = Literal["penteado", "coque", "cachos", "chanel", "careca", "trancas", "grisalha", "veu", "barbudo",
+                          "topete"]
 CorEstagiario = Literal["marinho", "vinho", "verde", "petroleo", "ameixa", "grafite", "terracota", "oliva"]
 
 
@@ -76,6 +78,8 @@ class MarcasEntrada(BaseModel):
     lida: bool | None = None
     favorita: bool | None = None
     nota: str | None = Field(default=None, max_length=5000)
+    # data final do prazo corrigida (AAAA-MM-DD); null volta para a calculada. Ausente = mantém.
+    prazo_data: date | None = None
 
 
 class PastaEntrada(BaseModel):

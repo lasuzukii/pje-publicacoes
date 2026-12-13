@@ -66,6 +66,9 @@ class PublicacaoCard extends StatelessWidget {
           ];
     final textoSelo = destaque == null ? null : textoDoSelo(p, destaque);
     final advogados = context.select<SessaoController, (String, String)>((s) {
+      // "Todos os advogados": o nome do advogado de quem é o item
+      final dono = s.advogadoDoItem(p);
+      if (dono != null) return (dono, dono);
       final a = s.advogadosDaPublicacao(p);
       return (a.rotulo, a.nomes.join('\n'));
     });

@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 from .. import repositories as repo
 from ..auth import Ator, ator_atual
 from ..deps import erro, get_conn, get_estado, invalido, nao_encontrado
+from ..schemas import CorEstagiario, IconeEstagiario
 from ..services.email import EmailErro
 from ..texto import email_valido
 
@@ -25,15 +26,31 @@ def _pessoa(ator: Ator = Depends(ator_atual)) -> Ator:
     return ator
 
 
-def _dono(ator: Ator = Depends(_pessoa)) -> Ator:
-    if ator.usuario["papel"] != "dono":  # type: ignore[index]
-        raise erro(403, "somente_dono", "Só quem administra o escritório pode fazer isso.")
+def _administra(conn, ator: Ator) -> bool:
+    """Quem criou o escritório aberto (o papel vem da participação, não do que ficou guardado na pessoa)."""
+    r = conn.execute("SELECT papel FROM participacoes WHERE usuario_id=? AND escritorio_id=?",
+                     (ator.usuario["id"], ator.escritorio_id)).fetchone()  # type: ignore[index]
+    return r is not None and r["papel"] == "dono"
+
+
+def _dono(ator: Ator = Depends(_pessoa), conn=Depends(get_conn)) -> Ator:
+    if not _administra(conn, ator):
+        raise erro(403, "somente_dono", "Só quem criou o escritório pode fazer isso.")
     return ator
+
+
+def _email_confirmado(ator: Ator) -> bool:
+    return bool((ator.usuario or {}).get("email_verificado", True))
 
 
 class ContaEntrada(BaseModel):
     nome: str | None = Field(default=None, min_length=2, max_length=120)
     perfil_id: int | None = None  # a OAB desta pessoa; null desfaz o vínculo
+    # estagiário, cor e doutor/doutora valem para a conta toda (todos os advogados dela)
+    estagiario_nome: str | None = Field(default=None, min_length=1, max_length=60)
+    estagiario_icone: IconeEstagiario | None = None
+    estagiario_cor: CorEstagiario | None = None
+    tratamento: Literal["doutor", "doutora"] | None = None
 
 
 class EscritorioEntrada(BaseModel):
@@ -72,9 +89,10 @@ class AdvogadosEntrada(BaseModel):
 @router.get("")
 def obter(ator: Ator = Depends(_pessoa), conn=Depends(get_conn)):
     conta = repo.montar_conta(conn, ator.usuario)  # type: ignore[arg-type]
-    conta["notificacoes_nao_lidas"] = repo.contar_nao_lidas(conn, ator.usuario["id"])  # type: ignore[index]
+    conta["notificacoes_nao_lidas"] = repo.contar_nao_lidas(  # do escritório aberto
+        conn, ator.usuario["id"], ator.escritorio_id)  # type: ignore[index]
     conta["convites_recebidos"] = repo.convites_para_email(conn, ator.usuario["email"]) \
-        if ator.usuario["email"] else []  # type: ignore[index]
+        if ator.usuario["email"] and _email_confirmado(ator) else []  # type: ignore[index]
     return conta
 
 
@@ -91,6 +109,10 @@ def atualizar(dados: ContaEntrada, ator: Ator = Depends(_pessoa), conn=Depends(g
     nome = " ".join(dados.nome.split()) if dados.nome else None
     repo.atualizar_usuario(conn, ator.usuario["id"], nome=nome, perfil_id=dados.perfil_id,  # type: ignore[index]
                            mudar_perfil=mudar_perfil)
+    est_nome = " ".join(dados.estagiario_nome.split()) if dados.estagiario_nome else None
+    repo.mudar_aparencia_da_conta(conn, ator.usuario["id"], {  # type: ignore[index]
+        "estagiario_nome": est_nome, "estagiario_icone": dados.estagiario_icone,
+        "estagiario_cor": dados.estagiario_cor, "tratamento": dados.tratamento})
     return obter(Ator(repo.obter_usuario(conn, ator.usuario["id"])), conn)  # type: ignore[index]
 
 
@@ -187,6 +209,8 @@ def aceitar(dados: CodigoEntrada, ator: Ator = Depends(_pessoa), conn=Depends(ge
         repo.entrar_pelo_codigo(conn, esc, u["id"])  # type: ignore[index]
         return obter(Ator(repo.obter_usuario(conn, u["id"])), conn)  # type: ignore[index]
     c = repo.convite_pelo_codigo(conn, dados.codigo)
+    if c is not None and not _email_confirmado(ator):
+        raise erro(403, "email_nao_confirmado", "Confirme o seu e-mail para aceitar um convite enviado a ele.")
     if c is None or c["email"].lower() != (u["email"] or "").lower():  # type: ignore[index]
         raise erro(404, "convite_invalido", "Não achei um escritório com este código. Confira e tente de novo.")
     if repo.participa(conn, u["id"], c["escritorio_id"]):  # type: ignore[index]
@@ -221,7 +245,7 @@ def tirar_advogado(perfil_id: int, ator: Ator = Depends(_pessoa), conn=Depends(g
     """Tira um advogado do escritório aberto (ele continua monitorado por quem o cadastrou). Pode quem
     administra o escritório ou quem monitora o advogado."""
     u = ator.usuario
-    if u["papel"] != "dono" and not repo.perfil_da_pessoa(conn, perfil_id, u["id"]):  # type: ignore[index]
+    if not _administra(conn, ator) and not repo.perfil_da_pessoa(conn, perfil_id, u["id"]):  # type: ignore[index]
         raise erro(403, "somente_dono", "Só quem administra o escritório ou monitora o advogado pode tirá-lo.")
     if not repo.tirar_perfil_do_escritorio(conn, ator.escritorio_id, perfil_id):  # type: ignore[arg-type]
         raise nao_encontrado("Advogado")
@@ -237,8 +261,8 @@ def remover(membro_id: str, ator: Ator = Depends(_pessoa), conn=Depends(get_conn
     alvo = conn.execute("SELECT * FROM participacoes WHERE usuario_id=? AND escritorio_id=?", (uid, esc)).fetchone()
     if alvo is None:
         raise nao_encontrado("Pessoa")
-    if alvo["usuario_id"] != u["id"] and u["papel"] != "dono":  # type: ignore[index]
-        raise erro(403, "somente_dono", "Só quem administra o escritório pode fazer isso.")
+    if alvo["usuario_id"] != u["id"] and not _administra(conn, ator):  # type: ignore[index]
+        raise erro(403, "somente_dono", "Só quem criou o escritório pode tirar alguém dele.")
     if alvo["papel"] == "dono":
         raise invalido("Quem administra o escritório não pode sair dele.")
     repo.remover_membro(conn, alvo["usuario_id"], esc, estado.relogio.agora_iso())
@@ -249,13 +273,27 @@ def remover(membro_id: str, ator: Ator = Depends(_pessoa), conn=Depends(get_conn
 
 @router.get("/notificacoes")
 def notificacoes(pagina: int = Query(1, ge=1), itens_por_pagina: int = Query(30, ge=1, le=100),
-                 ator: Ator = Depends(_pessoa), conn=Depends(get_conn)):
-    return repo.listar_notificacoes(conn, ator.usuario["id"], pagina, itens_por_pagina)  # type: ignore[index]
+                 escritorio_id: int | None = Query(None), ator: Ator = Depends(_pessoa), conn=Depends(get_conn)):
+    """Avisos de um escritório da pessoa (padrão: o aberto)."""
+    esc = _escritorio_da_pessoa(conn, ator, escritorio_id)
+    return repo.listar_notificacoes(conn, ator.usuario["id"], pagina, itens_por_pagina, esc)  # type: ignore[index]
+
+
+def _escritorio_da_pessoa(conn, ator: Ator, escritorio_id: int | None) -> int | None:
+    if escritorio_id is None:
+        return ator.escritorio_id
+    if conn.execute("SELECT 1 FROM participacoes WHERE usuario_id=? AND escritorio_id=?",
+                    (ator.usuario["id"], escritorio_id)).fetchone() is None:  # type: ignore[index]
+        raise nao_encontrado("Escritório")
+    return escritorio_id
 
 
 @router.post("/notificacoes/lidas")
-def marcar_todas_lidas(ator: Ator = Depends(_pessoa), conn=Depends(get_conn), estado=Depends(get_estado)):
-    n = repo.marcar_notificacoes_lidas(conn, ator.usuario["id"], estado.relogio.agora_iso())  # type: ignore[index]
+def marcar_todas_lidas(escritorio_id: int | None = Query(None), ator: Ator = Depends(_pessoa),
+                       conn=Depends(get_conn), estado=Depends(get_estado)):
+    esc = _escritorio_da_pessoa(conn, ator, escritorio_id)
+    n = repo.marcar_notificacoes_lidas(conn, ator.usuario["id"], estado.relogio.agora_iso(),  # type: ignore[index]
+                                       escritorio_id=esc)
     return {"atualizadas": n}
 
 

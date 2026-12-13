@@ -19,6 +19,7 @@ class _Vinculo {
   bool lida = false;
   bool favorita = false;
   String nota = '';
+  DateTime? prazoData;
   final Set<int> pastas = {};
   final List<(Anexo, Uint8List)> anexos = [];
   final List<_AnotacaoFake> anotacoes = [];
@@ -307,6 +308,19 @@ class FakePjeRepository implements PjeRepository {
   Publicacao _comVinculo(Publicacao pub, _PerfilFake? p) {
     final v = p?.vinculos[pub.id];
     if (v == null) return pub.copyWith(salva: false);
+    if (v.prazoData case final d? when pub.prazo != null) {
+      final pr = pub.prazo!;
+      pub = pub.copyWith(
+        prazo: () => PrazoPublicacao(
+          tipo: pr.tipo,
+          rotulo: pr.rotulo,
+          data: d,
+          estimada: false,
+          editada: true,
+          dataCalculada: pr.data,
+        ),
+      );
+    }
     final anexos = [for (final (a, _) in v.anexos) a];
     if (servidorAntigo) {
       return pub.copyWith(
@@ -583,6 +597,34 @@ class FakePjeRepository implements PjeRepository {
       });
 
   @override
+  Future<Perfil> mudarFotoDoPerfil(int id, String? foto) =>
+      _executar('mudarFotoDoPerfil', () {
+        final p = _perfil(id);
+        p.dados = p.dados.copyWith(foto: () => foto);
+        return _comContagem(p);
+      });
+
+  @override
+  Future<Publicacao> editarDataDoPrazo(
+    int perfilId,
+    int publicacaoId,
+    DateTime? data,
+  ) => _executar('editarDataDoPrazo', () {
+    final p = _perfil(perfilId);
+    final v = p.vinculos[publicacaoId];
+    final pub = _universo[publicacaoId];
+    if (v == null || pub == null) {
+      throw const ApiException(
+        CodigosErro.naoEncontrado,
+        MensagensErro.naoEncontrado,
+        status: 404,
+      );
+    }
+    v.prazoData = data;
+    return _comVinculo(pub, p);
+  });
+
+  @override
   Future<Publicacao> atualizarPublicacao(
     int perfilId,
     int publicacaoId, {
@@ -776,7 +818,11 @@ class FakePjeRepository implements PjeRepository {
   }
 
   @override
-  Future<Resumo> resumo(int perfilId, {DateTime? data}) =>
+  Future<Resumo> resumo(
+    int perfilId, {
+    DateTime? data,
+    bool todosMeus = false,
+  }) =>
       _executar('resumo', () => _montarResumo(_perfil(perfilId), data));
 
   @override

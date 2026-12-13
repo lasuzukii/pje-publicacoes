@@ -15,3 +15,6 @@ frontend/pubspec.lock.bak
 # Sistema
 .DS_Store
 *.log
+
+# anexos enviados quando o backend roda localmente
+backend/anexos/

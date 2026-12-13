@@ -174,6 +174,7 @@ class EscritorioDaConta {
     this.tipo = 'escritorio',
     this.papel = 'membro',
     this.aberto = false,
+    this.notificacoesNaoLidas = 0,
   });
 
   final int id;
@@ -181,6 +182,9 @@ class EscritorioDaConta {
   final String tipo;
   final String papel;
   final bool aberto;
+
+  /// Avisos não lidos deste escritório (cada escritório tem os seus).
+  final int notificacoesNaoLidas;
 
   bool get individual => tipo == 'individual';
   bool get dono => papel == 'dono';
@@ -191,6 +195,7 @@ class EscritorioDaConta {
     'tipo': tipo,
     'papel': papel,
     'aberto': aberto,
+    'notificacoes_nao_lidas': notificacoesNaoLidas,
   };
 
   factory EscritorioDaConta.fromJson(Map<String, dynamic> j) =>
@@ -200,6 +205,8 @@ class EscritorioDaConta {
         tipo: j['tipo'] as String? ?? 'escritorio',
         papel: j['papel'] as String? ?? 'membro',
         aberto: j['aberto'] as bool? ?? false,
+        notificacoesNaoLidas:
+            (j['notificacoes_nao_lidas'] as num?)?.toInt() ?? 0,
       );
 }
 

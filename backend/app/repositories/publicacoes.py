@@ -80,6 +80,7 @@ def vincular(conn: sqlite3.Connection, perfil_id: int, ids: Iterable[int], agora
 _PUB_SQL = """
 SELECT pub.*, COALESCE(pp.lida, 0) AS lida, COALESCE(pp.favorita, 0) AS favorita, COALESCE(pp.nota, '') AS nota,
        CASE WHEN pp.perfil_id IS NULL THEN 0 ELSE 1 END AS salva, pp.encontrada_em,
+       pp.prazo_data_editada,
        (SELECT group_concat(pasta_id) FROM (SELECT pasta_id FROM pasta_publicacao x
           WHERE x.publicacao_id = pub.id AND x.perfil_id = :perfil ORDER BY pasta_id)) AS pastas_csv
 FROM publicacoes pub
@@ -117,8 +118,11 @@ def _pub(row: sqlite3.Row) -> dict[str, Any]:
         "anexos": [],
         "categoria": d.get("categoria") or categoria(d["tipo_comunicacao"]),
         "prazo": None if not d.get("prazo_tipo") else {
-            "tipo": d["prazo_tipo"], "rotulo": d["prazo_rotulo"], "data": d["prazo_data"],
-            "estimada": bool(d["prazo_estimada"]),
+            # a pessoa pode corrigir a data final (feriado etc.); o prazo em dias continua o do texto
+            "tipo": d["prazo_tipo"], "rotulo": d["prazo_rotulo"],
+            "data": d.get("prazo_data_editada") or d["prazo_data"],
+            "estimada": bool(d["prazo_estimada"]) and not d.get("prazo_data_editada"),
+            "data_calculada": d["prazo_data"], "editada": bool(d.get("prazo_data_editada")),
         },
     }
 
@@ -128,12 +132,13 @@ def obter_publicacao(conn: sqlite3.Connection, perfil_id: int, pub_id: int) -> d
     return _com_anexos(conn, perfil_id, [_pub(row)])[0] if row else None
 
 
-def _com_anexos(conn: sqlite3.Connection, perfil_id: int, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _com_anexos(conn: sqlite3.Connection, perfil_id: int, itens: list[dict[str, Any]],
+                extra: list[int] | None = None) -> list[dict[str, Any]]:
     """Completa com anotações e anexos de todos os perfis do escritório (as anotações são compartilhadas) e com
     `perfis_escritorio` (quais perfis do escritório têm a publicação)."""
     if not itens:
         return itens
-    perfis = perfis_do_escritorio(conn, perfil_id)
+    perfis = list(dict.fromkeys([*perfis_do_escritorio(conn, perfil_id), *(extra or [])]))
     marcas_perfis = ",".join("?" * len(perfis))
     marcas = ",".join("?" * len(itens))
     ids = [i["id"] for i in itens]
@@ -225,6 +230,7 @@ def buscar_publicacoes(
     autor_id: str | None = None,
     escritorio: bool = False,
     advogados: list[int] | None = None,
+    meus: list[int] | None = None,
     ordem: str = "data_desc",
     hoje: str | None = None,
     pagina: int = 1,
@@ -234,9 +240,14 @@ def buscar_publicacoes(
     com lida/salva/pastas do perfil [perfil_id] (de quem está olhando)."""
     args: dict[str, Any] = {"perfil": perfil_id}
     todos = perfis_do_escritorio(conn, perfil_id)
+    if meus:  # "Advogado: Todos": os advogados da pessoa, cada item com as marcas do advogado dele
+        todos = list(dict.fromkeys([*todos, *meus]))
     anot_perfis = ",".join(f":e{n}" for n in range(len(todos)))
     args.update({f"e{n}": v for n, v in enumerate(todos)})
-    if escritorio or advogados:
+    if meus and not (escritorio or advogados):
+        args.update({f"a{n}": v for n, v in enumerate(meus)})
+        where = ["pp.perfil_id IS NOT NULL"]
+    elif escritorio or advogados:
         alvo = [a for a in (advogados or todos) if a in todos] or [-1]
         args.update({f"a{n}": v for n, v in enumerate(alvo)})
         where = ["EXISTS (SELECT 1 FROM perfil_publicacao px WHERE px.publicacao_id = pub.id AND px.perfil_id IN ("
@@ -290,25 +301,39 @@ def buscar_publicacoes(
         where.append(f"pub.categoria IN ({','.join(nomes)})")
         args.update({f"cat{i}": c for i, c in enumerate(categorias)})
     if ordem == "prazo":
-        where.append("pub.prazo_data >= :hoje")
+        where.append("COALESCE(pp.prazo_data_editada, pub.prazo_data) >= :hoje")
         args["hoje"] = hoje
     ordenacao = {
         "data_asc": "pub.data_disponibilizacao ASC, pub.id ASC",
-        "prazo": "pub.prazo_data ASC, pub.data_disponibilizacao DESC, pub.id DESC",
+        "prazo": "COALESCE(pp.prazo_data_editada, pub.prazo_data) ASC, pub.data_disponibilizacao DESC, pub.id DESC",
     }.get(ordem, "pub.data_disponibilizacao DESC, pub.id DESC")
-    base = (_PUB_SQL if escritorio or advogados else _PUB_SQL.replace("LEFT JOIN", "JOIN")) \
-        + " WHERE " + " AND ".join(where)
+    if meus and not (escritorio or advogados):
+        escolha = ("(SELECT x.perfil_id FROM perfil_publicacao x WHERE x.publicacao_id = pub.id AND x.perfil_id IN ("
+                   + ",".join(f":a{n}" for n in range(len(meus))) + ") ORDER BY x.perfil_id = :perfil DESC,"
+                   " x.perfil_id LIMIT 1)")
+        sql = _PUB_SQL.replace("AND pp.perfil_id = :perfil", f"AND pp.perfil_id = {escolha}") \
+            .replace("x.perfil_id = :perfil ORDER BY pasta_id", "x.perfil_id = pp.perfil_id ORDER BY pasta_id")
+        base = sql.replace("SELECT pub.*,", "SELECT pub.*, pp.perfil_id AS dono_perfil,", 1) \
+            + " WHERE " + " AND ".join(where).replace(":perfil", "pp.perfil_id")
+    else:
+        base = (_PUB_SQL if escritorio or advogados else _PUB_SQL.replace("LEFT JOIN", "JOIN")) \
+            + " WHERE " + " AND ".join(where)
     total = conn.execute(f"SELECT COUNT(*) FROM ({base})", args).fetchone()[0]
     args["lim"] = itens_por_pagina
     args["off"] = (pagina - 1) * itens_por_pagina
-    rows = conn.execute(base + f" ORDER BY {ordenacao} LIMIT :lim OFFSET :off", args)
-    itens = _com_anexos(conn, perfil_id, [_pub(r) for r in rows])
+    rows = conn.execute(base + f" ORDER BY {ordenacao} LIMIT :lim OFFSET :off", args).fetchall()
+    itens = _com_anexos(conn, perfil_id, [_pub(r) for r in rows], extra=meus)
+    if meus and not (escritorio or advogados):
+        for i, r in zip(itens, rows, strict=True):
+            i["perfil_id"] = r["dono_perfil"]
     return {"itens": itens, "pagina": pagina, "itens_por_pagina": itens_por_pagina, "total": total,
             "tem_mais": pagina * itens_por_pagina < total}
 
 
 def atualizar_marcas(conn: sqlite3.Connection, perfil_id: int, pub_id: int, mudancas: dict[str, Any]) -> bool:
     campos = {k: v for k, v in mudancas.items() if k in ("lida", "favorita", "nota") and v is not None}
+    if "prazo_data" in mudancas:  # "" ou None volta para a data calculada
+        campos["prazo_data_editada"] = mudancas["prazo_data"] or None
     if not campos:
         return conn.execute(
             "SELECT 1 FROM perfil_publicacao WHERE perfil_id=? AND publicacao_id=?", (perfil_id, pub_id)

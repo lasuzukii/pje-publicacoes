@@ -6,7 +6,14 @@ import '../models/conta.dart';
 /// Separado de `PjeRepository` porque só existe com login.
 abstract interface class ContaRepository {
   Future<Conta> obter();
-  Future<Conta> atualizar({String? nome, int? perfilId, bool mudarPerfil});
+  /// [aparencia]: estagiário (desenho e cor) e tratamento da conta toda; o
+  /// servidor copia para todos os advogados dela.
+  Future<Conta> atualizar({
+    String? nome,
+    int? perfilId,
+    bool mudarPerfil,
+    Map<String, String>? aparencia,
+  });
   Future<Conta> atualizarEscritorio({String? nome, String? tipo});
 
   /// Cria um escritório com a pessoa como dona e abre ele.
@@ -59,11 +66,16 @@ class HttpContaRepository implements ContaRepository {
     String? nome,
     int? perfilId,
     bool mudarPerfil = false,
+    Map<String, String>? aparencia,
   }) async => Conta.fromJson(
     _mapa(
       await _api.put(
         '/conta',
-        corpo: {'nome': ?nome, if (mudarPerfil) 'perfil_id': perfilId},
+        corpo: {
+          'nome': ?nome,
+          if (mudarPerfil) 'perfil_id': perfilId,
+          ...?aparencia,
+        },
       ),
     ),
   );
@@ -184,6 +196,9 @@ class FakeContaRepository implements ContaRepository {
   /// Menções recebidas (os testes põem aqui).
   final List<Notificacao> notificacoes = [];
 
+  /// Última escolha de estagiário/tratamento mandada para a conta.
+  Map<String, String>? ultimaAparencia;
+
   /// Advogados do escritório aberto e o código de convite dele.
   final List<AdvogadoDoEscritorio> advogados = [];
   String codigo = 'K7M2QX9P';
@@ -242,7 +257,9 @@ class FakeContaRepository implements ContaRepository {
     String? nome,
     int? perfilId,
     bool mudarPerfil = false,
+    Map<String, String>? aparencia,
   }) async {
+    if (aparencia != null) ultimaAparencia = aparencia;
     if (nome != null) this.nome = nome;
     if (mudarPerfil) this.perfilId = perfilId;
     return _conta;

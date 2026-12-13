@@ -60,7 +60,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     final s = _sessao;
     return s.repo.listarPublicacoes(
       s.perfil.id,
-      _filtroEfetivo,
+      _filtroEfetivo.copyWith(todosMeus: s.todosOsAdvogados),
       pagina: pagina,
     );
   }

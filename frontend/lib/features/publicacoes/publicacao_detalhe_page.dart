@@ -93,7 +93,8 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
     initialIndex: _sessao.verOriginal ? 1 : 0,
   )..addListener(() => _sessao.verOriginal = _abas.index == 1);
 
-  int? get _perfilId => _sessao.perfilOuNulo?.id;
+  /// Na lista "Todos os advogados" o item diz de qual advogado é.
+  int? get _perfilId => widget.publicacao.perfilId ?? _sessao.perfilOuNulo?.id;
 
   Future<void> _carregarPastas() async {
     final id = _perfilId;
@@ -173,6 +174,42 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
     _aplicar(nova);
     avisarSalva(context, antes, nova);
     _carregarPastas();
+  }
+
+  /// A pessoa corrige a data final (feriado etc.); o prazo em dias fica o
+  /// do texto.
+  Future<void> _editarDataDoPrazo(PrazoPublicacao pr) async {
+    final escolhida = await showDatePicker(
+      context: context,
+      initialDate: pr.data,
+      firstDate: _p.dataDisponibilizacao,
+      lastDate: pr.data.add(const Duration(days: 730)),
+      helpText: 'Data final do prazo',
+      confirmText: 'Salvar',
+      cancelText: 'Cancelar',
+    );
+    if (escolhida == null) return;
+    await _mudarDataDoPrazo(escolhida);
+  }
+
+  Future<void> _mudarDataDoPrazo(DateTime? data) async {
+    final id = _perfilId;
+    if (id == null) return;
+    try {
+      final p = await _sessao.repo.editarDataDoPrazo(id, _p.id, data);
+      if (!mounted) return;
+      setState(() => _p = p);
+      widget.aoAlterar?.call(p);
+      _sessao.publicacaoAlterada(p);
+      mostrarAviso(
+        context,
+        data == null
+            ? 'Voltei para a data calculada.'
+            : 'Data final mudada para ${dataCurta(data)}.',
+      );
+    } on ApiException catch (e) {
+      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
+    }
   }
 
   Future<void> _baixarPdf({bool baixar = false}) {
@@ -455,16 +492,67 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                                 ),
                               ),
                               if (prazoDe(p) case final pr?
-                                  when pr.estimada) ...[
+                                  when !pr.audiencia &&
+                                      (pr.estimada || pr.editada)) ...[
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Vence por volta de ${dataCurta(pr.data)} '
-                                  '(dias úteis, sem feriados locais).',
+                                  pr.editada
+                                      ? 'Vence em ${dataCurta(pr.data)} '
+                                            '(data corrigida por você).'
+                                      : 'Vence por volta de '
+                                            '${dataCurta(pr.data)} (contei '
+                                            'os dias úteis, sem feriados '
+                                            'locais).',
                                   key: const Key('detalhe-prazo-data'),
                                   style: tema.textTheme.bodyMedium?.copyWith(
                                     color: Colors.white,
                                   ),
                                 ),
+                                if (_perfilId != null && p.salva) ...[
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    children: [
+                                      OutlinedButton.icon(
+                                        key: const Key('detalhe-prazo-editar'),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: Colors.white,
+                                          side: const BorderSide(
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                        onPressed: () => _editarDataDoPrazo(pr),
+                                        icon: const Icon(
+                                          Icons.edit_calendar_outlined,
+                                          size: 18,
+                                        ),
+                                        label: const Text('Editar data final'),
+                                      ),
+                                      if (pr.editada)
+                                        TextButton(
+                                          key: const Key(
+                                            'detalhe-prazo-voltar',
+                                          ),
+                                          style: TextButton.styleFrom(
+                                            foregroundColor: Colors.white,
+                                          ),
+                                          onPressed: () =>
+                                              _mudarDataDoPrazo(null),
+                                          child: const Text(
+                                            'Voltar para a calculada',
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  if (!pr.editada)
+                                    Text(
+                                      'Tem feriado no meio? Você pode '
+                                      'editar a data final.',
+                                      style: tema.textTheme.bodySmall
+                                          ?.copyWith(color: Colors.white),
+                                    ),
+                                ],
                               ],
                               const SizedBox(height: 2),
                               Text(
