@@ -160,10 +160,11 @@ Regra comum ao app (`frontend/lib/core/prazos.dart`) e ao servidor (contagem do 
 
 - Audiência: `audiencia[^.;]{0,120}?(\d{1,2})/(\d{1,2})/(\d{2,4})(?:[^.;\d]{0,25}?(\d{1,2})\s*(?:h|:)\s*(\d{2})?)?`
   → "Audiência: 20/01/2027 às 14h".
-- Prazo: `(?:prazo\s+(?:legal\s+)?(?:de\s+)?|no\s+prazo\s+de\s+|em\s+|dentro\s+de\s+)(N)\s*(?:\([^)]{1,20}\)\s*)?dias?(\s+uteis)?`,
+- Prazo: `(?:prazo\s+(?:legal\s+)?(?:de\s+)?|no\s+prazo\s+de\s+|em\s+|dentro\s+de\s+)(N)\s*(?:\([^)]{1,20}\)\s*)?(?:dias?(\s+(?:uteis|corridos))?|(horas))`,
   onde N = 1 a 3 dígitos ou por extenso (um, dois, tres, quatro, cinco, seis, sete, oito, dez, doze, quinze, vinte,
-  trinta, quarenta, sessenta, noventa); vale de 1 a 365 → "Prazo: 15 dias" / "Prazo: 5 dias úteis".
-- Nunca calcular a data final do prazo.
+  trinta, quarenta, sessenta, noventa); dias de 1 a 365, horas de 1 a 240 → "Prazo: 15 dias" / "Prazo: 5 dias úteis" /
+  "Prazo: 48 horas".
+- A data final é sempre estimada (ver "v1.8: contagem do prazo por tipo de processo").
 
 ### Pagina (lista paginada)
 ```json
@@ -266,7 +267,8 @@ Regras confirmadas na API real do PJe (10/12/2026):
   20/12 a 20/01** não conta (art. 220); fim em dia que não conta vai para o próximo que conta; feriados estaduais,
   municipais e suspensões locais não entram), `estimada = true`. Rótulo: "Prazo: 15 dias", "Prazo: 5 dias úteis" ou
   "Prazo: 10 dias corridos", como o texto diz. Exemplo: disponibilizado em 11/12/2026, "15 dias" → 04/02/2027.
-  O servidor recalcula as publicações guardadas quando a regra muda (`prazo_calculado` = versão da regra, hoje 2).
+  O servidor recalcula as publicações guardadas quando a regra muda (`prazo_calculado` = versão da regra, hoje 3).
+  **Desde a v1.8 a contagem depende do tipo de processo** (ver "v1.8: contagem do prazo por tipo de processo").
   O app mostra "aprox." quando `estimada` e mantém "confira no texto".
 - Na busca ao vivo, `anexos` vem sempre `[]`.
 
@@ -655,3 +657,60 @@ Com eles, `escritorio`, `advogados` e `todos_meus` são ignorados; os outros fil
 - Salvas > Clientes: cartão que abre com "Todas as publicações do cliente" e os processos dele (com "Acompanhar
   processo" em cada um); "Deixar de acompanhar". Botão "Acompanhar cliente".
 - Sem internet: as listas guardadas aparecem; acompanhar e deixar de acompanhar precisam de internet.
+
+## v1.8: contagem do prazo por tipo de processo
+
+Regra comum ao servidor (`backend/app/services/prazos.py`) e ao app (`frontend/lib/core/contagem_prazo.dart`; o app só
+calcula quando o servidor não mandou `prazo`). Usa só o que o Diário traz: `texto`, `tribunal`, `numero_processo`
+(segmento J do número CNJ), `orgao`, `classe`, `destinatarios` e `advogados`. Versão da regra: `prazo_calculado = 3`.
+
+`prazo` (tipo "prazo") ganha:
+```json
+"prazo": { "tipo": "prazo", "rotulo": "Prazo: 15 dias", "data": "2027-03-02", "estimada": true,
+           "regra": "Cível: dias úteis (CPC art. 219); em dobro: Fazenda Pública (CPC art. 183); sem contar 20/12 a 20/01; feriados nacionais e de SP",
+           "em_dobro": true }
+```
+- `regra`: como a data foi contada, para mostrar ao advogado. `em_dobro`: a quantidade de dias do texto foi dobrada.
+  O `rotulo` continua o do texto. Audiência não tem esses campos. O e-mail mostra "Prazo: 15 dias em dobro · até …".
+
+**Início (todos os tipos).** Disponibilizado no DJEN → publicação no 1º dia útil seguinte (Lei 11.419/2006, art. 4º,
+§3º; Res. CNJ 455/2022) → a contagem começa no 1º dia útil depois da publicação (§4º; CPC art. 224, §3º; Súmula 310
+do STF). Comunicações pelo Domicílio Judicial Eletrônico (citação, intimação pessoal, ciência em 10 dias) não chegam
+pelo DJEN e não são calculadas.
+
+**Tipo do processo.**
+- Trabalhista: tribunal TRT/TST ou J = 5. Dias úteis (CLT art. 775).
+- Eleitoral: TRE/TSE ou J = 6. Dias corridos (Res. TSE 23.478/2016, art. 7º); em ano par, de 15/08 a 19/12, contínuos e
+  sem prorrogação (podem vencer no sábado, domingo ou feriado).
+- Militar: STM, TJMSP, TJMMG, TJMRS ou J = 7/9. Dias corridos (CPPM).
+- Criminal: classe com "penal", "criminal", "crime", "habeas corpus", "inquérito", "flagrante", "júri", "prisão",
+  "termo circunstanciado", "Maria da Penha", "violência doméstica", "medidas protetivas"… ou órgão assim sem "cível"
+  no órgão nem na classe. Dias corridos (CPP art. 798): o 1º dia é útil e o fim em dia não útil vai para o próximo útil.
+- Cível (o resto): dias úteis (CPC art. 219).
+- Juizado: "juizado" na classe ou no órgão, ou "turma recursal" no órgão. Cível, Federal (J = 4 ou TRF) e da Fazenda
+  Pública ("fazenda" na classe/órgão): dias úteis (Lei 9.099, art. 12-A). Juizado Criminal: regra criminal.
+- Se o texto diz "úteis" ou "corridos", vale o texto. Prazo em horas: horas/24 arredondado para cima, em dias corridos.
+
+**Recesso.** 20/12 a 20/01 não conta em nenhum tipo (CPC art. 220; CLT art. 775-A; CPP art. 798-A; Res. TSE 23.478,
+art. 10), salvo no criminal/militar com réu preso (texto diz "réu preso", "preso preventivamente"…) ou Maria da Penha
+(classe/órgão), em que corre (CPP art. 798-A, I e II).
+
+**Em dobro** (`em_dobro`), só quando todos os destinatários são do mesmo grupo:
+- Fazenda Pública (União, estado, município, DF, autarquias como INSS/IBAMA/DNIT/DETRAN, universidades federais,
+  Correios): CPC art. 183; na Justiça do Trabalho, Decreto-Lei 779/1969. Não vale nos Juizados Federal e da Fazenda
+  Pública (Lei 10.259, art. 9º; Lei 12.153, art. 7º), nem no criminal/eleitoral/militar.
+- Ministério Público: CPC art. 180, só no cível e trabalhista (no criminal o MP não tem prazo em dobro).
+- Defensoria Pública (destinatário ou advogado com "Defensoria Pública"): CPC art. 186 e LC 80/1994, também no
+  criminal; não vale no Juizado Federal (Enunciado 53 do FONAJEF).
+- O texto diz "N dias em dobro" ou "prazo em dobro".
+- Litisconsortes com advogados de escritórios diferentes (CPC art. 229) não entram: só vale em autos físicos e o Diário
+  não diz isso.
+
+**Dias que não contam.** Sábado, domingo, feriados nacionais (1/1, carnaval seg/ter, sexta-feira santa, 21/4, 1/5,
+Corpus Christi, 7/9, 12/10, 2/11, 15/11, 20/11, 25/12); na Justiça Federal e tribunais superiores (J = 1, 3, 4; TRF,
+STJ, STF, TST, TSE, STM) também quarta a sexta da Semana Santa, 11/8, 1/11 e 8/12 (Lei 5.010/1966, art. 62); feriados
+estaduais da UF do tribunal (TJxx, TRExx, TRTs de um estado só, ou TR do número CNJ): AC 20/1, 25/1, 15/6, 6/8, 5/9,
+17/11; AL 24/6, 29/6, 16/9; AP 19/3, 25/7; AM 5/9; BA 2/7; CE 19/3, 25/3; DF 30/11; ES segunda-feira 8 dias após a
+Páscoa; MA 28/7; MS 11/10; PA 15/8; PB 5/8; PE 6/3, 24/6; PI 13/3, 19/10; RJ 23/4; RN 3/10; RS 20/9; RO 4/1, 18/6;
+RR 5/10; SE 8/7; SP 9/7; TO 8/9, 5/10. Feriados municipais, pontos facultativos e suspensões do tribunal não entram:
+a pessoa corrige a data final (v1.6).

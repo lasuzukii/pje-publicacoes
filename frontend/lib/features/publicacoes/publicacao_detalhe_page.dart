@@ -675,14 +675,23 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                                       ? 'Vence em ${dataCurta(pr.data)} '
                                             '(data corrigida por você).'
                                       : 'Vence por volta de '
-                                            '${dataCurta(pr.data)} (contei '
-                                            'os dias úteis, sem feriados '
-                                            'locais).',
+                                            '${dataCurta(pr.data)}'
+                                            '${pr.emDobro ? ' (prazo em dobro)' : ''}.',
                                   key: const Key('detalhe-prazo-data'),
                                   style: tema.textTheme.bodyMedium?.copyWith(
                                     color: Colors.white,
                                   ),
                                 ),
+                                if (!pr.editada && pr.regra.isNotEmpty)
+                                  Text(
+                                    'Como contei: ${pr.regra}. Feriados '
+                                    'municipais e suspensões do tribunal '
+                                    'não entram.',
+                                    key: const Key('detalhe-prazo-regra'),
+                                    style: tema.textTheme.bodySmall?.copyWith(
+                                      color: Colors.white,
+                                    ),
+                                  ),
                                 if (_perfilId != null && p.salva) ...[
                                   const SizedBox(height: 6),
                                   Wrap(

@@ -332,6 +332,8 @@ class FakePjeRepository implements PjeRepository {
           estimada: false,
           editada: true,
           dataCalculada: pr.data,
+          regra: pr.regra,
+          emDobro: pr.emDobro,
         ),
       );
     }

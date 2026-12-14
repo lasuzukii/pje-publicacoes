@@ -114,14 +114,15 @@ def assunto_email(n: int, m: int) -> str:
 def _prazo(p: dict[str, Any]) -> dict | None:
     if "prazo" in p:
         return p["prazo"]
-    return estagiarios.prazo_info(p.get("texto", ""), p.get("data_disponibilizacao", "2000-01-01"))
+    return estagiarios.prazo_info(p.get("texto", ""), p.get("data_disponibilizacao", "2000-01-01"), p)
 
 
 def texto_prazo(pr: dict) -> str:
     """"Prazo: 15 dias · até 28/12/2026 (aprox.)" ou "Audiência: 20/01/2027 às 14h"."""
     if pr["tipo"] == "prazo" and pr.get("data"):
         data = "/".join(reversed(pr["data"].split("-")))
-        return f"{pr['rotulo']} · até {data}" + (" (aprox.)" if pr.get("estimada") else "")
+        dobro = " em dobro" if pr.get("em_dobro") else ""
+        return f"{pr['rotulo']}{dobro} · até {data}" + (" (aprox.)" if pr.get("estimada") else "")
     return pr["rotulo"]
 
 

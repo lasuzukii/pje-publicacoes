@@ -291,7 +291,7 @@ def test_ordenacao(client, perfil):
 def test_migracao_calcula_prazo_de_publicacoes_antigas(tmp_path):
     import sqlite3
 
-    from app.db import iniciar_banco
+    from app.db import VERSAO_PRAZO, iniciar_banco
 
     db = str(tmp_path / "v.db")
     c = sqlite3.connect(db)
@@ -302,7 +302,7 @@ def test_migracao_calcula_prazo_de_publicacoes_antigas(tmp_path):
     c.close()
     iniciar_banco(db)
     c = sqlite3.connect(db)
-    assert c.execute("SELECT prazo_rotulo, prazo_calculado FROM publicacoes").fetchone() == ("Prazo: 5 dias", 2)
+    assert c.execute("SELECT prazo_rotulo, prazo_calculado FROM publicacoes").fetchone() == ("Prazo: 5 dias", VERSAO_PRAZO)
 
 
 def test_anexos(client, perfil):

@@ -175,6 +175,8 @@ class PrazoPublicacao {
     this.estimada = true,
     this.editada = false,
     this.dataCalculada,
+    this.regra = '',
+    this.emDobro = false,
   });
 
   /// "audiencia" ou "prazo".
@@ -188,6 +190,13 @@ class PrazoPublicacao {
   final bool editada;
   final DateTime? dataCalculada;
 
+  /// Como a data foi contada (tipo de processo, dias úteis ou corridos,
+  /// recesso, feriados). Vazio em audiência.
+  final String regra;
+
+  /// Prazo contado em dobro (Fazenda Pública, MP, Defensoria ou o texto diz).
+  final bool emDobro;
+
   bool get audiencia => tipo == 'audiencia';
 
   factory PrazoPublicacao.fromJson(Map<String, dynamic> j) => PrazoPublicacao(
@@ -199,6 +208,8 @@ class PrazoPublicacao {
     dataCalculada: j['data_calculada'] is String
         ? lerDataApi(j['data_calculada'] as String)
         : null,
+    regra: j['regra'] as String? ?? '',
+    emDobro: j['em_dobro'] as bool? ?? false,
   );
 
   Map<String, dynamic> toJson() => {
@@ -208,6 +219,8 @@ class PrazoPublicacao {
     'estimada': estimada,
     'editada': editada,
     if (dataCalculada case final d?) 'data_calculada': dataApi(d),
+    if (!audiencia) 'regra': regra,
+    if (!audiencia) 'em_dobro': emDobro,
   };
 }
 

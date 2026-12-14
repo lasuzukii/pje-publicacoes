@@ -52,7 +52,8 @@ igual em qualquer lugar e em qualquer aparelho.
 | `app/services/email.py` | Envio SMTP (desligado se não configurado). |
 | `app/services/encaminhar.py` | Monta o e-mail de uma publicação encaminhada, na voz do estagiário. |
 | `app/services/layout_email.py` | HTML comum aos e-mails (cabeçalho com a foto do estagiário, moldura, selo de prazo). |
-| `app/services/estagiarios.py` | Nome, ícone e cor do estagiário; destaque e cálculo de prazos no texto. |
+| `app/services/estagiarios.py` | Nome, ícone e cor do estagiário; destaque de prazo/audiência no texto. |
+| `app/services/prazos.py` | Data final do prazo pelo tipo de processo (cível, trabalhista, criminal, juizados, eleitoral, em dobro, recesso, feriados). |
 | `app/scheduler.py` | Tarefa em segundo plano que dispara o resumo todo dia na hora configurada (fuso America/Sao_Paulo). |
 | `app/routers/*` | Endpoints REST, um arquivo por assunto: `perfis`, `publicacoes`, `pastas`, `acompanhamento`, `anexos`, `busca`, `email`, `sistema`. |
 | `app/deps.py` | Conexão por requisição, erros padronizados e `perfil_ou_404`/`publicacao_ou_404`. |
@@ -77,6 +78,7 @@ lib/
     armazenamento_local.dart    # chave/valor no aparelho (Hive); em memória nos testes
     formatos.dart  texto.dart   # datas em português, acentos, máscara CNJ
     prazo_para.dart             # para quem é o prazo: papel da parte e provável cliente (só dados do Diário)
+    contagem_prazo.dart         # data final do prazo pelo tipo de processo (mesma regra de app/services/prazos.py)
     tema.dart                   # Material 3, claro e escuro
   data/
     models/                     # Perfil, Publicacao, Pasta, Pagina, Resumo, Sincronizacao, Saude, filtros

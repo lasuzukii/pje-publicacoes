@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 from ..texto import sem_acento
+from . import prazos
+from .prazos import em_recesso, feriados_nacionais  # noqa: F401 (usados por outros módulos)
 
 FOTOS = Path(__file__).resolve().parent.parent / "static" / "estagiarios"
 CID_FOTO = "foto-estagiario"
@@ -130,7 +132,7 @@ _AUDIENCIA = re.compile(
 )
 _PRAZO = re.compile(
     r"(?:prazo\s+(?:legal\s+)?(?:de\s+)?|no\s+prazo\s+de\s+|em\s+|dentro\s+de\s+)" + _N
-    + r"\s*(?:\([^)]{1,20}\)\s*)?dias?(\s+(?:uteis|corridos))?"
+    + r"\s*(?:\([^)]{1,20}\)\s*)?(?:dias?(\s+(?:uteis|corridos))?|(horas))"
 )
 
 
@@ -150,8 +152,12 @@ def destaque(texto: str) -> tuple[str, str] | None:
             rotulo += f" às {int(hora)}h" + (minuto if minuto and minuto != "00" else "")
         return "audiencia", rotulo
     for m in _PRAZO.finditer(t):
-        bruto, uteis = m.group(1), m.group(2)
+        bruto, uteis, horas = m.group(1), m.group(2), m.group(3)
         n = int(bruto) if bruto.isdigit() else _EXTENSO[bruto]
+        if horas:
+            if 1 <= n <= 240:
+                return "prazo", f"Prazo: {n} hora{'s' if n > 1 else ''}"
+            continue
         if 1 <= n <= 365:
             sufixo = {" uteis": " úteis", " corridos": " corridos"}.get(" " + uteis.split()[-1] if uteis else "", "")
             return "prazo", f"Prazo: {n} dia{'s' if n > 1 else ''}" + sufixo
@@ -184,73 +190,17 @@ def primeiro_nome(nome: str) -> str:
     return partes[0] if partes else ""
 
 
-# ------------------------------------------------- data estimada do prazo
+# ------------------------------------------------- data estimada do prazo (regras em prazos.py)
 
 
-def _pascoa(ano: int) -> date:
-    """Domingo de Páscoa (algoritmo de Meeus/Butcher)."""
-    a, b, c = ano % 19, ano // 100, ano % 100
-    d, e = b // 4, b % 4
-    f = (b + 8) // 25
-    g = (b - f + 1) // 3
-    h = (19 * a + b - d - g + 15) % 30
-    i, k = c // 4, c % 4
-    m = (32 + 2 * e + 2 * i - h - k) % 7
-    n = (a + 11 * h + 22 * m) // 451
-    mes, dia = divmod(h + m - 7 * n + 114, 31)
-    return date(ano, mes, dia + 1)
+def data_final_estimada(disponibilizacao: date, dias: int, uteis: bool = True, pub: dict | None = None) -> date:
+    """Data final pela regra do processo; sem [pub], regra cível (CPC)."""
+    return prazos.data_final(disponibilizacao, dias, corridos=not uteis, tipo=prazos.tipo_do_processo(pub))
 
 
-def feriados_nacionais(ano: int) -> set[date]:
-    """Feriados nacionais e dias sem expediente forense em todo o país (sem os estaduais e municipais)."""
-    p = _pascoa(ano)
-    fixos = [(1, 1), (4, 21), (5, 1), (9, 7), (10, 12), (11, 2), (11, 15), (11, 20), (12, 25)]
-    moveis = [p - timedelta(days=48), p - timedelta(days=47), p - timedelta(days=2), p + timedelta(days=60)]
-    return {date(ano, m, d) for m, d in fixos} | set(moveis)  # carnaval (seg/ter), sexta santa, Corpus Christi
-
-
-def em_recesso(d: date) -> bool:
-    """Suspensão dos prazos de 20/12 a 20/01, inclusive (CPC art. 220)."""
-    return (d.month == 12 and d.day >= 20) or (d.month == 1 and d.day <= 20)
-
-
-def _dia_util(d: date) -> bool:
-    return d.weekday() < 5 and d not in feriados_nacionais(d.year)
-
-
-def _conta(d: date) -> bool:
-    """Dia que conta no prazo: útil e fora do recesso."""
-    return _dia_util(d) and not em_recesso(d)
-
-
-def _proximo(d: date, ok=_dia_util) -> date:
-    d += timedelta(days=1)
-    while not ok(d):
-        d += timedelta(days=1)
-    return d
-
-
-def data_final_estimada(disponibilizacao: date, dias: int, uteis: bool = True) -> date:
-    """Estimativa no padrão do CPC (feriados estaduais/municipais e suspensões locais não entram):
-    publicação = 1º dia útil após a disponibilização; a contagem começa no 1º dia útil seguinte;
-    dias úteis por padrão (art. 219), corridos só quando o texto disser; o recesso de 20/12 a 20/01
-    suspende a contagem (art. 220); fim em dia não útil ou no recesso passa para o próximo dia que conta."""
-    publicacao = _proximo(disponibilizacao)
-    if uteis:
-        d = publicacao
-        for _ in range(dias):
-            d = _proximo(d, _conta)
-        return d
-    d, contados = publicacao, 0
-    while contados < dias:
-        d += timedelta(days=1)
-        if not em_recesso(d) and (contados or _dia_util(d)):  # começa no 1º dia útil
-            contados += 1
-    return d if _conta(d) else _proximo(d, _conta)
-
-
-def prazo_info(texto: str, disponibilizacao: str) -> dict | None:
-    """{"tipo","rotulo","data","estimada"} para a interface e a ordenação, ou None."""
+def prazo_info(texto: str, disponibilizacao: str, pub: dict | None = None) -> dict | None:
+    """{"tipo","rotulo","data","estimada"} (+ "regra" e "em_dobro" no prazo em dias) ou None.
+    [pub] traz tribunal, numero_processo, orgao, classe, destinatarios e advogados (tipo do processo)."""
     t = normalizar(texto or "")
     m = _AUDIENCIA.search(t)
     if m:
@@ -265,10 +215,14 @@ def prazo_info(texto: str, disponibilizacao: str) -> dict | None:
     d = destaque(texto)
     if not d:
         return None
-    m2 = re.search(r"(\d+) dias?( corridos)?", d[1])
+    m2 = re.search(r"(\d+) (dias?|horas?)( úteis| corridos)?", d[1])
     try:
         base = date.fromisoformat(disponibilizacao)
     except ValueError:
-        return {"tipo": d[0], "rotulo": d[1], "data": None, "estimada": True}
-    n, uteis = int(m2.group(1)), not m2.group(2)
-    return {"tipo": d[0], "rotulo": d[1], "data": data_final_estimada(base, n, uteis).isoformat(), "estimada": True}
+        return {"tipo": d[0], "rotulo": d[1], "data": None, "estimada": True, "regra": "", "em_dobro": False}
+    n = int(m2.group(1))
+    unidade = "horas" if m2.group(2).startswith("hora") else {" úteis": "uteis", " corridos": "corridos"}.get(
+        m2.group(3) or "", "")
+    e = prazos.estimar(base, n, unidade, pub, texto)
+    return {"tipo": d[0], "rotulo": d[1], "data": e.data.isoformat(), "estimada": True, "regra": e.regra,
+            "em_dobro": e.em_dobro}

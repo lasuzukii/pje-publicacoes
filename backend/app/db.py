@@ -1,6 +1,7 @@
 """Banco SQLite: conexão e criação do esquema."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -47,6 +48,8 @@ CREATE TABLE IF NOT EXISTS publicacoes (
     prazo_data TEXT,
     prazo_estimada INTEGER,
     prazo_calculado INTEGER NOT NULL DEFAULT 0,
+    prazo_regra TEXT,
+    prazo_em_dobro INTEGER NOT NULL DEFAULT 0,
     hash TEXT NOT NULL DEFAULT '',
     categoria TEXT,
     criado_em TEXT NOT NULL DEFAULT (datetime('now'))
@@ -224,7 +227,7 @@ CREATE TABLE IF NOT EXISTS execucoes_resumo (   -- um registro por dia em que o 
 
 
 # sobe quando a regra do prazo muda: a migração recalcula as publicações guardadas
-VERSAO_PRAZO = 2
+VERSAO_PRAZO = 3  # 3: regra por tipo de processo (criminal, trabalhista, juizados, em dobro...)
 
 def conectar(caminho: str) -> sqlite3.Connection:
     if caminho != ":memory:":
@@ -258,19 +261,28 @@ def _migrar(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE perfis ADD COLUMN ultimo_email_em TEXT")
     col_pub = {r["name"] for r in conn.execute("PRAGMA table_info(publicacoes)")}
     for coluna, tipo in (("prazo_tipo", "TEXT"), ("prazo_rotulo", "TEXT"), ("prazo_data", "TEXT"),
-                         ("prazo_estimada", "INTEGER"), ("prazo_calculado", "INTEGER NOT NULL DEFAULT 0")):
+                         ("prazo_estimada", "INTEGER"), ("prazo_calculado", "INTEGER NOT NULL DEFAULT 0"),
+                         ("prazo_regra", "TEXT"), ("prazo_em_dobro", "INTEGER NOT NULL DEFAULT 0")):
         if coluna not in col_pub:
             conn.execute(f"ALTER TABLE publicacoes ADD COLUMN {coluna} {tipo}")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_pub_prazo ON publicacoes(prazo_data)")
+    # dados do processo usados no tipo do prazo (bancos antigos podem não ter alguma coluna)
+    extras = ", ".join(c if c in col_pub else f"'' AS {c}" for c in (
+        "tribunal", "numero_processo", "orgao", "classe", "destinatarios_json", "advogados_json"))
     for r in conn.execute(
-        "SELECT id, texto, data_disponibilizacao FROM publicacoes WHERE prazo_calculado < ?", (VERSAO_PRAZO,)
+        f"SELECT id, texto, data_disponibilizacao, {extras} FROM publicacoes WHERE prazo_calculado < ?",
+        (VERSAO_PRAZO,),
     ).fetchall():
-        info = prazo_info(r["texto"], r["data_disponibilizacao"])
+        d = dict(r)
+        pub = {**d, "destinatarios": json.loads(d.get("destinatarios_json") or "[]"),
+               "advogados": json.loads(d.get("advogados_json") or "[]")}
+        info = prazo_info(r["texto"], r["data_disponibilizacao"], pub)
         conn.execute(
-            "UPDATE publicacoes SET prazo_tipo=?, prazo_rotulo=?, prazo_data=?, prazo_estimada=?, prazo_calculado=?"
-            " WHERE id=?",
+            "UPDATE publicacoes SET prazo_tipo=?, prazo_rotulo=?, prazo_data=?, prazo_estimada=?, prazo_calculado=?,"
+            " prazo_regra=?, prazo_em_dobro=? WHERE id=?",
             (info and info["tipo"], info and info["rotulo"], info and info["data"],
-             None if not info else int(info["estimada"]), VERSAO_PRAZO, r["id"]),
+             None if not info else int(info["estimada"]), VERSAO_PRAZO, info and info.get("regra"),
+             int(bool(info and info.get("em_dobro"))), r["id"]),
         )
     if "hash" not in col_pub:
         conn.execute("ALTER TABLE publicacoes ADD COLUMN hash TEXT NOT NULL DEFAULT ''")

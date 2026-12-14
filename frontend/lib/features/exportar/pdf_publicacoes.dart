@@ -132,8 +132,8 @@ class PdfPublicacoes {
             ),
             if (pr != null && pr.estimada)
               pw.Text(
-                'Vence por volta de ${dataCurta(pr.data)} '
-                '(dias úteis, sem feriados locais).',
+                'Vence por volta de ${dataCurta(pr.data)}'
+                '${pr.regra.isEmpty ? '' : ' (${pr.regra})'}.',
                 style: const pw.TextStyle(
                   fontSize: 9,
                   color: PdfColors.deepOrange900,

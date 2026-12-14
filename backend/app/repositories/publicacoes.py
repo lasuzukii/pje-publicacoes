@@ -26,13 +26,14 @@ def salvar_publicacoes(conn: sqlite3.Connection, itens: Iterable[dict[str, Any]]
                 (p["id"], antigo["texto"], _proc_fts(antigo["numero_processo"]), antigo["orgao"],
                  antigo["classe"], antigo["tribunal"]),
             )
-        info = prazo_info(p["texto"], p["data_disponibilizacao"])
+        info = prazo_info(p["texto"], p["data_disponibilizacao"], p)
         conn.execute(
             """INSERT INTO publicacoes (id, data_disponibilizacao, tribunal, tipo_comunicacao, orgao, numero_processo,
                  numero_processo_mascara, classe, tipo_documento, link, texto_html, texto, destinatarios_json,
                  advogados_json,
-                 prazo_tipo, prazo_rotulo, prazo_data, prazo_estimada, prazo_calculado, hash, categoria)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                 prazo_tipo, prazo_rotulo, prazo_data, prazo_estimada, prazo_calculado, hash, categoria,
+                 prazo_regra, prazo_em_dobro)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                ON CONFLICT(id) DO UPDATE SET data_disponibilizacao=excluded.data_disponibilizacao,
                  tribunal=excluded.tribunal, tipo_comunicacao=excluded.tipo_comunicacao, orgao=excluded.orgao,
                  numero_processo=excluded.numero_processo, numero_processo_mascara=excluded.numero_processo_mascara,
@@ -41,6 +42,7 @@ def salvar_publicacoes(conn: sqlite3.Connection, itens: Iterable[dict[str, Any]]
                  destinatarios_json=excluded.destinatarios_json, advogados_json=excluded.advogados_json,
                  prazo_tipo=excluded.prazo_tipo, prazo_rotulo=excluded.prazo_rotulo, prazo_data=excluded.prazo_data,
                  prazo_estimada=excluded.prazo_estimada, prazo_calculado=excluded.prazo_calculado,
+                 prazo_regra=excluded.prazo_regra, prazo_em_dobro=excluded.prazo_em_dobro,
                  categoria=excluded.categoria,
                  hash=CASE WHEN excluded.hash != '' THEN excluded.hash ELSE publicacoes.hash END""",
             (p["id"], p["data_disponibilizacao"], p["tribunal"], p["tipo_comunicacao"], p["orgao"],
@@ -49,7 +51,8 @@ def salvar_publicacoes(conn: sqlite3.Connection, itens: Iterable[dict[str, Any]]
              json.dumps(p["destinatarios"], ensure_ascii=False), json.dumps(p["advogados"], ensure_ascii=False),
              info and info["tipo"], info and info["rotulo"], info and info["data"],
              None if not info else int(info["estimada"]), VERSAO_PRAZO, p.get("hash") or "",
-             categoria(p["tipo_comunicacao"])),
+             categoria(p["tipo_comunicacao"]), info and info.get("regra"),
+             int(bool(info and info.get("em_dobro")))),
         )
         conn.execute(
             "INSERT INTO publicacoes_fts(rowid, texto, numero_processo, orgao, classe, tribunal) VALUES (?,?,?,?,?,?)",
@@ -123,6 +126,8 @@ def _pub(row: sqlite3.Row) -> dict[str, Any]:
             "data": d.get("prazo_data_editada") or d["prazo_data"],
             "estimada": bool(d["prazo_estimada"]) and not d.get("prazo_data_editada"),
             "data_calculada": d["prazo_data"], "editada": bool(d.get("prazo_data_editada")),
+            **({"regra": d.get("prazo_regra") or "", "em_dobro": bool(d.get("prazo_em_dobro"))}
+               if d["prazo_tipo"] == "prazo" else {}),
         },
     }
 
@@ -189,7 +194,7 @@ def anotar_salvas(conn: sqlite3.Connection, perfil_id: int | None, itens: list[d
         saida.append({**i, "lida": bool(e and e["lida"]), "favorita": bool(e and e["favorita"]),
                       "nota": (e["nota"] if e else "") or "", "salva": e is not None, "pastas": pastas,
                       "anexos": [], "anotacoes": [], "perfis_escritorio": [],
-                      "prazo": prazo_info(i["texto"], i["data_disponibilizacao"]),
+                      "prazo": prazo_info(i["texto"], i["data_disponibilizacao"], i),
                       "categoria": categoria(i["tipo_comunicacao"])})
     return saida
 

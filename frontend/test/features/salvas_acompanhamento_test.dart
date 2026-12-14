@@ -47,12 +47,17 @@ void main() {
     await tester.tap(find.byType(PublicacaoCard).first);
     await tester.pumpAndSettle();
     expect(find.byType(PublicacaoDetalhePage), findsOneWidget);
-    expect(find.text('Acompanhar processo'), findsOneWidget);
-    await tocarVisivel(
-      tester,
-      find.byKey(const Key('detalhe-acompanhar-processo')),
-      pagina: PublicacaoDetalhePage,
+    // o botão fica abaixo do quadro "Para quem é o prazo": rola até ele
+    final botao = find.byKey(const Key('detalhe-acompanhar-processo'));
+    await tester.scrollUntilVisible(
+      botao,
+      200,
+      scrollable: find.byType(Scrollable).last,
     );
+    await tester.pumpAndSettle();
+    expect(find.text('Acompanhar processo'), findsOneWidget);
+    await tester.tap(botao);
+    await tester.pumpAndSettle();
     expect(find.textContaining('Acompanhando, chefe.'), findsOneWidget);
     expect(find.text('Acompanhando · em Salvas > Processos'), findsOneWidget);
     expect(
