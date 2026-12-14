@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/agenda.dart';
 import '../../core/ajudas.dart';
 import '../../shared/widgets/ajuda.dart';
 import '../../core/erros.dart';
@@ -497,6 +498,21 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
     if (mounted) mostrarAviso(context, 'Número do processo copiado, chefe.');
   }
 
+  /// Abre o Google Agenda com o evento já preenchido (core/agenda.dart).
+  Future<void> _adicionarNaAgenda(PrazoPublicacao pr) async {
+    final ok = await launchUrl(
+      linkGoogleAgenda(_p, pr),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!ok && mounted) {
+      mostrarAviso(
+        context,
+        'Não consegui abrir o Google Agenda, chefe.',
+        erro: true,
+      );
+    }
+  }
+
   Future<void> _abrirNoPje() async {
     final uri = Uri.tryParse(_p.link);
     final ok =
@@ -727,6 +743,24 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                                       ),
                                     ),
                                 ],
+                              ],
+                              if (prazoDe(p) case final pr?) ...[
+                                const SizedBox(height: 6),
+                                OutlinedButton.icon(
+                                  key: const Key('detalhe-prazo-agenda'),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: Colors.white,
+                                    side: const BorderSide(color: Colors.white),
+                                  ),
+                                  onPressed: () => _adicionarNaAgenda(pr),
+                                  icon: const Icon(
+                                    Icons.event_available_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text(
+                                    'Adicionar ao Google Agenda',
+                                  ),
+                                ),
                               ],
                               const SizedBox(height: 2),
                               Text(
