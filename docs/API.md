@@ -226,7 +226,7 @@ Regra comum ao app (`frontend/lib/core/prazos.dart`) e ao servidor (contagem do 
 | GET | `/api/busca` | `perfil_id`, `nome`, `oab`, `uf`, `parte`, `processo`, `tribunal`, `inicio`, `fim`, `texto`, `pagina` | `Pagina` |
 
 ### Detalhes da busca no histórico (`/publicacoes`)
-- `q`: palavras (todas precisam aparecer, sem diferenciar acento/maiúscula), ou número de processo com ou sem pontuação. Aspas para frase exata: `"tutela de urgência"`.
+- `q`: palavras (todas precisam aparecer, sem diferenciar acento/maiúscula), ou número de processo com ou sem pontuação. Aspas para frase exata: `"tutela de urgência"`. Também acha o nome das partes (`destinatarios`).
 - Ordem: `data_disponibilizacao` desc, depois `id` desc.
 
 ### Detalhes da busca ao vivo (`/busca`)

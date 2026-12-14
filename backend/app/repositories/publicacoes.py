@@ -261,8 +261,12 @@ def buscar_publicacoes(
         na_nota = " AND ".join(f"sem_acento(COALESCE(pp.nota, '')) LIKE :nota{i}"
                                for i in range(len(palavras))) or "0"
         na_anot = " AND ".join(f"sem_acento(an.texto) LIKE :nota{i}" for i in range(len(palavras))) or "0"
+        # nome da parte (destinatários): "Banco Exemplo", "maria santos"...
+        na_parte = " AND ".join(f"sem_acento(COALESCE(pub.destinatarios_json, '')) LIKE :nota{i}"
+                                for i in range(len(palavras))) or "0"
         where.append(
             f"(pub.rowid IN (SELECT rowid FROM publicacoes_fts WHERE publicacoes_fts MATCH :q) OR ({na_nota})"
+            f" OR ({na_parte})"
             f" OR EXISTS (SELECT 1 FROM anotacoes an WHERE an.perfil_id IN ({anot_perfis})"
             f" AND an.publicacao_id = pub.id AND {na_anot}))"
         )

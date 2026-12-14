@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/models/publicacao.dart';
@@ -39,7 +40,11 @@ class ExportadorPdf {
     SalvarArquivoTipo? salvarArquivo,
     BaixarArquivo? baixarArquivo,
     bool? podeCompartilhar,
-  })  : _salvar = salvar ?? plataforma.salvarPdf,
+    Future<void> Function(Uint8List bytes, String nome)? imprimir,
+  })  : _imprimir = imprimir ??
+            ((bytes, nome) => Printing.layoutPdf(
+                onLayout: (_) async => bytes, name: nome)),
+        _salvar = salvar ?? plataforma.salvarPdf,
         _baixar = baixar ?? salvar,
         _salvarArquivo = salvarArquivo ?? arquivos.salvarArquivo,
         _baixarArquivo = baixarArquivo ??
@@ -52,6 +57,9 @@ class ExportadorPdf {
                   }),
         podeCompartilhar =
             podeCompartilhar ?? plataforma.podeCompartilharArquivo;
+
+  /// Abre a janela de impressão (trocada nos testes).
+  final Future<void> Function(Uint8List bytes, String nome) _imprimir;
 
   /// Só nos testes: troca o "Baixar PDF".
   final SalvarArquivo? _baixar;
@@ -204,6 +212,33 @@ class ExportadorPdf {
             anexos: anexos,
             original: await paginasDoOriginal(p, baixarOriginal));
       }, PdfPublicacoes.nomeArquivoPublicacao(p), baixar: baixar);
+
+  /// "Imprimir": gera o PDF da publicação e abre a impressão do navegador.
+  Future<void> imprimir(BuildContext context, Publicacao p,
+      {BaixarAnexo? baixarAnexo, BaixarOriginal? baixarOriginal}) async {
+    mostrarAviso(context, 'Preparando para imprimir...');
+    try {
+      final pdf = await PdfPublicacoes.carregar();
+      final anexos = <(Anexo, Uint8List)>[];
+      if (baixarAnexo != null) {
+        for (final a in p.anexos.where((a) => a.imagem)) {
+          try {
+            anexos.add((a, await baixarAnexo(p, a)));
+          } catch (_) {}
+        }
+      }
+      final bytes = Uint8List.fromList(await pdf.publicacao(p,
+          anexos: anexos,
+          original: await paginasDoOriginal(p, baixarOriginal)));
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      await _imprimir(bytes, PdfPublicacoes.nomeArquivoPublicacao(p));
+    } catch (_) {
+      if (context.mounted) {
+        mostrarAviso(context, 'Não consegui abrir a impressão.', erro: true);
+      }
+    }
+  }
 
   Future<void> lista(BuildContext context,
           {required String titulo,

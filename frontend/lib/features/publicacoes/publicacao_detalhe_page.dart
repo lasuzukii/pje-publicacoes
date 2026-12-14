@@ -276,6 +276,18 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
     gerarPdf: _baixarPdf,
     podeCompartilharPdf: ExportadorPdf.de(context).podeCompartilhar,
     baixarOriginal: _perfilId == null ? null : _baixarOriginal,
+    imprimir: () {
+      final id = _perfilId;
+      final repo = _sessao.repo;
+      return ExportadorPdf.de(context).imprimir(
+        context,
+        _p,
+        baixarOriginal: _sessao.baixarOriginal,
+        baixarAnexo: id == null
+            ? null
+            : (p, a) => repo.baixarAnexo(id, p.id, a.id),
+      );
+    },
   );
 
   /// PDF oficial da comunicação (o mesmo que vai na pasta `originais/` do
@@ -716,6 +728,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                         carregar: _carregarOriginal,
                         aoBaixar: _baixarOriginal,
                         alternativa: TextoPublicacao(p),
+                        abrirNoPje: p.link.isEmpty ? null : _abrirNoPje,
                       ),
                     ],
                   ),

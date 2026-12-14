@@ -25,6 +25,7 @@ Future<void> abrirExportar(
   required Future<void> Function({bool baixar}) gerarPdf,
   bool podeCompartilharPdf = true,
   Future<void> Function()? baixarOriginal,
+  Future<void> Function()? imprimir,
 }) async {
   final escolha = await showModalBottomSheet<String>(
     context: context,
@@ -61,6 +62,14 @@ Future<void> abrirExportar(
               subtitle: const Text('Guarda o PDF completo neste aparelho'),
               onTap: () => Navigator.pop(ctx, 'baixar'),
             ),
+            if (imprimir != null)
+              ListTile(
+                key: const Key('exportar-imprimir'),
+                leading: const Icon(Icons.print_outlined),
+                title: const Text('Imprimir'),
+                subtitle: const Text('Abre a impressão com a publicação'),
+                onTap: () => Navigator.pop(ctx, 'imprimir'),
+              ),
             if (baixarOriginal != null)
               ListTile(
                 key: const Key('exportar-original'),
@@ -89,6 +98,10 @@ Future<void> abrirExportar(
     ),
   );
   if (escolha == null || !context.mounted) return;
+  if (escolha == 'imprimir') {
+    await imprimir?.call();
+    return;
+  }
   if (escolha == 'original') {
     await baixarOriginal?.call();
     return;

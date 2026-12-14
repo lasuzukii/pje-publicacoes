@@ -53,6 +53,10 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <script>
+    // pdf.js vem do próprio site (web/pdfjs), não do unpkg.com
+    window.dartPdfJsBaseUrl = new URL('pdfjs/', document.baseURI).href;
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

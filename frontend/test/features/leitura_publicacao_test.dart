@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -239,6 +240,35 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('original-pagina-1')), findsOneWidget);
       expect(recebidos, hasLength(1));
+    });
+
+    testWidgets('original que demora avisa e oferece tentar de novo', (
+      tester,
+    ) async {
+      final antes = rasterizarPdf;
+      final nunca = StreamController<Uint8List>();
+      addTearDown(nunca.close);
+      rasterizarPdf = (_) => nunca.stream;
+      addTearDown(() => rasterizarPdf = antes);
+      var abriuPje = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: VisualizacaoOriginal(
+                carregar: () async => Uint8List.fromList([37, 80, 68, 70]),
+                abrirNoPje: () => abriuPje = true,
+                tempoLimite: const Duration(seconds: 3),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.textContaining('demorando demais'), findsOneWidget);
+      expect(find.byKey(const Key('original-tentar-de-novo')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('original-abrir-pje')));
+      expect(abriuPje, isTrue);
     });
 
     test('anotações: do servidor novo e da nota antiga', () {

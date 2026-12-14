@@ -12,7 +12,7 @@ import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/salvar.dart';
 import '../sessao/sessao_controller.dart';
 import 'lista_filtrada_page.dart';
-import '../../shared/widgets/seletor_advogado.dart';
+import '../../data/models/perfil.dart';
 
 /// Aba "Salvas": pastas (com cor e contagem), todas as salvas e as sem pasta.
 class SalvasPage extends StatefulWidget {
@@ -23,7 +23,23 @@ class SalvasPage extends StatefulWidget {
 }
 
 class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
-  List<Pasta>? _pastas;
+  /// Pastas dos advogados escolhidos (cada pasta é de um advogado).
+  List<(Perfil, Pasta)>? _pastas;
+
+  /// Advogados escolhidos no filtro (vazio = todos os da conta).
+  Set<int> _advogados = {};
+
+  List<Perfil> get _meus => _sessao.perfisMonitorados;
+  bool get _varios => _meus.length > 1;
+
+  /// Os advogados que a tela mostra agora.
+  List<Perfil> get _mostrados => [
+    for (final p in _varios ? _meus : [_sessao.perfil])
+      if (_advogados.isEmpty || _advogados.contains(p.id)) p,
+  ];
+
+  FiltroPublicacoes _comAdvogados(FiltroPublicacoes f) =>
+      _varios ? f.copyWith(todosMeus: true, advogados: _advogados) : f;
   int? _todas;
   int? _semPasta;
   Object? _erro;
@@ -49,15 +65,18 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
     final id = s.perfil.id;
     setState(() => _erro = null);
     try {
-      final pastas = await s.repo.listarPastas(id);
+      final pastas = <(Perfil, Pasta)>[
+        for (final p in _mostrados)
+          for (final x in await s.repo.listarPastas(p.id)) (p, x),
+      ];
       final todas = await s.repo.listarPublicacoes(
         id,
-        const FiltroPublicacoes(somenteFavoritas: true),
+        _comAdvogados(const FiltroPublicacoes(somenteFavoritas: true)),
         itensPorPagina: 1,
       );
       final sem = await s.repo.listarPublicacoes(
         id,
-        const FiltroPublicacoes(semPasta: true),
+        _comAdvogados(const FiltroPublicacoes(semPasta: true)),
         itensPorPagina: 1,
       );
       if (!mounted) return;
@@ -100,7 +119,9 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
   }
 
   Future<void> _novaPasta() async {
-    final nome = await _pedirNome(titulo: 'Nova pasta');
+    final nome = await _pedirNome(
+      titulo: _varios ? 'Nova pasta de ${_sessao.perfil.nome}' : 'Nova pasta',
+    );
     if (nome == null || nome.isEmpty) return;
     final s = _sessao;
     try {
@@ -116,17 +137,22 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
     }
   }
 
-  Future<void> _renomear(Pasta x) async {
+  Future<void> _renomear(Perfil dono, Pasta x) async {
     final nome = await _pedirNome(titulo: 'Renomear pasta', inicial: x.nome);
     if (nome == null || nome.isEmpty || nome == x.nome) return;
-    await _atualizar(x, nome: nome);
+    await _atualizar(dono, x, nome: nome);
   }
 
-  Future<void> _atualizar(Pasta x, {String? nome, String? cor}) async {
+  Future<void> _atualizar(
+    Perfil dono,
+    Pasta x, {
+    String? nome,
+    String? cor,
+  }) async {
     final s = _sessao;
     try {
       await s.repo.atualizarPasta(
-        s.perfil.id,
+        dono.id,
         x.id,
         nome: nome ?? x.nome,
         cor: cor ?? x.cor,
@@ -137,7 +163,7 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
     }
   }
 
-  Future<void> _mudarCor(Pasta x) async {
+  Future<void> _mudarCor(Perfil dono, Pasta x) async {
     final cor = await showDialog<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
@@ -167,10 +193,10 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
         ],
       ),
     );
-    if (cor != null) await _atualizar(x, cor: cor);
+    if (cor != null) await _atualizar(dono, x, cor: cor);
   }
 
-  Future<void> _apagar(Pasta x) async {
+  Future<void> _apagar(Perfil dono, Pasta x) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -193,7 +219,7 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
     if (ok != true) return;
     final s = _sessao;
     try {
-      await s.repo.excluirPasta(s.perfil.id, x.id);
+      await s.repo.excluirPasta(dono.id, x.id);
       if (mounted) mostrarAviso(context, 'Pasta apagada.');
       s.salvasAlteradas();
     } on ApiException catch (e) {
@@ -201,11 +227,86 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
     }
   }
 
-  void _abrir(String titulo, FiltroPublicacoes f) => Navigator.of(context).push(
-    MaterialPageRoute(
-      builder: (_) => ListaFiltradaPage(titulo: titulo, filtro: f),
-    ),
-  );
+  void _abrir(String titulo, FiltroPublicacoes f, {int? perfilId}) =>
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              ListaFiltradaPage(titulo: titulo, filtro: f, perfilId: perfilId),
+        ),
+      );
+
+  /// "Advogados: Todos": um, vários ou todos (FilterChips).
+  Future<void> _escolherAdvogados() async {
+    var escolhidos = {..._advogados};
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      constraints: const BoxConstraints(maxWidth: 520),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Advogados', style: Theme.of(ctx).textTheme.titleLarge),
+                const Text('Escolha um, vários ou todos.'),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilterChip(
+                      key: const Key('salvas-advogado-todos'),
+                      label: const Text('Todos'),
+                      selected: escolhidos.isEmpty,
+                      onSelected: (_) => set(() => escolhidos = {}),
+                    ),
+                    for (final p in _meus)
+                      FilterChip(
+                        key: ValueKey('salvas-advogado-${p.id}'),
+                        label: Text(p.nome),
+                        selected: escolhidos.contains(p.id),
+                        onSelected: (sim) => set(() {
+                          sim ? escolhidos.add(p.id) : escolhidos.remove(p.id);
+                          if (escolhidos.length == _meus.length) {
+                            escolhidos = {};
+                          }
+                        }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  key: const Key('salvas-advogados-ok'),
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Mostrar'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      _advogados = escolhidos;
+      _pastas = null;
+    });
+    await recarregar();
+  }
+
+  String get _rotuloAdvogados {
+    if (_advogados.isEmpty) return 'Advogados: Todos';
+    final nomes = [
+      for (final p in _meus)
+        if (_advogados.contains(p.id)) p.nome,
+    ];
+    return nomes.length == 1
+        ? 'Advogado: ${nomes.first}'
+        : 'Advogados: ${nomes.length} escolhidos';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -223,13 +324,28 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
           child: ListView(
             padding: const EdgeInsets.only(bottom: 88),
             children: [
+              if (_varios)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      key: const Key('salvas-advogados'),
+                      onPressed: _escolherAdvogados,
+                      icon: const Icon(Icons.filter_list, size: 18),
+                      label: Text(_rotuloAdvogados),
+                    ),
+                  ),
+                ),
               ListTile(
                 leading: const Icon(Icons.bookmarks_outlined),
                 title: const Text('Todas as salvas'),
                 trailing: Text('${_todas ?? 0}'),
                 onTap: () => _abrir(
                   'Todas as salvas',
-                  const FiltroPublicacoes(somenteFavoritas: true),
+                  _comAdvogados(
+                    const FiltroPublicacoes(somenteFavoritas: true),
+                  ),
                 ),
               ),
               ListTile(
@@ -238,7 +354,7 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
                 trailing: Text('${_semPasta ?? 0}'),
                 onTap: () => _abrir(
                   'Sem pasta',
-                  const FiltroPublicacoes(semPasta: true),
+                  _comAdvogados(const FiltroPublicacoes(semPasta: true)),
                 ),
               ),
               const Divider(),
@@ -254,25 +370,35 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
                   padding: EdgeInsets.all(16),
                   child: Text('Nenhuma pasta ainda.'),
                 ),
-              for (final x in pastas)
+              for (final (dono, x) in pastas)
                 ListTile(
                   key: ValueKey('pasta-${x.id}'),
                   leading: CorPasta(x, tamanho: 18),
                   title: Text(x.nome),
-                  subtitle: Text(plural(x.total, 'publicação', 'publicações')),
-                  onTap: () => _abrir(x.nome, FiltroPublicacoes(pastaId: x.id)),
+                  subtitle: Text(
+                    [
+                      plural(x.total, 'publicação', 'publicações'),
+                      if (_varios) dono.nome,
+                    ].join(' · '),
+                  ),
+                  onTap: () => _abrir(
+                    x.nome,
+                    FiltroPublicacoes(pastaId: x.id),
+                    perfilId: dono.id,
+                  ),
                   trailing: PopupMenuButton<String>(
                     tooltip: 'Opções da pasta',
                     enabled: !offline,
                     onSelected: (v) => switch (v) {
-                      'renomear' => _renomear(x),
-                      'cor' => _mudarCor(x),
+                      'renomear' => _renomear(dono, x),
+                      'cor' => _mudarCor(dono, x),
                       'zip' => baixarZip(
                         context,
                         x.nome,
                         FiltroPublicacoes(pastaId: x.id),
+                        perfilId: dono.id,
                       ),
-                      _ => _apagar(x),
+                      _ => _apagar(dono, x),
                     },
                     itemBuilder: (_) => const [
                       PopupMenuItem(value: 'zip', child: Text('Baixar ZIP')),
@@ -293,7 +419,6 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Salvas'),
-        bottom: const BarraAdvogado(),
         actions: const [BotaoAjuda(falas: Ajudas.salvas)],
       ),
       body: corpo,

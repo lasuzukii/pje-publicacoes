@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -16,6 +17,8 @@ class VisualizacaoOriginal extends StatefulWidget {
     required this.carregar,
     this.aoBaixar,
     this.alternativa,
+    this.abrirNoPje,
+    this.tempoLimite = const Duration(seconds: 40),
   });
 
   final Future<Uint8List> Function() carregar;
@@ -23,6 +26,12 @@ class VisualizacaoOriginal extends StatefulWidget {
 
   /// Mostrado embaixo do aviso quando o original não vem (ex.: o texto).
   final Widget? alternativa;
+
+  /// Abre a publicação no site do PJe; aparece junto do aviso de erro.
+  final VoidCallback? abrirNoPje;
+
+  /// Se o documento não aparecer nesse tempo, mostra o aviso de erro.
+  final Duration tempoLimite;
 
   @override
   State<VisualizacaoOriginal> createState() => _VisualizacaoOriginalState();
@@ -39,25 +48,55 @@ class _VisualizacaoOriginalState extends State<VisualizacaoOriginal> {
     _abrir();
   }
 
+  Timer? _relogio;
+  int _tentativa = 0;
+
+  @override
+  void dispose() {
+    _relogio?.cancel();
+    super.dispose();
+  }
+
   Future<void> _abrir() async {
+    final tentativa = ++_tentativa;
     setState(() {
       _carregando = true;
       _erro = null;
       _paginas.clear();
     });
+    // Se nada aparecer a tempo, avisa e deixa tentar de novo ou abrir no PJe.
+    _relogio?.cancel();
+    _relogio = Timer(widget.tempoLimite, () {
+      if (!mounted || tentativa != _tentativa || !_carregando) return;
+      if (_paginas.isNotEmpty) return;
+      _tentativa++;
+      setState(() {
+        _carregando = false;
+        _erro = 'O documento original está demorando demais para abrir, chefe.';
+      });
+    });
+    String? erro;
     try {
       final pdf = await widget.carregar();
+      if (tentativa != _tentativa) return;
       await for (final png in rasterizarPdf(pdf)) {
-        if (!mounted) return;
+        if (!mounted || tentativa != _tentativa) return;
         setState(() => _paginas.add(png));
       }
-      if (_paginas.isEmpty) _erro = 'O documento original veio vazio.';
+      if (_paginas.isEmpty) erro = 'O documento original veio vazio.';
     } on ApiException catch (e) {
-      _erro = e.mensagem;
+      erro = e.mensagem;
     } catch (_) {
-      _erro = 'Não consegui mostrar o documento original aqui, chefe.';
+      erro = 'Não consegui mostrar o documento original aqui, chefe.';
     }
-    if (mounted) setState(() => _carregando = false);
+    if (tentativa != _tentativa) return;
+    _relogio?.cancel();
+    if (mounted) {
+      setState(() {
+        _erro = erro;
+        _carregando = false;
+      });
+    }
   }
 
   @override
@@ -114,6 +153,13 @@ class _VisualizacaoOriginalState extends State<VisualizacaoOriginal> {
                   icon: const Icon(Icons.refresh),
                   label: const Text('Tentar de novo'),
                 ),
+                if (widget.abrirNoPje case final abrir?)
+                  TextButton.icon(
+                    key: const Key('original-abrir-pje'),
+                    onPressed: abrir,
+                    icon: const Icon(Icons.open_in_new),
+                    label: const Text('Abrir no site do PJe'),
+                  ),
                 if (widget.alternativa case final alt?) ...[
                   const SizedBox(height: 8),
                   alt,

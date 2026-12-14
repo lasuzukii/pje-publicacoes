@@ -24,6 +24,10 @@ void main() {
       expect(sessao.etapa, EtapaSessao.configuracao);
       expect(find.text('Configuração'), findsOneWidget);
       // Servidor padrão já vem preenchido.
+      // Endereço e chave ficam escondidos em "Avançado".
+      expect(find.byKey(const Key('config-chave')), findsNothing);
+      await tester.tap(find.byKey(const Key('config-avancado')));
+      await tester.pumpAndSettle();
       expect(find.text('http://52.67.160.198'), findsOneWidget);
 
       await tester.enterText(
@@ -79,6 +83,8 @@ void main() {
         simularErro: (op) => op == 'listarPerfis' ? erroChave : null,
       );
       await montarApp(tester, repo: repo, conectado: false);
+      await tester.tap(find.byKey(const Key('config-avancado')));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('config-chave')), 'errada');
       await tester.tap(find.byKey(const Key('config-conectar')));
       await tester.pumpAndSettle();

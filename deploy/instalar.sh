@@ -141,6 +141,13 @@ SITE=$(cat <<'LOC'
         add_header Referrer-Policy same-origin always;
     }
 
+    # leitor de PDF (pdf.js) servido pelo próprio site; .mjs precisa ir como JavaScript
+    location /pdfjs/ {
+        root /opt/pje-app/web;
+        types { text/javascript mjs; application/octet-stream bcmap; text/plain txt; }
+        add_header Cache-Control "public, max-age=604800" always;
+    }
+
     location / {
         root /opt/pje-app/web;
         try_files $uri $uri/ /index.html;

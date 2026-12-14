@@ -246,30 +246,42 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextField(
-            key: const Key('campo-busca-historico'),
-            controller: _busca,
-            textInputAction: TextInputAction.search,
-            onSubmitted: (_) => _pesquisar(),
-            decoration: InputDecoration(
-              hintText: 'Texto, processo ou anotação',
-              prefixIcon: const Icon(Icons.search),
-              border: const OutlineInputBorder(),
-              isDense: true,
-              suffixIcon: ListenableBuilder(
-                listenable: _busca,
-                builder: (_, _) => _busca.text.isEmpty
-                    ? const SizedBox.shrink()
-                    : IconButton(
-                        tooltip: 'Limpar busca',
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _busca.clear();
-                          _pesquisar();
-                        },
-                      ),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('campo-busca-historico'),
+                  controller: _busca,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _pesquisar(),
+                  decoration: InputDecoration(
+                    hintText: 'Texto, processo, parte ou anotação',
+                    prefixIcon: const Icon(Icons.search),
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                    suffixIcon: ListenableBuilder(
+                      listenable: _busca,
+                      builder: (_, _) => _busca.text.isEmpty
+                          ? const SizedBox.shrink()
+                          : IconButton(
+                              tooltip: 'Limpar busca',
+                              icon: const Icon(Icons.clear),
+                              onPressed: () {
+                                _busca.clear();
+                                _pesquisar();
+                              },
+                            ),
+                    ),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 8),
+              FilledButton(
+                key: const Key('botao-pesquisar-historico'),
+                onPressed: _pesquisar,
+                child: const Text('Buscar'),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           BotoesFiltrarOrdenar(
