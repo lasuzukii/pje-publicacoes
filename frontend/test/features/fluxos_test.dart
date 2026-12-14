@@ -63,19 +63,49 @@ void main() {
         find.byKey(const Key('perfil-nome')),
         'Maria Souza',
       );
-      await tester.enterText(find.byKey(const Key('perfil-oab')), '123456');
+      await tester.enterText(find.byKey(const Key('perfil-oab')), '999999');
       await tocarNoFormulario(tester, find.byKey(const Key('perfil-salvar')));
-      await tester.scrollUntilVisible(
-        find.text('Escolha a UF. Ex.: 123456/SP'),
-        -200,
-        scrollable: find
-            .descendant(
-              of: find.byType(Form),
-              matching: find.byType(Scrollable),
-            )
-            .first,
+      expect(find.text('Escolha a UF. Ex.: 999999/SP'), findsOneWidget);
+    });
+
+    testWidgets('perfil: só o número da OAB já preenche nome e UF', (
+      tester,
+    ) async {
+      final repo = FakePjeRepository(comPerfil: false);
+      await montarApp(tester, repo: repo);
+      await tester.enterText(find.byKey(const Key('perfil-oab')), '98.765');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('98765/RJ'), findsOneWidget);
+      expect(find.text('CARLOS PEREIRA'), findsWidgets);
+      expect(find.textContaining('OAB encontrada no Diário'), findsOneWidget);
+      await tocarNoFormulario(tester, find.byKey(const Key('perfil-salvar')));
+      expect(find.byKey(const Key('oab-corrigir')), findsNothing);
+      expect(repo.chamadas['criarPerfil'], 1);
+    });
+
+    testWidgets('perfil: OAB que não aparece no Diário pede confirmação', (
+      tester,
+    ) async {
+      final repo = FakePjeRepository(comPerfil: false);
+      await montarApp(tester, repo: repo);
+      await tester.enterText(
+        find.byKey(const Key('perfil-nome')),
+        'Maria Souza',
       );
-      expect(find.text('Escolha a UF. Ex.: 123456/SP'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('perfil-oab')), '111111/SP');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Não achei essa OAB'), findsOneWidget);
+      await tocarNoFormulario(tester, find.byKey(const Key('perfil-salvar')));
+      expect(find.text('Confira a OAB'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('oab-corrigir')));
+      await tester.pumpAndSettle();
+      expect(repo.chamadas['criarPerfil'], isNull);
+      await tocarNoFormulario(tester, find.byKey(const Key('perfil-salvar')));
+      await tester.tap(find.byKey(const Key('oab-cadastrar-assim')));
+      await tester.pumpAndSettle();
+      expect(repo.chamadas['criarPerfil'], 1);
     });
 
     testWidgets('chave errada mostra mensagem clara', (tester) async {

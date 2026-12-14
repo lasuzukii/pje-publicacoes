@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -49,35 +51,128 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
   bool _buscandoNome = false;
   String _nomeAutomatico = '';
   String _oabBuscada = '';
+  Timer? _espera;
 
-  /// OAB completa (número e UF): preenche o nome como está no Diário, se o
-  /// campo estiver vazio ou ainda com o nome que o app preencheu.
-  Future<void> _oabMudou(String t) async {
+  /// Resultado da última consulta da OAB no Diário (para [_oabBuscada]).
+  OabEncontrada? _oabAchada;
+  bool _oabNaoAchada = false;
+  bool _oabSemConsulta = false;
+
+  /// OAB original de quem está sendo editado: não precisa conferir de novo.
+  late final String _oabOriginal = _chaveOab(widget.existente?.oab ?? '');
+
+  String _chaveOab(String t) {
     final (numero, uf) = separarOab(t);
+    return numero.isEmpty ? '' : '$numero/$uf';
+  }
+
+  /// Ao parar de digitar a OAB, procura o nome no Diário. Basta o número:
+  /// se ele for de uma pessoa só, o app completa a UF também.
+  void _oabMudou(String t) {
+    _espera?.cancel();
+    if (_chaveOab(t) != _oabBuscada) {
+      setState(() {
+        _oabAchada = null;
+        _oabNaoAchada = false;
+        _oabSemConsulta = false;
+      });
+    }
+    _espera = Timer(const Duration(milliseconds: 700), () => _procurarOab());
+  }
+
+  Future<void> _procurarOab() async {
+    final (numero, uf) = separarOab(_oab.text);
     final chave = '$numero/$uf';
-    if (numero.isEmpty || uf.length != 2 || chave == _oabBuscada) return;
-    final atual = _nome.text.trim();
-    if (atual.isNotEmpty && atual != _nomeAutomatico) return;
+    if (numero.length < 3 || chave == _oabBuscada) return;
     _oabBuscada = chave;
     setState(() => _buscandoNome = true);
-    String? nome;
+    OabEncontrada? achada;
+    var falhou = false;
     try {
-      nome = await context.read<SessaoController>().repo.nomePelaOab(
+      achada = await context.read<SessaoController>().repo.nomePelaOab(
         numero,
         uf,
       );
     } on ApiException {
-      nome = null;
+      falhou = true;
     }
-    if (!mounted) return;
+    if (!mounted || _chaveOab(_oab.text) != chave) {
+      if (mounted) setState(() => _buscandoNome = false);
+      return;
+    }
     setState(() {
       _buscandoNome = false;
+      _oabSemConsulta = falhou;
+      if (falhou) _oabBuscada = '';
+      _oabNaoAchada = !falhou && achada == null;
+      _oabAchada = achada;
+      if (achada == null) return;
+      if (uf.isEmpty && achada.uf.isNotEmpty) {
+        final texto = '$numero/${achada.uf}';
+        _oab.value = TextEditingValue(
+          text: texto,
+          selection: TextSelection.collapsed(offset: texto.length),
+        );
+        _oabBuscada = '$numero/${achada.uf}';
+      }
       final agora = _nome.text.trim();
-      if (nome != null && (agora.isEmpty || agora == _nomeAutomatico)) {
-        _nome.text = nome;
-        _nomeAutomatico = nome;
+      if (agora.isEmpty || agora == _nomeAutomatico) {
+        _nome.text = achada.nome;
+        _nomeAutomatico = achada.nome;
       }
     });
+  }
+
+  String get _ajudaOab {
+    if (_buscandoNome) return 'Procurando essa OAB no Diário...';
+    if (_oabAchada case final a?) return 'OAB encontrada no Diário: ${a.nome}.';
+    if (_oabNaoAchada) {
+      return 'Não achei essa OAB em publicações do último ano. Confira o número.';
+    }
+    if (_oabSemConsulta) {
+      return 'Não consegui consultar o Diário agora. Confira a OAB e o nome.';
+    }
+    return 'Digite o número (ex.: 123456/SP). Preencho o nome como aparece no Diário.';
+  }
+
+  /// Antes de aceitar: a OAB precisa aparecer no Diário. Se não aparecer,
+  /// pergunta se é isso mesmo (advogado novo pode ainda não ter publicação).
+  Future<bool> _oabConferida() async {
+    final chave = _chaveOab(_oab.text);
+    if (chave.isEmpty || chave == _oabOriginal) return true;
+    _espera?.cancel();
+    if (chave != _oabBuscada || _buscandoNome) {
+      await _procurarOab();
+      if (!mounted) return false;
+    }
+    if (_oabAchada != null) return true;
+    final cadastrar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Confira a OAB'),
+        content: Text(
+          _oabSemConsulta
+              ? 'Não consegui consultar o Diário agora para conferir a OAB '
+                    '$chave. Quer cadastrar assim mesmo?'
+              : 'Não achei a OAB $chave em nenhuma publicação do último ano. '
+                    'Pode ser um número errado ou um advogado sem publicações. '
+                    'Quer cadastrar assim mesmo?',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('oab-corrigir'),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Corrigir'),
+          ),
+          FilledButton(
+            key: const Key('oab-cadastrar-assim'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Cadastrar assim mesmo'),
+          ),
+        ],
+      ),
+    );
+    return cadastrar ?? false;
   }
 
   Future<void> _escolherHora() async {
@@ -103,6 +198,7 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
 
   @override
   void dispose() {
+    _espera?.cancel();
     _nome.dispose();
     _oab.dispose();
     _email.dispose();
@@ -138,6 +234,7 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
 
   Future<void> _salvar() async {
     if (!_form.currentState!.validate()) return;
+    if (!await _oabConferida() || !mounted) return;
     final entrada = _entrada();
     final erro = entrada.validar();
     if (erro != null) {
@@ -236,9 +333,8 @@ class _PerfilFormPageState extends State<PerfilFormPage> {
                       decoration: InputDecoration(
                         labelText: 'OAB com a UF',
                         hintText: 'Ex.: 123456/SP',
-                        helperText:
-                            'Número e estado, como 123456/SP. Preencho o nome '
-                            'como aparece no Diário.',
+                        helperText: _ajudaOab,
+                        helperMaxLines: 3,
                         border: const OutlineInputBorder(),
                         suffixIcon: _buscandoNome
                             ? const Padding(

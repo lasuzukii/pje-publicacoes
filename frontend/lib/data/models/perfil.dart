@@ -2,17 +2,24 @@ import '../../core/constantes.dart';
 import '../../core/estagiarios.dart';
 import '../../core/formatos.dart';
 
-/// "123456/SP", "123456 SP" ou "123456sp" → ("123456", "SP"). Só número →
-/// ("123456", ""). Formato inválido → ("", "").
+/// "123456/SP", "123.456-SP", "SP 123456", "OAB/SP 123456" → ("123456", "SP").
+/// Só número → ("123456", ""). Formato inválido → ("", "").
 (String, String) separarOab(String texto) {
-  final t = texto.trim().toUpperCase();
+  var t = texto.trim().toUpperCase();
   if (t.isEmpty) return ('', '');
-  final m = RegExp(r'^(\d+)\s*[/\-\s]?\s*([A-Z]{2})?$').firstMatch(t);
+  t = t.replaceFirst(RegExp(r'^OAB\s*[/\-:]?\s*'), '').replaceAll('.', '');
+  final m = RegExp(r'^(\d+)\s*[/\-\s]?\s*([A-Z]{2})?$').firstMatch(t) ??
+      RegExp(r'^([A-Z]{2})\s*[/\-\s]?\s*(\d+)$').firstMatch(t);
   if (m == null) return ('', '');
-  final uf = m.group(2) ?? '';
-  if (uf.isNotEmpty && !Constantes.ufs.contains(uf)) return (m.group(1)!, '');
-  return (m.group(1)!, uf);
+  final ufPrimeiro = RegExp(r'^[A-Z]').hasMatch(t);
+  final numero = ufPrimeiro ? m.group(2)! : m.group(1)!;
+  final uf = (ufPrimeiro ? m.group(1) : m.group(2)) ?? '';
+  if (uf.isNotEmpty && !Constantes.ufs.contains(uf)) return (numero, '');
+  return (numero, uf);
 }
+
+/// Nome e UF achados no Diário pelo número da OAB.
+typedef OabEncontrada = ({String nome, String uf});
 
 /// Como o estagiário chama o advogado.
 enum Tratamento {

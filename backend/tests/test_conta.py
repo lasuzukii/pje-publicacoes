@@ -534,3 +534,6 @@ def test_advogado_novo_entra_no_escritorio_e_nome_pela_oab(app_factory):
         r = c.get("/api/advogados/nome", params={"oab": "123456", "uf": "SP"}, headers=MARIA).json()
         assert r["nome"]
         assert c.get("/api/advogados/nome", params={"oab": "999", "uf": "SP"}, headers=MARIA).json()["nome"] is None
+        # Só o número (com pontos): acha o nome e diz a UF.
+        sem_uf = c.get("/api/advogados/nome", params={"oab": "123.456"}, headers=MARIA).json()
+        assert sem_uf["nome"] == r["nome"] and sem_uf["uf"] == "SP"

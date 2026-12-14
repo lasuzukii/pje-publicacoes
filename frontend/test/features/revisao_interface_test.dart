@@ -25,6 +25,9 @@ void main() {
       expect(separarOab('123456-rj'), ('123456', 'RJ'));
       expect(separarOab('123456'), ('123456', ''));
       expect(separarOab('123456/XX'), ('123456', ''));
+      expect(separarOab('123.456/sp'), ('123456', 'SP'));
+      expect(separarOab('SP 123456'), ('123456', 'SP'));
+      expect(separarOab('OAB/SP 123.456'), ('123456', 'SP'));
       expect(separarOab('abc'), ('', ''));
       expect(separarOab(''), ('', ''));
     });

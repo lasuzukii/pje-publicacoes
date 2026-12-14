@@ -597,16 +597,20 @@ class FakePjeRepository implements PjeRepository {
       });
 
   @override
-  Future<String?> nomePelaOab(String numero, String uf) =>
+  Future<OabEncontrada?> nomePelaOab(String numero, String uf) =>
       _executar('nomePelaOab', () {
+        final achados = <OabEncontrada>[];
         for (final pub in _universo.values) {
           for (final a in pub.advogados) {
-            if (a.numeroOab == numero && a.ufOab.toUpperCase() == uf) {
-              return a.nome;
+            final ufA = a.ufOab.toUpperCase();
+            if (a.numeroOab == numero && (uf.isEmpty || ufA == uf)) {
+              achados.add((nome: a.nome, uf: ufA));
             }
           }
         }
-        return null;
+        if (achados.isEmpty) return null;
+        if (achados.map((a) => a.uf).toSet().length > 1) return null;
+        return achados.first;
       });
 
   @override

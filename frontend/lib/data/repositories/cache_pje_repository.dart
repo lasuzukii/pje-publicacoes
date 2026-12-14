@@ -520,7 +520,7 @@ class CachePjeRepository extends ChangeNotifier
       }, precisaInternet: true);
 
   @override
-  Future<String?> nomePelaOab(String numero, String uf) =>
+  Future<OabEncontrada?> nomePelaOab(String numero, String uf) =>
       _executar(() => _remoto.nomePelaOab(numero, uf), precisaInternet: true);
 
   @override
