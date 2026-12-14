@@ -370,6 +370,13 @@ Erros: 422 (e-mail não configurado, destinatário inválido, anexos grandes dem
   o prazo, o número do processo (copiável), os itens que abrem (partes, advogados, mais detalhes) e o texto.
   **Documento original**: o original desenhado página por página (fica montado ao trocar de aba). Sem perfil, só a
   primeira. O app lembra a última aba aberta.
+- **Para quem é o prazo** (v1.5, `frontend/lib/core/prazo_para.dart`, sem campo novo): só com `destinatarios` e
+  `advogados` da publicação. Cada parte ganha o papel pelo `polo` e pela `classe` (Autor/Réu; Reclamante/Reclamado na
+  Justiça do Trabalho; Apelante, Agravante, Embargante, Recorrente, Exequente, Impetrante e os opostos). Se um advogado
+  acompanhado (perfis da sessão, por OAB ou, sem OAB, pelo nome) está entre os intimados e as partes intimadas estão
+  todas no mesmo polo, elas aparecem como **"Provável cliente"**; com partes dos dois polos, ninguém é marcado e o app
+  avisa. O Diário não liga advogado a parte, então é uma suposição para conferir. Detalhe: quadro "Para quem é" logo
+  depois do prazo. Cartão com prazo/audiência: linha "Para: <parte> (<papel>)" (o provável cliente primeiro, "e +N").
 - **Perfil** (v1.4): três abas. **Conta**: o advogado aberto, reler o Diário, a conta (e-mail) com "Adicionar conta"
   e a troca entre as contas deste aparelho, sair. **Monitorar advogados**: os advogados desta conta (tocar troca) e
   "Monitorar mais um advogado". **Personalização**: desenho e cor do estagiário (só aqui) e aparência.

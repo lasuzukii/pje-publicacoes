@@ -3,8 +3,10 @@ import '../../core/categorias.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatos.dart';
+import '../../core/prazo_para.dart';
 import '../../core/prazos.dart';
 import '../../data/models/pasta.dart';
+import '../../data/models/perfil.dart';
 import '../../features/sessao/sessao_controller.dart';
 
 import 'package:provider/provider.dart';
@@ -65,6 +67,11 @@ class PublicacaoCard extends StatelessWidget {
               if (p.pastas.contains(x.id)) x,
           ];
     final textoSelo = destaque == null ? null : textoDoSelo(p, destaque);
+    // Para quem é o prazo (só com prazo/audiência no texto).
+    final perfis = context.select<SessaoController, List<Perfil>>(
+      (s) => s.perfis,
+    );
+    final paraQuem = destaque == null ? '' : paraQuemEhOPrazo(p, perfis).resumo;
     final advogados = context.select<SessaoController, (String, String)>((s) {
       // "Todos os advogados": o nome do advogado de quem é o item
       final dono = s.advogadoDoItem(p);
@@ -98,6 +105,7 @@ class PublicacaoCard extends StatelessWidget {
           if (p.tipoDocumento.isNotEmpty) p.tipoDocumento,
           if (etiquetas.isNotEmpty) etiquetas.map((x) => x.nome).join(', '),
           ?textoSelo,
+          if (paraQuem.isNotEmpty) 'Para $paraQuem',
           if (p.classe.isNotEmpty) p.classe,
           '${p.tribunal}, processo ${p.processo}',
           if (deQuem.isNotEmpty) advogados.$2.replaceAll('\n', ', '),
@@ -176,6 +184,18 @@ class PublicacaoCard extends StatelessWidget {
                       if (destaque != null) ...[
                         const SizedBox(height: 8),
                         SeloDestaque(destaque, texto: textoSelo),
+                        if (paraQuem.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Para: $paraQuem',
+                            key: const Key('cartao-prazo-para'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: tema.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ],
                       const SizedBox(height: 6),
                       Text(
