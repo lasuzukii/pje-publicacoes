@@ -11,6 +11,7 @@ import '../../shared/widgets/ajuda.dart';
 import '../../core/erros.dart';
 import '../../core/estagiarios.dart';
 import '../../core/formatos.dart';
+import '../../core/prazo_para.dart';
 import '../../core/prazos.dart';
 import '../../core/tema.dart';
 import '../../core/texto.dart';
@@ -26,6 +27,7 @@ import '../sessao/sessao_controller.dart';
 import 'anotacoes_painel.dart';
 import 'detalhe_widgets.dart';
 import 'encaminhar.dart';
+import 'prazo_para_painel.dart';
 import 'visualizacao_original.dart';
 
 export 'anexos.dart'
@@ -561,8 +563,9 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                                     Text(
                                       'Tem feriado no meio? Você pode '
                                       'editar a data final.',
-                                      style: tema.textTheme.bodySmall
-                                          ?.copyWith(color: Colors.white),
+                                      style: tema.textTheme.bodySmall?.copyWith(
+                                        color: Colors.white,
+                                      ),
                                     ),
                                 ],
                               ],
@@ -579,6 +582,14 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                       ],
                     ),
                   ),
+                ],
+                if (paraQuemEhOPrazo(
+                      p,
+                      context.watch<SessaoController>().perfis,
+                    )
+                    case final para when para.partes.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  PrazoParaPainel(para),
                 ],
                 const SizedBox(height: 14),
                 Container(
