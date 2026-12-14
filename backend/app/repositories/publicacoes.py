@@ -231,13 +231,21 @@ def buscar_publicacoes(
     escritorio: bool = False,
     advogados: list[int] | None = None,
     meus: list[int] | None = None,
+    processo: str = "",
+    cliente: str = "",
     ordem: str = "data_desc",
     hoje: str | None = None,
     pagina: int = 1,
     itens_por_pagina: int = 20,
 ) -> dict[str, Any]:
     """Publicações do perfil. Com [escritorio], as de todos os perfis do escritório (ou só dos [advogados]),
-    com lida/salva/pastas do perfil [perfil_id] (de quem está olhando)."""
+    com lida/salva/pastas do perfil [perfil_id] (de quem está olhando).
+
+    Com [processo] (só dígitos) ou [cliente] (nome de busca, ver `nome_de_busca`), todas as publicações que o
+    servidor conhece daquele processo ou com aquela parte, estejam ou não no perfil (acompanhamento)."""
+    amplo = bool(processo or cliente)
+    if amplo:
+        escritorio, advogados, meus = False, None, None
     args: dict[str, Any] = {"perfil": perfil_id}
     todos = perfis_do_escritorio(conn, perfil_id)
     if meus:  # "Advogado: Todos": os advogados da pessoa, cada item com as marcas do advogado dele
@@ -252,8 +260,16 @@ def buscar_publicacoes(
         args.update({f"a{n}": v for n, v in enumerate(alvo)})
         where = ["EXISTS (SELECT 1 FROM perfil_publicacao px WHERE px.publicacao_id = pub.id AND px.perfil_id IN ("
                  + ",".join(f":a{n}" for n in range(len(alvo))) + "))"]
+    elif amplo:
+        where = ["1=1"]
     else:
         where = ["pp.perfil_id = :perfil"]
+    if processo:
+        where.append("pub.numero_processo = :processo")
+        args["processo"] = so_digitos(processo)
+    if cliente:
+        where.append("sem_acento(pub.destinatarios_json) LIKE :cliente")
+        args["cliente"] = f"%{cliente}%"
     consulta = montar_consulta_fts(q)
     if consulta:
         # acha no texto da publicação (índice FTS) ou nas anotações do escritório (todas as palavras)
@@ -320,7 +336,7 @@ def buscar_publicacoes(
         base = sql.replace("SELECT pub.*,", "SELECT pub.*, pp.perfil_id AS dono_perfil,", 1) \
             + " WHERE " + " AND ".join(where).replace(":perfil", "pp.perfil_id")
     else:
-        base = (_PUB_SQL if escritorio or advogados else _PUB_SQL.replace("LEFT JOIN", "JOIN")) \
+        base = (_PUB_SQL if escritorio or advogados or amplo else _PUB_SQL.replace("LEFT JOIN", "JOIN")) \
             + " WHERE " + " AND ".join(where)
     total = conn.execute(f"SELECT COUNT(*) FROM ({base})", args).fetchone()[0]
     args["lim"] = itens_por_pagina
@@ -376,12 +392,16 @@ def publicacoes_por_ids(conn: sqlite3.Connection, perfil_id: int, ids: list[int]
 
 def limpar_buscas_antigas(conn: sqlite3.Connection, antes_de: str) -> int:
     """Apaga publicações que vieram só da busca ao vivo (não salvas em nenhum perfil) e já são antigas.
+    Ficam as de processos e clientes acompanhados por alguém.
 
     `antes_de` é uma data/hora ISO comparada com `criado_em` (quando entrou no servidor)."""
     linhas = conn.execute(
         """SELECT id, texto, numero_processo, orgao, classe, tribunal FROM publicacoes
            WHERE criado_em < ? AND id NOT IN (SELECT publicacao_id FROM perfil_publicacao)
-             AND id NOT IN (SELECT value FROM resumos, json_each(resumos.ids_json))""",
+             AND id NOT IN (SELECT value FROM resumos, json_each(resumos.ids_json))
+             AND numero_processo NOT IN (SELECT numero_processo FROM processos_acompanhados)
+             AND NOT EXISTS (SELECT 1 FROM clientes c
+                             WHERE sem_acento(publicacoes.destinatarios_json) LIKE '%' || c.nome_busca || '%')""",
         (antes_de,),
     ).fetchall()
     for r in linhas:

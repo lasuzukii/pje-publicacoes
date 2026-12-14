@@ -47,6 +47,10 @@ abstract final class Ajudas {
         'por exemplo. A pasta aparece como etiqueta na publicação.',
     'Nos três pontinhos da pasta dá para baixar um ZIP com os documentos '
         'originais, cada um com o título e o número do processo.',
+    'Em Processos ficam os processos que você acompanha: tudo o que sai no '
+        'Diário daquele processo, junto. Na publicação, toque em "Acompanhar".',
+    'Em Clientes você acompanha uma parte: eu junto todos os processos em '
+        'que ela aparece. Na publicação, abra "Cliente".',
   ];
 
   static const perfil = [

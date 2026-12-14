@@ -15,6 +15,7 @@ import '../../core/prazos.dart';
 import '../../core/tema.dart';
 import '../../core/texto.dart';
 import '../../core/voz.dart';
+import '../../data/models/acompanhamento.dart';
 import '../../data/models/pasta.dart';
 import '../../data/models/publicacao.dart';
 import '../../shared/painel_detalhe.dart';
@@ -22,6 +23,7 @@ import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/publicacao_card.dart';
 import '../../shared/widgets/salvar.dart';
 import '../exportar/exportador_pdf.dart';
+import '../salvas/acompanhamento.dart';
 import '../sessao/sessao_controller.dart';
 import 'anotacoes_painel.dart';
 import 'detalhe_widgets.dart';
@@ -105,12 +107,171 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
     } catch (_) {}
   }
 
+  /// Processos (só dígitos) e clientes que o advogado acompanha; nulo
+  /// enquanto carrega (ou servidor antigo, sem a função).
+  Set<String>? _processos;
+  List<ClienteAcompanhado>? _clientes;
+
+  Future<void> _carregarAcompanhamento() async {
+    final id = _perfilId;
+    if (id == null) return;
+    try {
+      final r = await Future.wait([
+        _sessao.repo.listarProcessos(id),
+        _sessao.repo.listarClientes(id),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _processos = {
+          for (final x in r[0] as List<ProcessoAcompanhado>) x.numeroProcesso,
+        };
+        _clientes = r[1] as List<ClienteAcompanhado>;
+      });
+    } catch (_) {}
+  }
+
+  bool get _acompanhandoProcesso =>
+      _processos?.contains(_p.numeroProcesso) ?? false;
+
+  Future<void> _alternarProcesso() async {
+    final id = _perfilId;
+    if (id == null) return;
+    if (_acompanhandoProcesso) {
+      if (await deixarDeAcompanharProcesso(context, id, _p.numeroProcesso)) {
+        setState(
+          () => _processos = {..._processos!}..remove(_p.numeroProcesso),
+        );
+      }
+    } else if (await acompanharProcesso(context, id, _p.numeroProcesso) !=
+        null) {
+      setState(() => _processos = {...?_processos, _p.numeroProcesso});
+    }
+  }
+
+  /// Cliente acompanhado que aparece entre as partes desta publicação.
+  ClienteAcompanhado? _clienteDe(String nomeParte) {
+    final n = ClienteAcompanhado.normalizarNome(nomeParte);
+    for (final c in _clientes ?? const <ClienteAcompanhado>[]) {
+      if (n.contains(ClienteAcompanhado.normalizarNome(c.nome))) return c;
+    }
+    return null;
+  }
+
+  Future<void> _acompanharCliente(String nome) async {
+    final id = _perfilId;
+    if (id == null) return;
+    final c = await acompanharCliente(context, id, nome);
+    if (c != null && mounted) {
+      setState(
+        () => _clientes = [
+          for (final x in _clientes ?? const <ClienteAcompanhado>[])
+            if (x.id != c.id) x,
+          c,
+        ],
+      );
+    }
+  }
+
+  Future<void> _outroCliente() async {
+    final nome = await pedirTexto(
+      context,
+      titulo: 'Acompanhar cliente',
+      rotulo: 'Nome do cliente',
+      dica: 'Como aparece no processo',
+      chave: const Key('nome-cliente'),
+    );
+    if (nome != null && nome.isNotEmpty && mounted) {
+      await _acompanharCliente(nome);
+    }
+  }
+
+  /// Seção "Cliente": quem é o cliente nesta publicação e acompanhar.
+  List<Widget> _secaoCliente(ThemeData tema, bool offline) {
+    final id = _perfilId;
+    final p = _p;
+    final acompanhados = [
+      for (final c in _clientes ?? const <ClienteAcompanhado>[])
+        if (c.aparecemEm(p)) c,
+    ];
+    return [
+      if (acompanhados.isNotEmpty) ...[
+        for (final c in acompanhados)
+          ListTile(
+            key: ValueKey('cliente-acompanhado-${c.id}'),
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.person, color: tema.colorScheme.primary),
+            title: Text(c.nome),
+            subtitle: Text(
+              'Cliente acompanhado · '
+              '${plural(c.processos.length, 'processo', 'processos')}',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: id == null ? null : () => abrirCliente(context, id, c),
+          ),
+        const Divider(height: 8),
+      ] else
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 4),
+          child: Text(
+            'Quem é o seu cliente aqui? Acompanhe para ver todos os '
+            'processos dele em Salvas > Clientes.',
+            style: tema.textTheme.bodyMedium,
+          ),
+        ),
+      for (final d in p.destinatarios)
+        if (_clienteDe(d.nome) == null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        nomeProprio(d.nome),
+                        style: tema.textTheme.bodyLarge,
+                      ),
+                      if (d.poloDescricao.isNotEmpty)
+                        Text(
+                          d.poloDescricao,
+                          style: tema.textTheme.bodySmall?.copyWith(
+                            color: tema.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                TextButton.icon(
+                  key: ValueKey('acompanhar-cliente-${d.nome}'),
+                  onPressed: offline || id == null
+                      ? null
+                      : () => _acompanharCliente(nomeProprio(d.nome)),
+                  icon: const Icon(Icons.person_add_alt_outlined, size: 18),
+                  label: const Text('Acompanhar'),
+                ),
+              ],
+            ),
+          ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: const Key('acompanhar-outro-cliente'),
+          onPressed: offline || id == null ? null : _outroCliente,
+          icon: const Icon(Icons.edit_outlined, size: 18),
+          label: const Text('Outro nome'),
+        ),
+      ),
+    ];
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _carregarPastas();
+      _carregarAcompanhamento();
       if (widget.anotacaoEmDestaque != null) _abrirAnotacoes();
     });
     // Abrir = ler. Marca como lida em segundo plano.
@@ -561,8 +722,9 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                                     Text(
                                       'Tem feriado no meio? Você pode '
                                       'editar a data final.',
-                                      style: tema.textTheme.bodySmall
-                                          ?.copyWith(color: Colors.white),
+                                      style: tema.textTheme.bodySmall?.copyWith(
+                                        color: Colors.white,
+                                      ),
                                     ),
                                 ],
                               ],
@@ -588,41 +750,70 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                     border: Border.all(color: fixas.borda),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Processo',
-                              style: tema.textTheme.labelMedium?.copyWith(
-                                color: cores.primary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: SelectableText(
-                                p.processo,
-                                maxLines: 1,
-                                style: tema.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Processo',
+                                  style: tema.textTheme.labelMedium?.copyWith(
+                                    color: cores.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: SelectableText(
+                                    p.processo,
+                                    maxLines: 1,
+                                    style: tema.textTheme.titleMedium?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
+                          IconButton(
+                            tooltip: 'Copiar nº do processo',
+                            icon: const Icon(Icons.copy),
+                            onPressed: _copiarProcesso,
+                          ),
+                        ],
+                      ),
+                      if (temPerfil &&
+                          _processos != null &&
+                          p.numeroProcesso.isNotEmpty)
+                        TextButton.icon(
+                          key: const Key('detalhe-acompanhar-processo'),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: context.watch<SessaoController>().offline
+                              ? null
+                              : _alternarProcesso,
+                          icon: Icon(
+                            _acompanhandoProcesso
+                                ? Icons.visibility
+                                : Icons.visibility_outlined,
+                            size: 18,
+                          ),
+                          label: Text(
+                            _acompanhandoProcesso
+                                ? 'Acompanhando · em Salvas > Processos'
+                                : 'Acompanhar processo',
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Copiar nº do processo',
-                        icon: const Icon(Icons.copy),
-                        onPressed: _copiarProcesso,
-                      ),
                     ],
                   ),
                 ),
@@ -684,6 +875,23 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                       ),
                   ],
                 ),
+                if (temPerfil && _clientes != null)
+                  SecaoExpansivel(
+                    key: const Key('secao-cliente'),
+                    titulo: switch ([
+                      for (final c in _clientes!)
+                        if (c.aparecemEm(p)) c.nome,
+                    ]) {
+                      [final nome] => 'Cliente: $nome',
+                      [] => 'Cliente',
+                      final nomes => 'Clientes (${nomes.length})',
+                    },
+                    icone: Icons.person_search_outlined,
+                    filhos: _secaoCliente(
+                      tema,
+                      context.watch<SessaoController>().offline,
+                    ),
+                  ),
                 SecaoExpansivel(
                   key: const Key('secao-detalhes'),
                   titulo: 'Mais detalhes',

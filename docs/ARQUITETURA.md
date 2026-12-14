@@ -45,8 +45,8 @@ igual em qualquer lugar e em qualquer aparelho.
 | `app/texto.py` | Funções de texto comuns: `sem_acento`, `so_digitos`, `email_valido`. |
 | `app/db.py` | Conexão SQLite, criação das tabelas e do índice de busca FTS5. |
 | `app/pje_client.py` | Único ponto que fala com a API do PJe: paginação, re-tentativa em erro 429/5xx, normalização dos itens. |
-| `app/repositories/` | SQL separado por assunto: `perfis`, `publicacoes` (e índice de busca), `pastas`, `anexos`, `resumos`. |
-| `app/services/sync.py` | Sincroniza um perfil: busca por OAB **e** por nome, junta sem duplicar, grava. |
+| `app/repositories/` | SQL separado por assunto: `perfis`, `publicacoes` (e índice de busca), `pastas`, `acompanhamento` (processos e clientes acompanhados), `anexos`, `resumos`. |
+| `app/services/sync.py` | Sincroniza um perfil: busca por OAB **e** por nome, junta sem duplicar, grava; depois lê os processos e clientes acompanhados (guardados no servidor, fora da lista do perfil). |
 | `app/services/busca.py` | Busca ao vivo no PJe (filtros + filtro de texto) e busca no histórico salvo. |
 | `app/services/resumo.py` | Monta o resumo do dia e envia por e-mail. |
 | `app/services/email.py` | Envio SMTP (desligado se não configurado). |
@@ -54,7 +54,7 @@ igual em qualquer lugar e em qualquer aparelho.
 | `app/services/layout_email.py` | HTML comum aos e-mails (cabeçalho com a foto do estagiário, moldura, selo de prazo). |
 | `app/services/estagiarios.py` | Nome, ícone e cor do estagiário; destaque e cálculo de prazos no texto. |
 | `app/scheduler.py` | Tarefa em segundo plano que dispara o resumo todo dia na hora configurada (fuso America/Sao_Paulo). |
-| `app/routers/*` | Endpoints REST, um arquivo por assunto: `perfis`, `publicacoes`, `pastas`, `anexos`, `busca`, `email`, `sistema`. |
+| `app/routers/*` | Endpoints REST, um arquivo por assunto: `perfis`, `publicacoes`, `pastas`, `acompanhamento`, `anexos`, `busca`, `email`, `sistema`. |
 | `app/deps.py` | Conexão por requisição, erros padronizados e `perfil_ou_404`/`publicacao_ou_404`. |
 | `app/auth.py` | Quem chama: token do Cognito (`Authorization: Bearer`, confere com as chaves públicas do Cognito) ou a chave de administração; bloqueia perfil de outro escritório. |
 | `app/repositories/contas.py` + `app/routers/conta.py` | Pessoas, escritórios (ou conta individual; a pessoa pode estar em vários, tabela `participacoes`, um aberto por vez), convites e importação dos perfis antigos. |
@@ -94,7 +94,7 @@ lib/
     resumo/                     # "Resumo de hoje" (tela inicial)
     publicacoes/                # histórico salvo com busca e filtros + detalhe (detalhe_widgets, anexos)
     busca/                      # aba "Geral" (busca ao vivo no Diário)
-    salvas/                     # publicações salvas organizadas em pastas
+    salvas/                     # Salvas em 3 abas: Pastas, Processos e Clientes acompanhados (acompanhamento.dart: ações comuns)
     escritorio/                 # aba Escritório: Advogados + Notificações
     notificacoes/               # lista de menções com @ (dentro do Escritório)
     exportar/                   # PDF gerado no app (fonte Nunito embutida, a mesma do app)
@@ -142,6 +142,8 @@ convites(id, escritorio_id, email, codigo, criado_por, criado_em, aceito_em)
 notificacoes(id, usuario_id, tipo ['mencao'], autor_id, autor_nome, perfil_id, publicacao_id, anotacao_id,
              trecho, criada_em, lida_em)   -- uma por (usuario, anotacao)
 resumos(id, perfil_id, data, total, novas, enviado_email_em, criado_em)
+processos_acompanhados(perfil_id, numero_processo, criado_em)              -- Salvas > Processos
+clientes(id, perfil_id, nome, nome_busca [sem acento], criado_em)          -- Salvas > Clientes
 ```
 
 Uma publicação pode ser de vários advogados; por isso o vínculo fica em

@@ -14,7 +14,7 @@ from .config import CHAVE_PADRAO, VERSAO, Config, carregar_config
 from .db import iniciar_banco
 from .pje_client import PjeClient, PjeErro, criar_cliente
 from .relogio import Relogio
-from .routers import anexos, anotacoes, busca, conta, email, pastas, perfis, publicacoes, sistema
+from .routers import acompanhamento, anexos, anotacoes, busca, conta, email, pastas, perfis, publicacoes, sistema
 from .scheduler import Agendador
 from .services import resumo as resumo_srv
 from .services.email import enviar_email
@@ -78,7 +78,7 @@ def criar_app(
 
     app.include_router(sistema.router, prefix="/api")
     protegido = [Depends(contexto_da_pessoa)]
-    for modulo in (conta, perfis, publicacoes, pastas, anexos, anotacoes, busca, email):
+    for modulo in (conta, perfis, publicacoes, pastas, acompanhamento, anexos, anotacoes, busca, email):
         app.include_router(modulo.router, prefix="/api", dependencies=protegido)
     return app
 

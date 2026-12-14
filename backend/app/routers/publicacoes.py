@@ -1,6 +1,7 @@
 """Publicações do perfil: lista, marcas, salvar, pastas e encaminhar."""
 from __future__ import annotations
 
+import re
 from datetime import date
 from typing import Literal
 
@@ -45,6 +46,8 @@ def publicacoes(
     escritorio: bool = False,
     advogados: str = "",
     todos_meus: bool = False,
+    processo: str = "",
+    cliente_id: int | None = None,
     ordem: Literal["data_desc", "data_asc", "prazo"] = "data_desc",
     pagina: int = Query(1, ge=1),
     itens_por_pagina: int = Query(20, ge=1, le=100),
@@ -59,6 +62,13 @@ def publicacoes(
     if any(not x.isdigit() for x in ids_adv):
         raise invalido("advogados: use ids de perfil separados por vírgula.")
     ids = [int(x) for x in ids_adv]
+    if processo and not re.sub(r"\D", "", processo):
+        raise invalido("processo: use o número do processo.")
+    cliente = ""
+    if cliente_id is not None:
+        cliente = repo.nome_busca_do_cliente(conn, perfil_id, cliente_id) or ""
+        if not cliente:
+            raise nao_encontrado("Cliente")
     meus = repo.ids_dos_meus_perfis(conn, ator.usuario, perfil_id) if todos_meus else None
     if meus is not None and ids and not escritorio:  # só alguns dos meus advogados
         meus = [m for m in meus if m in ids] or [perfil_id]
@@ -67,7 +77,7 @@ def publicacoes(
         conn, perfil_id, q=q, inicio=inicio.isoformat() if inicio else None, fim=fim.isoformat() if fim else None,
         tribunal=tribunal, somente_nao_lidas=somente_nao_lidas, somente_favoritas=somente_favoritas,
         pasta_id=pasta_id, sem_pasta=sem_pasta, categorias=ler_categorias(categoria), autor_id=autor_id, ordem=ordem,
-        escritorio=escritorio, advogados=ids or None, meus=meus,
+        escritorio=escritorio, advogados=ids or None, meus=meus, processo=processo, cliente=cliente,
         hoje=estado.relogio.hoje().isoformat(),
         pagina=pagina, itens_por_pagina=itens_por_pagina,
     )

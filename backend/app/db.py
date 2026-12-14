@@ -190,6 +190,23 @@ CREATE TABLE IF NOT EXISTS escritorio_perfis (   -- v1.5: advogados (perfis) que
 );
 CREATE INDEX IF NOT EXISTS idx_escritorio_perfis_perfil ON escritorio_perfis(perfil_id);
 
+CREATE TABLE IF NOT EXISTS processos_acompanhados (   -- "Acompanhar processo" (aba Salvas > Processos)
+    perfil_id INTEGER NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,
+    numero_processo TEXT NOT NULL,   -- só dígitos
+    criado_em TEXT NOT NULL,
+    PRIMARY KEY (perfil_id, numero_processo)
+);
+CREATE INDEX IF NOT EXISTS idx_processos_acompanhados_numero ON processos_acompanhados(numero_processo);
+
+CREATE TABLE IF NOT EXISTS clientes (   -- clientes acompanhados (aba Salvas > Clientes): todos os processos da parte
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    perfil_id INTEGER NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,
+    nome TEXT NOT NULL,
+    nome_busca TEXT NOT NULL,        -- sem acento, minúsculo, espaços simples: compara com os destinatários
+    criado_em TEXT NOT NULL,
+    UNIQUE (perfil_id, nome_busca)
+);
+
 CREATE TABLE IF NOT EXISTS migracoes (nome TEXT PRIMARY KEY, feita_em TEXT NOT NULL);  -- passos que rodam uma vez só
 
 CREATE TABLE IF NOT EXISTS execucoes_perfil (   -- resumo automático já rodou para o perfil neste dia
@@ -229,6 +246,8 @@ def iniciar_banco(caminho: str) -> None:
 
 def _migrar(conn: sqlite3.Connection) -> None:
     """Ajustes em bancos criados por versões anteriores."""
+    if "numero_processo" in {r["name"] for r in conn.execute("PRAGMA table_info(publicacoes)")}:
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_publicacoes_processo ON publicacoes(numero_processo)")
     colunas = {r["name"] for r in conn.execute("PRAGMA table_info(perfis)")}
     novas = {"estagiario_nome": "'Pedro'", "estagiario_icone": "'penteado'", "estagiario_cor": "'marinho'",
              "resumo_hora": "'07:00'", "tratamento": "'doutor'"}

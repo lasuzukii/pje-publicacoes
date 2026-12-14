@@ -2,7 +2,9 @@ import 'dart:typed_data';
 
 import '../../core/api_client.dart';
 import '../../core/formatos.dart';
+import '../../core/texto.dart';
 import '../models/filtros.dart';
+import '../models/acompanhamento.dart';
 import '../models/pasta.dart';
 import '../models/perfil.dart';
 import '../models/publicacao.dart';
@@ -145,6 +147,42 @@ class HttpPjeRepository implements PjeRepository {
   @override
   Future<void> excluirPasta(int perfilId, int pastaId) =>
       _api.delete('/perfis/$perfilId/pastas/$pastaId');
+
+  @override
+  Future<List<ProcessoAcompanhado>> listarProcessos(int perfilId) async => [
+        for (final p in (await _api.get('/perfis/$perfilId/processos') as List))
+          ProcessoAcompanhado.fromJson(_mapa(p))
+      ];
+
+  @override
+  Future<ProcessoAcompanhado> acompanharProcesso(
+          int perfilId, String numero) async =>
+      ProcessoAcompanhado.fromJson(_mapa(await _api.post(
+          '/perfis/$perfilId/processos',
+          corpo: {'numero_processo': somenteDigitos(numero)},
+          tempoLimite: const Duration(minutes: 2))));
+
+  @override
+  Future<void> deixarDeAcompanharProcesso(int perfilId, String numero) =>
+      _api.delete('/perfis/$perfilId/processos/${somenteDigitos(numero)}');
+
+  @override
+  Future<List<ClienteAcompanhado>> listarClientes(int perfilId) async => [
+        for (final c in (await _api.get('/perfis/$perfilId/clientes') as List))
+          ClienteAcompanhado.fromJson(_mapa(c))
+      ];
+
+  @override
+  Future<ClienteAcompanhado> acompanharCliente(
+          int perfilId, String nome) async =>
+      ClienteAcompanhado.fromJson(_mapa(await _api.post(
+          '/perfis/$perfilId/clientes',
+          corpo: {'nome': nome},
+          tempoLimite: const Duration(minutes: 2))));
+
+  @override
+  Future<void> deixarDeAcompanharCliente(int perfilId, int clienteId) =>
+      _api.delete('/perfis/$perfilId/clientes/$clienteId');
 
   @override
   Future<void> enviarEmailTeste(String para) =>

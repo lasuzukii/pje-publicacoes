@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../models/acompanhamento.dart';
 import '../models/filtros.dart';
 import '../models/pasta.dart';
 import '../models/perfil.dart';
@@ -60,6 +61,17 @@ abstract interface class PjeRepository {
   Future<Pasta> atualizarPasta(int perfilId, int pastaId,
       {required String nome, String cor = ''});
   Future<void> excluirPasta(int perfilId, int pastaId);
+
+  /// Salvas > Processos. Acompanhar faz o servidor ler o Diário daquele
+  /// processo (último ano) e, depois, a cada leitura do advogado.
+  Future<List<ProcessoAcompanhado>> listarProcessos(int perfilId);
+  Future<ProcessoAcompanhado> acompanharProcesso(int perfilId, String numero);
+  Future<void> deixarDeAcompanharProcesso(int perfilId, String numero);
+
+  /// Salvas > Clientes: a parte e todos os processos em que ela aparece.
+  Future<List<ClienteAcompanhado>> listarClientes(int perfilId);
+  Future<ClienteAcompanhado> acompanharCliente(int perfilId, String nome);
+  Future<void> deixarDeAcompanharCliente(int perfilId, int clienteId);
 
   Future<Resumo> resumo(int perfilId, {DateTime? data, bool todosMeus = false});
   Future<Resumo> enviarResumo(int perfilId, {DateTime? data});

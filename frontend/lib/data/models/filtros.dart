@@ -30,7 +30,19 @@ class FiltroPublicacoes {
     this.escritorio = false,
     this.advogados = const {},
     this.todosMeus = false,
+    this.processo = '',
+    this.clienteId,
+    this.clienteNome = '',
   });
+
+  /// Todas as publicações conhecidas deste processo (só dígitos), estejam ou
+  /// não no perfil (Salvas > Processos).
+  final String processo;
+
+  /// Todas as publicações conhecidas com este cliente entre as partes
+  /// (Salvas > Clientes). [clienteNome] serve para filtrar no aparelho.
+  final int? clienteId;
+  final String clienteNome;
 
   /// "Advogado: Todos": publicações de todos os advogados da conta, cada uma
   /// com o `perfil_id` do advogado dela.
@@ -89,6 +101,8 @@ class FiltroPublicacoes {
     if (advogados.isNotEmpty)
       'advogados': (advogados.toList()..sort()).join(','),
     if (todosMeus && !escritorio) 'todos_meus': true,
+    if (processo.isNotEmpty) 'processo': processo,
+    'cliente_id': clienteId,
   };
 
   FiltroPublicacoes copyWith({
@@ -118,6 +132,9 @@ class FiltroPublicacoes {
     escritorio: escritorio ?? this.escritorio,
     advogados: advogados ?? this.advogados,
     todosMeus: todosMeus ?? this.todosMeus,
+    processo: processo,
+    clienteId: clienteId,
+    clienteNome: clienteNome,
   );
 
   /// Quantos filtros estão ligados (para o selo do botão Filtrar).

@@ -6,6 +6,7 @@ import '../../core/formatos.dart';
 import '../../core/texto.dart';
 import '../filtro_local.dart';
 import '../models/filtros.dart';
+import '../models/acompanhamento.dart';
 import '../models/pasta.dart';
 import '../models/perfil.dart';
 import '../models/publicacao.dart';
@@ -41,6 +42,18 @@ class _PerfilFake {
   final Map<int, _Vinculo> vinculos = {};
   final Map<String, DateTime> resumosEnviados = {};
   final Map<int, Pasta> pastas = {};
+
+  /// Processos acompanhados (só dígitos) → quando começou.
+  final Map<String, DateTime> processos = {};
+
+  /// Clientes acompanhados: id → (nome, quando começou).
+  final Map<int, (String, DateTime)> clientes = {};
+
+  bool acompanha(Publicacao pub) =>
+      processos.containsKey(pub.numeroProcesso) ||
+      clientes.values.any(
+        (c) => ClienteAcompanhado(id: 0, nome: c.$1).aparecemEm(pub),
+      );
 }
 
 /// Repositório em memória que imita o backend (mesmas regras e erros do
@@ -158,6 +171,7 @@ class FakePjeRepository implements PjeRepository {
   final Map<int, _PerfilFake> _perfis = {};
   int _proximoPerfil = 1;
   int _proximaPasta = 1;
+  int _proximoCliente = 1;
   int _proximoAnexo = 1;
 
   /// E-mails encaminhados (para os testes): (para, id da publicação).
@@ -558,6 +572,15 @@ class FakePjeRepository implements PjeRepository {
       throw _invalido('A data inicial deve ser antes da final.');
     }
     final p = _perfil(perfilId);
+    if (f.processo.isNotEmpty || f.clienteNome.isNotEmpty) {
+      // Processo ou cliente acompanhado: tudo o que se conhece, do perfil ou não.
+      return filtrarEPaginar(
+        [for (final pub in _universo.values) _comVinculo(pub, p)],
+        f,
+        pagina: pagina,
+        itensPorPagina: itensPorPagina,
+      );
+    }
     if (f.escritorio || f.advogados.isNotEmpty) {
       final alvo = f.advogados.isEmpty ? _perfis.keys.toSet() : f.advogados;
       final ids = <int>{
@@ -584,6 +607,11 @@ class FakePjeRepository implements PjeRepository {
       _executar('obterPublicacao', () {
         final p = _perfil(perfilId);
         final pub = _universo[publicacaoId];
+        if (pub != null &&
+            !p.vinculos.containsKey(publicacaoId) &&
+            p.acompanha(pub)) {
+          return _comVinculo(pub, p);
+        }
         if (pub == null ||
             (!p.vinculos.containsKey(publicacaoId) &&
                 _colegaCom(perfilId, publicacaoId) == null)) {
@@ -809,6 +837,108 @@ class FakePjeRepository implements PjeRepository {
   /// E-mails "enviados" pelo teste (para os testes conferirem).
   final List<String> emailsDeTeste = [];
 
+  ClienteAcompanhado _cliente(_PerfilFake p, int id) {
+    final (nome, criado) = p.clientes[id]!;
+    return ClienteAcompanhado.dasPublicacoes(
+      id,
+      nome,
+      _universo.values,
+      criadoEm: criado,
+      acompanhados: p.processos.keys.toSet(),
+    );
+  }
+
+  @override
+  Future<List<ProcessoAcompanhado>> listarProcessos(
+    int perfilId,
+  ) => _executar('listarProcessos', () {
+    final p = _perfil(perfilId);
+    final l = [
+      for (final MapEntry(key: n, value: d) in p.processos.entries)
+        ProcessoAcompanhado.dasPublicacoes(n, _universo.values, criadoEm: d),
+    ];
+    l.sort(
+      (a, b) =>
+          (b.ultimaData ?? DateTime(0)).compareTo(a.ultimaData ?? DateTime(0)),
+    );
+    return l;
+  });
+
+  @override
+  Future<ProcessoAcompanhado> acompanharProcesso(int perfilId, String numero) =>
+      _executar('acompanharProcesso', () {
+        final p = _perfil(perfilId);
+        final n = somenteDigitos(numero);
+        if (n.length != 20) {
+          throw _invalido(
+            'Número do processo inválido (são 20 dígitos, ex.: '
+            '0001234-56.2026.8.26.0100).',
+          );
+        }
+        final d = p.processos.putIfAbsent(n, DateTime.now);
+        return ProcessoAcompanhado.dasPublicacoes(
+          n,
+          _universo.values,
+          criadoEm: d,
+        );
+      });
+
+  @override
+  Future<void> deixarDeAcompanharProcesso(int perfilId, String numero) =>
+      _executar('deixarDeAcompanharProcesso', () {
+        final p = _perfil(perfilId);
+        if (p.processos.remove(somenteDigitos(numero)) == null) {
+          throw const ApiException(
+            CodigosErro.naoEncontrado,
+            MensagensErro.naoEncontrado,
+            status: 404,
+          );
+        }
+      });
+
+  @override
+  Future<List<ClienteAcompanhado>> listarClientes(int perfilId) =>
+      _executar('listarClientes', () {
+        final p = _perfil(perfilId);
+        return [for (final id in p.clientes.keys) _cliente(p, id)]..sort(
+          (a, b) =>
+              ClienteAcompanhado.normalizarNome(a.nome)
+                  .compareTo(ClienteAcompanhado.normalizarNome(b.nome)),
+        );
+      });
+
+  @override
+  Future<ClienteAcompanhado> acompanharCliente(int perfilId, String nome) =>
+      _executar('acompanharCliente', () {
+        final p = _perfil(perfilId);
+        final limpo = nome.trim().split(RegExp(r'\s+')).join(' ');
+        if (limpo.replaceAll(RegExp(r'\W'), '').length < 3) {
+          throw _invalido('Escreva o nome do cliente (pelo menos 3 letras).');
+        }
+        final chave = ClienteAcompanhado.normalizarNome(limpo);
+        for (final MapEntry(key: id, value: (n, _)) in p.clientes.entries) {
+          if (ClienteAcompanhado.normalizarNome(n) == chave) {
+            return _cliente(p, id);
+          }
+        }
+        final id = _proximoCliente++;
+        p.clientes[id] = (limpo, DateTime.now());
+        return _cliente(p, id);
+      });
+
+  @override
+  Future<void> deixarDeAcompanharCliente(int perfilId, int clienteId) =>
+      _executar('deixarDeAcompanharCliente', () {
+        final p = _perfil(perfilId);
+        if (p.clientes.remove(clienteId) == null) {
+          throw const ApiException(
+            CodigosErro.naoEncontrado,
+            MensagensErro.naoEncontrado,
+            status: 404,
+          );
+        }
+      });
+
   @override
   Future<void> enviarEmailTeste(String para) =>
       _executar('enviarEmailTeste', () {
@@ -839,8 +969,7 @@ class FakePjeRepository implements PjeRepository {
     int perfilId, {
     DateTime? data,
     bool todosMeus = false,
-  }) =>
-      _executar('resumo', () => _montarResumo(_perfil(perfilId), data));
+  }) => _executar('resumo', () => _montarResumo(_perfil(perfilId), data));
 
   @override
   Future<Resumo> enviarResumo(int perfilId, {DateTime? data}) => _executar(

@@ -8,6 +8,7 @@ import '../../core/erros.dart';
 import '../../core/formatos.dart';
 import '../filtro_local.dart';
 import '../models/filtros.dart';
+import '../models/acompanhamento.dart';
 import '../models/pasta.dart';
 import '../models/perfil.dart';
 import '../models/publicacao.dart';
@@ -404,10 +405,15 @@ class CachePjeRepository extends ChangeNotifier
         itensPorPagina: itensPorPagina,
       );
       final itens = [for (final p in pag.itens) _comPendentes(perfilId, p)];
-      // "Todos os advogados": cada item é de um advogado; guarda só os deste
+      // "Todos os advogados": cada item é de um advogado; guarda só os deste.
+      // Processo/cliente acompanhado traz publicações de fora do perfil:
+      // essas não entram na cópia do perfil.
+      final amplo = filtro.processo.isNotEmpty || filtro.clienteId != null;
       await _guardarPubs(perfilId, [
         for (final p in itens)
-          if (p.perfilId == null || p.perfilId == perfilId) p,
+          if ((p.perfilId == null || p.perfilId == perfilId) &&
+              (!amplo || p.salva))
+            p,
       ]);
       return Pagina(
         itens: itens,
@@ -657,6 +663,75 @@ class CachePjeRepository extends ChangeNotifier
     }
     await _gravarPubs(perfilId);
   }, precisaInternet: true);
+
+  // ------------------------------------------- processos e clientes
+
+  Future<List<T>> _listaGuardada<T>(
+    String chave,
+    T Function(Map<String, dynamic>) ler,
+  ) async {
+    final texto = await _local.ler(_k(chave));
+    if (texto == null) return const [];
+    return [
+      for (final j in jsonDecode(texto) as List) ler(j as Map<String, dynamic>),
+    ];
+  }
+
+  @override
+  Future<List<ProcessoAcompanhado>> listarProcessos(int perfilId) => _executar(
+    () async {
+      final l = await _remoto.listarProcessos(perfilId);
+      await _local.gravar(
+        _k('processos:$perfilId'),
+        jsonEncode([for (final p in l) p.toJson()]),
+      );
+      return l;
+    },
+    local: () =>
+        _listaGuardada('processos:$perfilId', ProcessoAcompanhado.fromJson),
+  );
+
+  @override
+  Future<ProcessoAcompanhado> acompanharProcesso(int perfilId, String numero) =>
+      _executar(
+        () => _remoto.acompanharProcesso(perfilId, numero),
+        precisaInternet: true,
+      );
+
+  @override
+  Future<void> deixarDeAcompanharProcesso(int perfilId, String numero) =>
+      _executar(
+        () => _remoto.deixarDeAcompanharProcesso(perfilId, numero),
+        precisaInternet: true,
+      );
+
+  @override
+  Future<List<ClienteAcompanhado>> listarClientes(int perfilId) => _executar(
+    () async {
+      final l = await _remoto.listarClientes(perfilId);
+      await _local.gravar(
+        _k('clientes:$perfilId'),
+        jsonEncode([for (final c in l) c.toJson()]),
+      );
+      return l;
+    },
+    local: () =>
+        _listaGuardada('clientes:$perfilId', ClienteAcompanhado.fromJson),
+  );
+
+  @override
+  Future<ClienteAcompanhado> acompanharCliente(int perfilId, String nome) =>
+      _executar(
+        () => _remoto.acompanharCliente(perfilId, nome),
+        precisaInternet: true,
+      );
+
+  @override
+  Future<void> deixarDeAcompanharCliente(int perfilId, int clienteId) =>
+      _executar(
+        () => _remoto.deixarDeAcompanharCliente(perfilId, clienteId),
+        precisaInternet: true,
+      );
 
   @override
   Future<void> enviarEmailTeste(String para) =>

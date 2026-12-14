@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -5,16 +6,19 @@ import '../../core/ajudas.dart';
 import '../../shared/widgets/ajuda.dart';
 import '../../core/erros.dart';
 import '../../core/formatos.dart';
+import '../../data/models/acompanhamento.dart';
 import '../../data/models/filtros.dart';
 import '../../data/models/pasta.dart';
 import '../../shared/recarregar_ao_mudar.dart';
 import '../../shared/widgets/estados.dart';
 import '../../shared/widgets/salvar.dart';
 import '../sessao/sessao_controller.dart';
+import 'acompanhamento.dart';
 import 'lista_filtrada_page.dart';
 import '../../data/models/perfil.dart';
 
-/// Aba "Salvas": pastas (com cor e contagem), todas as salvas e as sem pasta.
+/// Aba "Salvas", em três abas: Pastas (com cor e contagem, todas as salvas e
+/// as sem pasta), Processos acompanhados e Clientes acompanhados.
 class SalvasPage extends StatefulWidget {
   const SalvasPage({super.key});
 
@@ -22,7 +26,23 @@ class SalvasPage extends StatefulWidget {
   State<SalvasPage> createState() => _SalvasPageState();
 }
 
-class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
+class _SalvasPageState extends State<SalvasPage>
+    with RecarregarAoMudarDados, SingleTickerProviderStateMixin {
+  late final TabController _abas = TabController(length: 3, vsync: this)
+    ..addListener(() {
+      if (mounted) setState(() {}); // o botão flutuante muda com a aba
+    });
+
+  /// Processos e clientes acompanhados de cada advogado mostrado.
+  List<(Perfil, ProcessoAcompanhado)>? _processos;
+  List<(Perfil, ClienteAcompanhado)>? _clientes;
+
+  @override
+  void dispose() {
+    _abas.dispose();
+    super.dispose();
+  }
+
   /// Pastas dos advogados escolhidos (cada pasta é de um advogado).
   List<(Perfil, Pasta)>? _pastas;
 
@@ -79,8 +99,18 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
         _comAdvogados(const FiltroPublicacoes(semPasta: true)),
         itensPorPagina: 1,
       );
+      final processos = <(Perfil, ProcessoAcompanhado)>[
+        for (final p in _mostrados)
+          for (final x in await s.repo.listarProcessos(p.id)) (p, x),
+      ];
+      final clientes = <(Perfil, ClienteAcompanhado)>[
+        for (final p in _mostrados)
+          for (final x in await s.repo.listarClientes(p.id)) (p, x),
+      ];
       if (!mounted) return;
       setState(() {
+        _processos = processos;
+        _clientes = clientes;
         _pastas = pastas;
         _todas = todas.total;
         _semPasta = sem.total;
@@ -308,6 +338,338 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
         : 'Advogados: ${nomes.length} escolhidos';
   }
 
+  Future<void> _novoProcesso() async {
+    final n = await pedirTexto(
+      context,
+      titulo: _varios
+          ? 'Acompanhar processo (${_sessao.perfil.nome})'
+          : 'Acompanhar processo',
+      rotulo: 'Número do processo',
+      dica: '0001234-56.2026.8.26.0100',
+      chave: const Key('numero-processo'),
+      teclado: TextInputType.number,
+    );
+    if (n == null || n.isEmpty || !mounted) return;
+    if (await acompanharProcesso(context, _sessao.perfil.id, n) != null) {
+      recarregar();
+    }
+  }
+
+  Future<void> _novoCliente() async {
+    final n = await pedirTexto(
+      context,
+      titulo: _varios
+          ? 'Acompanhar cliente (${_sessao.perfil.nome})'
+          : 'Acompanhar cliente',
+      rotulo: 'Nome do cliente',
+      dica: 'Como aparece no processo',
+      chave: const Key('nome-cliente'),
+    );
+    if (n == null || n.isEmpty || !mounted) return;
+    if (await acompanharCliente(context, _sessao.perfil.id, n) != null) {
+      recarregar();
+    }
+  }
+
+  Widget _filtroAdvogados() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: OutlinedButton.icon(
+        key: const Key('salvas-advogados'),
+        onPressed: _escolherAdvogados,
+        icon: const Icon(Icons.filter_list, size: 18),
+        label: Text(_rotuloAdvogados),
+      ),
+    ),
+  );
+
+  /// Uma aba: filtro de advogados (se houver vários) e a lista.
+  Widget _aba(List<Widget> filhos, {required Key chave}) => RefreshIndicator(
+    onRefresh: recarregar,
+    child: LarguraLimitada(
+      child: ListView(
+        key: chave,
+        padding: const EdgeInsets.only(bottom: 88),
+        children: [if (_varios) _filtroAdvogados(), ...filhos],
+      ),
+    ),
+  );
+
+  Widget _vazio(IconData icone, String titulo, String texto) => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 32, 24, 16),
+    child: Column(
+      children: [
+        Icon(icone, size: 40, color: Theme.of(context).colorScheme.primary),
+        const SizedBox(height: 12),
+        Text(
+          titulo,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 6),
+        Text(texto, textAlign: TextAlign.center),
+      ],
+    ),
+  );
+
+  Widget _abaPastas(List<(Perfil, Pasta)> pastas, bool offline) =>
+      _aba(chave: const Key('salvas-aba-pastas'), [
+        ListTile(
+          leading: const Icon(Icons.bookmarks_outlined),
+          title: const Text('Todas as salvas'),
+          trailing: Text('${_todas ?? 0}'),
+          onTap: () => _abrir(
+            'Todas as salvas',
+            _comAdvogados(const FiltroPublicacoes(somenteFavoritas: true)),
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.bookmark_outline),
+          title: const Text('Sem pasta'),
+          trailing: Text('${_semPasta ?? 0}'),
+          onTap: () => _abrir(
+            'Sem pasta',
+            _comAdvogados(const FiltroPublicacoes(semPasta: true)),
+          ),
+        ),
+        const Divider(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: Text('Pastas', style: Theme.of(context).textTheme.titleSmall),
+        ),
+        if (pastas.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('Nenhuma pasta ainda.'),
+          ),
+        for (final (dono, x) in pastas)
+          ListTile(
+            key: ValueKey('pasta-${x.id}'),
+            leading: CorPasta(x, tamanho: 18),
+            title: Text(x.nome),
+            subtitle: Text(
+              [
+                plural(x.total, 'publicação', 'publicações'),
+                if (_varios) dono.nome,
+              ].join(' · '),
+            ),
+            onTap: () => _abrir(
+              x.nome,
+              FiltroPublicacoes(pastaId: x.id),
+              perfilId: dono.id,
+            ),
+            trailing: PopupMenuButton<String>(
+              tooltip: 'Opções da pasta',
+              enabled: !offline,
+              onSelected: (v) => switch (v) {
+                'renomear' => _renomear(dono, x),
+                'cor' => _mudarCor(dono, x),
+                'zip' => baixarZip(
+                  context,
+                  x.nome,
+                  FiltroPublicacoes(pastaId: x.id),
+                  perfilId: dono.id,
+                ),
+                _ => _apagar(dono, x),
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'zip', child: Text('Baixar ZIP')),
+                PopupMenuItem(value: 'renomear', child: Text('Renomear')),
+                PopupMenuItem(value: 'cor', child: Text('Mudar cor')),
+                PopupMenuItem(value: 'apagar', child: Text('Apagar pasta')),
+              ],
+            ),
+          ),
+      ]);
+
+  String _linhaProcesso(ProcessoAcompanhado x) => [
+    if (x.classe.isNotEmpty) x.classe,
+    if (x.tribunal.isNotEmpty) x.tribunal,
+  ].join(' · ');
+
+  String _contagem(ProcessoAcompanhado x) => [
+    plural(x.total, 'publicação', 'publicações'),
+    if (x.ultimaData != null) 'última em ${dataCurta(x.ultimaData!)}',
+  ].join(' · ');
+
+  Widget _abaProcessos(bool offline) {
+    final lista = _processos ?? const [];
+    return _aba(chave: const Key('salvas-aba-processos'), [
+      if (lista.isEmpty)
+        _vazio(
+          Icons.account_tree_outlined,
+          'Nenhum processo acompanhado ainda.',
+          'Na publicação, toque em "Acompanhar" ao lado do número do '
+              'processo, ou use o botão abaixo. Eu junto aqui tudo o que '
+              'sair no Diário daquele processo.',
+        ),
+      for (final (dono, x) in lista)
+        ListTile(
+          key: ValueKey('processo-${x.numeroProcesso}'),
+          leading: const Icon(Icons.account_tree_outlined),
+          isThreeLine: true,
+          title: Text(
+            x.processo,
+            style: const TextStyle(
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          subtitle: Text(
+            [
+              if (_linhaProcesso(x).isNotEmpty) _linhaProcesso(x),
+              if (x.partes.isNotEmpty) x.partes.take(3).join(', '),
+              [_contagem(x), if (_varios) dono.nome].join(' · '),
+            ].join('\n'),
+          ),
+          onTap: () => abrirProcesso(context, dono.id, x),
+          trailing: PopupMenuButton<String>(
+            tooltip: 'Opções do processo',
+            onSelected: (v) async {
+              if (v == 'copiar') {
+                await Clipboard.setData(ClipboardData(text: x.processo));
+                if (mounted) {
+                  mostrarAviso(context, 'Número do processo copiado, chefe.');
+                }
+              } else if (v == 'zip') {
+                await baixarZip(
+                  context,
+                  'Processo ${x.processo}',
+                  FiltroPublicacoes(processo: x.numeroProcesso),
+                  perfilId: dono.id,
+                );
+              } else if (await deixarDeAcompanharProcesso(
+                context,
+                dono.id,
+                x.numeroProcesso,
+              )) {
+                recarregar();
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'copiar',
+                child: Text('Copiar número'),
+              ),
+              PopupMenuItem(
+                value: 'zip',
+                enabled: !offline,
+                child: const Text('Baixar ZIP'),
+              ),
+              PopupMenuItem(
+                value: 'deixar',
+                enabled: !offline,
+                child: const Text('Deixar de acompanhar'),
+              ),
+            ],
+          ),
+        ),
+    ]);
+  }
+
+  Widget _abaClientes(bool offline) {
+    final lista = _clientes ?? const [];
+    final tema = Theme.of(context);
+    return _aba(chave: const Key('salvas-aba-clientes'), [
+      if (lista.isEmpty)
+        _vazio(
+          Icons.person_search_outlined,
+          'Nenhum cliente acompanhado ainda.',
+          'Na publicação, abra "Cliente" e toque em "Acompanhar" ao lado do '
+              'nome, ou use o botão abaixo. Eu junto aqui todos os processos '
+              'em que ele aparece.',
+        ),
+      for (final (dono, c) in lista)
+        Card(
+          key: ValueKey('cliente-${c.id}'),
+          elevation: 0,
+          margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: tema.colorScheme.outlineVariant),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: ExpansionTile(
+            leading: const Icon(Icons.person_outline),
+            title: Text(c.nome),
+            subtitle: Text(
+              [
+                plural(c.processos.length, 'processo', 'processos'),
+                plural(c.total, 'publicação', 'publicações'),
+                if (_varios) dono.nome,
+              ].join(' · '),
+            ),
+            shape: const Border(),
+            collapsedShape: const Border(),
+            children: [
+              ListTile(
+                key: ValueKey('cliente-${c.id}-todas'),
+                dense: true,
+                leading: const Icon(Icons.list_alt_outlined),
+                title: const Text('Todas as publicações do cliente'),
+                trailing: Text('${c.total}'),
+                onTap: () => abrirCliente(context, dono.id, c),
+              ),
+              for (final x in c.processos)
+                ListTile(
+                  key: ValueKey('cliente-${c.id}-${x.numeroProcesso}'),
+                  dense: true,
+                  leading: const Icon(Icons.account_tree_outlined),
+                  title: Text(x.processo),
+                  subtitle: Text(
+                    [
+                      if (_linhaProcesso(x).isNotEmpty) _linhaProcesso(x),
+                      _contagem(x),
+                    ].join('\n'),
+                  ),
+                  onTap: () => abrirProcesso(context, dono.id, x),
+                  trailing: x.acompanhado
+                      ? const Tooltip(
+                          message: 'Já está em Processos',
+                          child: Icon(Icons.visibility),
+                        )
+                      : IconButton(
+                          tooltip: 'Acompanhar processo',
+                          icon: const Icon(Icons.visibility_outlined),
+                          onPressed: offline
+                              ? null
+                              : () async {
+                                  if (await acompanharProcesso(
+                                        context,
+                                        dono.id,
+                                        x.numeroProcesso,
+                                      ) !=
+                                      null) {
+                                    recarregar();
+                                  }
+                                },
+                        ),
+                ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  key: ValueKey('cliente-${c.id}-deixar'),
+                  onPressed: offline
+                      ? null
+                      : () async {
+                          if (await deixarDeAcompanharCliente(
+                            context,
+                            dono.id,
+                            c,
+                          )) {
+                            recarregar();
+                          }
+                        },
+                  icon: const Icon(Icons.person_remove_outlined, size: 18),
+                  label: const Text('Deixar de acompanhar'),
+                ),
+              ),
+            ],
+          ),
+        ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final offline = context.watch<SessaoController>().offline;
@@ -318,117 +680,60 @@ class _SalvasPageState extends State<SalvasPage> with RecarregarAoMudarDados {
     } else if (pastas == null) {
       corpo = EstadoErro(erro: _erro!, aoTentarDeNovo: recarregar);
     } else {
-      corpo = RefreshIndicator(
-        onRefresh: recarregar,
-        child: LarguraLimitada(
-          child: ListView(
-            padding: const EdgeInsets.only(bottom: 88),
-            children: [
-              if (_varios)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: OutlinedButton.icon(
-                      key: const Key('salvas-advogados'),
-                      onPressed: _escolherAdvogados,
-                      icon: const Icon(Icons.filter_list, size: 18),
-                      label: Text(_rotuloAdvogados),
-                    ),
-                  ),
-                ),
-              ListTile(
-                leading: const Icon(Icons.bookmarks_outlined),
-                title: const Text('Todas as salvas'),
-                trailing: Text('${_todas ?? 0}'),
-                onTap: () => _abrir(
-                  'Todas as salvas',
-                  _comAdvogados(
-                    const FiltroPublicacoes(somenteFavoritas: true),
-                  ),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.bookmark_outline),
-                title: const Text('Sem pasta'),
-                trailing: Text('${_semPasta ?? 0}'),
-                onTap: () => _abrir(
-                  'Sem pasta',
-                  _comAdvogados(const FiltroPublicacoes(semPasta: true)),
-                ),
-              ),
-              const Divider(),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: Text(
-                  'Pastas',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-              if (pastas.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('Nenhuma pasta ainda.'),
-                ),
-              for (final (dono, x) in pastas)
-                ListTile(
-                  key: ValueKey('pasta-${x.id}'),
-                  leading: CorPasta(x, tamanho: 18),
-                  title: Text(x.nome),
-                  subtitle: Text(
-                    [
-                      plural(x.total, 'publicação', 'publicações'),
-                      if (_varios) dono.nome,
-                    ].join(' · '),
-                  ),
-                  onTap: () => _abrir(
-                    x.nome,
-                    FiltroPublicacoes(pastaId: x.id),
-                    perfilId: dono.id,
-                  ),
-                  trailing: PopupMenuButton<String>(
-                    tooltip: 'Opções da pasta',
-                    enabled: !offline,
-                    onSelected: (v) => switch (v) {
-                      'renomear' => _renomear(dono, x),
-                      'cor' => _mudarCor(dono, x),
-                      'zip' => baixarZip(
-                        context,
-                        x.nome,
-                        FiltroPublicacoes(pastaId: x.id),
-                        perfilId: dono.id,
-                      ),
-                      _ => _apagar(dono, x),
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'zip', child: Text('Baixar ZIP')),
-                      PopupMenuItem(value: 'renomear', child: Text('Renomear')),
-                      PopupMenuItem(value: 'cor', child: Text('Mudar cor')),
-                      PopupMenuItem(
-                        value: 'apagar',
-                        child: Text('Apagar pasta'),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
+      corpo = TabBarView(
+        controller: _abas,
+        children: [
+          _abaPastas(pastas, offline),
+          _abaProcessos(offline),
+          _abaClientes(offline),
+        ],
       );
     }
+    final botao = switch (_abas.index) {
+      0 => FloatingActionButton.extended(
+        key: const Key('salvas-nova-pasta'),
+        onPressed: _novaPasta,
+        icon: const Icon(Icons.create_new_folder_outlined),
+        label: const Text('Nova pasta'),
+      ),
+      1 => FloatingActionButton.extended(
+        key: const Key('salvas-novo-processo'),
+        onPressed: _novoProcesso,
+        icon: const Icon(Icons.add),
+        label: const Text('Acompanhar processo'),
+      ),
+      _ => FloatingActionButton.extended(
+        key: const Key('salvas-novo-cliente'),
+        onPressed: _novoCliente,
+        icon: const Icon(Icons.person_add_alt_outlined),
+        label: const Text('Acompanhar cliente'),
+      ),
+    };
     return Scaffold(
       appBar: AppBar(
         title: const Text('Salvas'),
         actions: const [BotaoAjuda(falas: Ajudas.salvas)],
+        bottom: TabBar(
+          controller: _abas,
+          tabs: [
+            const Tab(key: Key('aba-pastas'), text: 'Pastas'),
+            Tab(
+              key: const Key('aba-processos'),
+              text: _processos == null || _processos!.isEmpty
+                  ? 'Processos'
+                  : 'Processos (${_processos!.length})',
+            ),
+            Tab(
+              key: const Key('aba-clientes'),
+              text: _clientes == null || _clientes!.isEmpty
+                  ? 'Clientes'
+                  : 'Clientes (${_clientes!.length})',
+            ),
+          ],
+        ),
       ),
       body: corpo,
-      floatingActionButton: offline
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: _novaPasta,
-              icon: const Icon(Icons.create_new_folder_outlined),
-              label: const Text('Nova pasta'),
-            ),
+      floatingActionButton: offline ? null : botao,
     );
   }
 }

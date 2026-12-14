@@ -140,3 +140,27 @@ class AnotacaoEntrada(BaseModel):
     @classmethod
     def _texto(cls, v: str) -> str:
         return v.strip()
+
+
+class ProcessoEntrada(BaseModel):
+    numero_processo: str = Field(min_length=1, max_length=40)
+
+    @field_validator("numero_processo")
+    @classmethod
+    def _numero(cls, v: str) -> str:
+        d = re.sub(r"\D", "", v)
+        if len(d) != 20:
+            raise ValueError("Número do processo inválido (são 20 dígitos, ex.: 0001234-56.2026.8.26.0100).")
+        return d
+
+
+class ClienteEntrada(BaseModel):
+    nome: str = Field(min_length=1, max_length=150)
+
+    @field_validator("nome")
+    @classmethod
+    def _nome(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(re.sub(r"\W", "", v)) < 3:
+            raise ValueError("Escreva o nome do cliente (pelo menos 3 letras).")
+        return v

@@ -1,6 +1,7 @@
 import '../core/formatos.dart';
 import '../core/prazos.dart';
 import '../core/texto.dart';
+import 'models/acompanhamento.dart';
 import 'models/filtros.dart';
 import 'models/publicacao.dart';
 import 'models/respostas.dart';
@@ -60,6 +61,11 @@ bool bateFiltro(Publicacao p, FiltroPublicacoes f) {
     return false;
   }
   if (f.semPasta && (!p.favorita || p.pastas.isNotEmpty)) return false;
+  if (f.processo.isNotEmpty && p.numeroProcesso != f.processo) return false;
+  if (f.clienteNome.isNotEmpty &&
+      !ClienteAcompanhado(id: 0, nome: f.clienteNome).aparecemEm(p)) {
+    return false;
+  }
   return bateTexto(p, f.q);
 }
 
