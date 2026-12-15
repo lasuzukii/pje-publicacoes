@@ -87,7 +87,9 @@ String detalhesEventoAgenda(Publicacao p, PrazoPublicacao pr) {
   if (!pr.audiencia) {
     linhas.add(
       pr.editada
-          ? 'Data final corrigida por você no app.'
+          ? 'Prazo definido no app${pr.confirmado ? ' e confirmado' : ''}.'
+          : pr.confirmado
+          ? 'Prazo calculado e confirmado no app.'
           : 'Data final estimada pelo ${Constantes.nomeApp} (dias úteis, '
                 'sem feriados locais). Confira no texto da publicação.',
     );

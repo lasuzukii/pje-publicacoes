@@ -335,6 +335,11 @@ def _migrar(conn: sqlite3.Connection) -> None:
     col_pp = {r["name"] for r in conn.execute("PRAGMA table_info(perfil_publicacao)")}
     if "prazo_data_editada" not in col_pp:  # data final do prazo corrigida pela pessoa (feriado etc.)
         conn.execute("ALTER TABLE perfil_publicacao ADD COLUMN prazo_data_editada TEXT")
+    # v1.9: quem definiu a data final e confirmação de que o prazo está certo
+    for coluna in ("prazo_definido_por", "prazo_definido_nome", "prazo_definido_em", "prazo_confirmado_data",
+                   "prazo_confirmado_por", "prazo_confirmado_nome", "prazo_confirmado_em"):
+        if coluna not in col_pp:
+            conn.execute(f"ALTER TABLE perfil_publicacao ADD COLUMN {coluna} TEXT")
     col_not = {r["name"] for r in conn.execute("PRAGMA table_info(notificacoes)")}
     if "escritorio_id" not in col_not:  # avisos antigos ficam sem escritório e aparecem em todos
         conn.execute("ALTER TABLE notificacoes ADD COLUMN escritorio_id INTEGER")

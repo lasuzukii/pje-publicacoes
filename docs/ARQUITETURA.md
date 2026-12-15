@@ -119,9 +119,10 @@ Regras do app:
 - Toda chamada HTTP passa por `core/api_client.dart` (põe o token do login ou a `X-API-Key`, renova o token uma vez depois de um 401, converte erros do contrato em `ApiException(codigo, mensagem)`).
 - Login: `core/login.dart` (`ServicoLogin`; `LoginCognito` usa `flutter_web_auth_2` com PKCE no navegador do sistema). Tokens e a última conta ficam no aparelho (`ConfigStore`). As rotas `/api/conta` ficam em `data/repositories/conta_repository.dart` (`ContaRepository`), separadas de `PjeRepository` porque só existem com login. Telas: `features/conta/` (entrada e Minha conta). A cópia offline é separada por pessoa (`<servidor>#<conta>`).
 - As telas só conhecem `PjeRepository` (via `SessaoController.repo`); `HttpPjeRepository` implementa, `FakePjeRepository` (em `lib/`, usado no modo demonstração e nos testes) simula com as mesmas regras e erros do servidor.
-- Layout responsivo: largura < 700 px → `NavigationBar` inferior; ≥ 700 px → `NavigationRail` lateral. Conteúdo limitado a 960 px de largura. Na busca ao vivo, ≥ 1000 px mostra formulário e resultados lado a lado; no celular o formulário recolhe depois de buscar.
+- Layout responsivo: largura < 700 px → `NavigationBar` inferior; ≥ 700 px → `MenuLateral` (lista estreita de 184 px com ícone e nome, no estilo do Claude). Conteúdo limitado a 960 px de largura. Na busca ao vivo, ≥ 1000 px mostra formulário e resultados lado a lado; no celular o formulário recolhe depois de buscar.
 - Textos da interface em português, sem jargão ("Últimas 24h", "Buscar", "Salvas", "Geral", "Escritório", "Perfil").
 - Padrão do servidor: `http://52.67.160.198` (editável na tela de Configuração; na versão web publicada no servidor, usa o próprio endereço da página). Pode ser trocado na compilação com `--dart-define=PJE_SERVIDOR=...`; `--dart-define=PJE_CHAVE=...` pré-preenche a chave.
+- Prazo: o calendário "Como contei" (`features/publicacoes/calendario_prazo.dart`) é onde a pessoa define a data do prazo (toca no dia) e confirma que está certo; prazo confirmado mostra a bolinha verde (`BolinhaConfirmado`) em todo lugar onde o prazo aparece (ver `docs/API.md`, v1.9).
 - Google Agenda: no detalhe, o quadro do prazo/audiência tem "Adicionar ao Google Agenda" (`core/agenda.dart`). É só um link de modelo de evento (`calendar.google.com/calendar/render?action=TEMPLATE`), aberto no navegador ou no app do Google Agenda: não usa a API nem pede permissão de agenda no login, e a pessoa confere e salva o evento na conta dela. Prazo vira evento de dia inteiro na data final (a corrigida pela pessoa, se houver); audiência com horário vira 1 hora no horário de Brasília. O evento leva processo, tipo, partes, tribunal e o link do PJe.
 - Abrir uma publicação a marca como lida. Lista, resumo e selo de não lidas se atualizam sozinhos.
 - Modo offline: `CachePjeRepository` envolve o repositório HTTP. Guarda perfil, último resumo e publicações (últimos 90 dias por `data_disponibilizacao` + salvas de qualquer data; o resto é apagado a cada atualização). Sem internet mostra a faixa "Sem conexão, mostrando dados salvos em <data>", busca e lê localmente, gera PDF, e põe lida/salva/nota/pastas numa fila enviada quando a conexão volta. Busca ao vivo e Atualizar ficam desligadas com explicação.
@@ -140,7 +141,8 @@ publicacoes(id [id do PJe], data_disponibilizacao, tribunal, tipo_comunicacao, o
             numero_processo, numero_processo_mascara, classe, tipo_documento, link,
             texto_html, texto, destinatarios_json, advogados_json, criado_em)
 publicacoes_fts(texto, numero_processo, orgao, classe, tribunal)   -- índice de busca
-perfil_publicacao(perfil_id, publicacao_id, lida, favorita, nota, encontrada_em)
+perfil_publicacao(perfil_id, publicacao_id, lida, favorita, nota, encontrada_em, prazo_data_editada,
+                  prazo_definido_por/nome/em, prazo_confirmado_data/por/nome/em)  -- prazo: igual no escritório
 escritorios(id, nome, tipo ['individual'|'escritorio'], criado_em)       -- perfis.escritorio_id aponta para cá
 usuarios(id, sub [Cognito], email, nome, foto_url, escritorio_id, papel ['dono'|'membro'], perfil_id, ...)
 convites(id, escritorio_id, email, codigo, criado_por, criado_em, aceito_em)

@@ -106,6 +106,8 @@ class PublicacaoCard extends StatelessWidget {
           if (p.tipoDocumento.isNotEmpty) p.tipoDocumento,
           if (etiquetas.isNotEmpty) etiquetas.map((x) => x.nome).join(', '),
           ?textoSelo,
+          if (destaque != null && (prazoDe(p)?.confirmado ?? false))
+            'Prazo confirmado',
           if (paraQuem.isNotEmpty) 'Para $paraQuem',
           if (p.classe.isNotEmpty) p.classe,
           '${p.tribunal}, processo ${p.processo}',
@@ -184,7 +186,22 @@ class PublicacaoCard extends StatelessWidget {
                       ],
                       if (destaque != null) ...[
                         const SizedBox(height: 8),
-                        SeloDestaque(destaque, texto: textoSelo),
+                        SeloDestaque(
+                          destaque,
+                          texto: textoSelo,
+                          confirmado:
+                              destaque.tipo != TipoDestaque.audiencia &&
+                              (prazoDe(p)?.confirmado ?? false),
+                          historico: switch (prazoDe(p)) {
+                            final pr? => historicoDoPrazo(
+                              pr,
+                              context.select<SessaoController, String?>(
+                                (s) => s.conta?.eu.id,
+                              ),
+                            ),
+                            null => '',
+                          },
+                        ),
                         if (paraInfo != null && paraQuem.isNotEmpty) ...[
                           const SizedBox(height: 4),
                           ParaQuemCartao(paraInfo),
@@ -272,9 +289,17 @@ class SeloDestaque extends StatelessWidget {
     super.key,
     this.grande = false,
     this.texto,
+    this.confirmado = false,
+    this.historico = '',
   });
   final Destaque destaque;
   final bool grande;
+
+  /// Prazo conferido por alguém: mostra a bolinha verde.
+  final bool confirmado;
+
+  /// Quem definiu/confirmou e quando (dica da bolinha).
+  final String historico;
 
   /// Troca o texto (ex.: "Prazo até 28/12 (aprox.)" nas listas).
   final String? texto;
@@ -305,10 +330,59 @@ class SeloDestaque extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Flexible(child: Text(texto ?? destaque.rotulo, style: estilo)),
+          if (confirmado) ...[
+            const SizedBox(width: 6),
+            BolinhaConfirmado(
+              tamanho: grande ? 12 : 10,
+              mensagem: historico.isEmpty ? null : historico,
+            ),
+          ],
         ],
       ),
     );
   }
+}
+
+/// Verde do prazo confirmado, o mesmo em todo lugar (lista, detalhe,
+/// calendário, PDF).
+const corConfirmado = Color(0xFF1E9E4A);
+
+/// Bolinha verde: o prazo foi conferido e marcado como certo.
+class BolinhaConfirmado extends StatelessWidget {
+  const BolinhaConfirmado({
+    super.key,
+    this.tamanho = 10,
+    this.contorno,
+    this.mensagem,
+  });
+  final double tamanho;
+
+  /// Dica ao passar o mouse ou segurar o dedo (quem confirmou e quando).
+  final String? mensagem;
+
+  /// Contorno (para aparecer sobre fundo colorido).
+  final Color? contorno;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: mensagem ?? 'Prazo confirmado',
+    child: Semantics(
+      label: 'Prazo confirmado',
+      child: Container(
+        key: const Key('bolinha-confirmado'),
+        width: tamanho,
+        height: tamanho,
+        decoration: BoxDecoration(
+          color: corConfirmado,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: contorno ?? Colors.white,
+            width: tamanho >= 12 ? 2 : 1.5,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Etiqueta com o nome da pasta onde a publicação foi salva
@@ -387,7 +461,7 @@ String textoDoSelo(Publicacao p, Destaque d) {
   final data = pr.data.year == hoje.year
       ? '${pr.data.day.toString().padLeft(2, '0')}/${pr.data.month.toString().padLeft(2, '0')}'
       : dataCurta(pr.data);
-  return 'Prazo até $data${pr.estimada ? ' (aprox.)' : ''}';
+  return 'Prazo até $data${pr.estimada && !pr.confirmado ? ' (aprox.)' : ''}';
 }
 
 /// "Para: ..." no cartão: até 3 partes e um "+N" que abre a lista toda

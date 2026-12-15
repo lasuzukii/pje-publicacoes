@@ -80,6 +80,8 @@ class MarcasEntrada(BaseModel):
     nota: str | None = Field(default=None, max_length=5000)
     # data final do prazo corrigida (AAAA-MM-DD); null volta para a calculada. Ausente = mantém.
     prazo_data: date | None = None
+    # true confirma que o prazo (data atual) está certo; false desfaz. Ausente = mantém.
+    prazo_confirmado: bool | None = None
 
 
 class PastaEntrada(BaseModel):

@@ -2,11 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/contagem_prazo.dart';
 import '../../core/formatos.dart';
+import '../../core/prazos.dart';
 import '../../data/models/publicacao.dart';
+import '../../shared/widgets/publicacao_card.dart';
 
 // Calendário "Como contei": abre por cima do detalhe e mostra, dia a dia,
 // como o prazo foi contado (DJEN, publicação, dias contados, dias pulados e
-// vencimento).
+// vencimento). É também onde a pessoa corrige o prazo: toca numa data e
+// define como prazo (fica "definido por você"), e confirma que está certo.
 
 const _diasSemana = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
 const _meses = [
@@ -28,14 +31,33 @@ String _diaMes(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
 String _comSemana(DateTime d) => '${_diasSemana[d.weekday - 1]}, ${_diaMes(d)}';
 
-/// Abre o calendário da contagem por cima da tela.
+/// Muda a data final ([data] nulo volta para a calculada) e devolve o prazo
+/// novo; nulo se não deu certo (o aviso de erro já foi mostrado).
+typedef DefinirPrazo = Future<PrazoPublicacao?> Function(DateTime? data);
+
+/// Confirma (ou desfaz) o prazo e devolve o prazo novo; nulo se não deu certo.
+typedef ConfirmarPrazo = Future<PrazoPublicacao?> Function(bool confirmado);
+
+/// Abre o calendário da contagem por cima da tela. Sem [aoDefinir] e
+/// [aoConfirmar] o calendário só mostra (publicação que não é do perfil).
 Future<void> mostrarCalendarioDoPrazo(
   BuildContext context, {
   required PrazoPublicacao prazo,
-  required ContagemPrazo contagem,
+  required ContagemPrazo? contagem,
+  required DateTime disponibilizacao,
+  String? meuId,
+  DefinirPrazo? aoDefinir,
+  ConfirmarPrazo? aoConfirmar,
 }) => showDialog<void>(
   context: context,
-  builder: (_) => CalendarioDoPrazo(prazo: prazo, contagem: contagem),
+  builder: (_) => CalendarioDoPrazo(
+    prazo: prazo,
+    contagem: contagem,
+    disponibilizacao: disponibilizacao,
+    meuId: meuId,
+    aoDefinir: aoDefinir,
+    aoConfirmar: aoConfirmar,
+  ),
 );
 
 /// Cores de cada tipo de dia, iguais no calendário e na legenda.
@@ -46,15 +68,44 @@ class _Estilo {
   final Color? borda;
 }
 
-class CalendarioDoPrazo extends StatelessWidget {
+class CalendarioDoPrazo extends StatefulWidget {
   const CalendarioDoPrazo({
     super.key,
     required this.prazo,
     required this.contagem,
+    required this.disponibilizacao,
+    this.meuId,
+    this.aoDefinir,
+    this.aoConfirmar,
   });
 
   final PrazoPublicacao prazo;
-  final ContagemPrazo contagem;
+
+  /// Contagem dia a dia; nula quando o app não consegue refazer a conta (o
+  /// calendário só mostra os meses, e ainda dá para definir a data).
+  final ContagemPrazo? contagem;
+  final DateTime disponibilizacao;
+
+  /// Id da pessoa da conta aberta, para dizer "você" ou o nome de quem fez.
+  final String? meuId;
+  final DefinirPrazo? aoDefinir;
+  final ConfirmarPrazo? aoConfirmar;
+
+  @override
+  State<CalendarioDoPrazo> createState() => _CalendarioDoPrazoState();
+}
+
+class _CalendarioDoPrazoState extends State<CalendarioDoPrazo> {
+  late PrazoPublicacao _prazo = widget.prazo;
+  DateTime? _escolhida;
+  int _mesesAMais = 0;
+  bool _enviando = false;
+
+  ContagemPrazo? get contagem => widget.contagem;
+
+  /// A data calculada pela regra (a do servidor ou a da contagem do app).
+  DateTime get _calculada =>
+      contagem?.vencimento ?? _prazo.dataCalculada ?? _prazo.data;
 
   Map<String, _Estilo> _estilos(ColorScheme c, bool escuro) => {
     'djen': _Estilo(Colors.transparent, c.onSurface, borda: c.outline),
@@ -70,6 +121,8 @@ class CalendarioDoPrazo extends StatelessWidget {
       escuro ? const Color(0xFFE3D7F7) : const Color(0xFF3B2A63),
     ),
     'vencimento': _Estilo(c.error, c.onError),
+    // data que a pessoa definiu: vermelho do vencimento com contorno grosso
+    'definido': _Estilo(c.error, c.onError, borda: c.onSurface),
   };
 
   String _chave(DiaDaContagem d) => switch (d.marca) {
@@ -84,27 +137,40 @@ class CalendarioDoPrazo extends StatelessWidget {
     },
   };
 
-  String _descricao(DiaDaContagem d) {
-    final base = _comSemana(d.data);
-    final venc = d.data == contagem.vencimento;
+  String _descricao(DateTime data) {
+    final base = _comSemana(data);
+    final d = contagem == null ? null : _porData[data];
+    final definida = _prazo.editada && data == _prazo.data;
+    final quem = quemFez(_prazo.definidoPor, widget.meuId);
+    final extra = definida ? ' · prazo definido por $quem' : '';
+    if (d == null) {
+      return definida ? '$base: prazo definido por $quem' : base;
+    }
+    final venc = data == _calculada;
+    final calc = _prazo.editada ? ' calculado' : '';
     return switch (d.marca) {
-      MarcaDia.disponibilizacao => '$base: saiu no DJEN',
-      MarcaDia.publicacao => '$base: considera-se publicado (não conta)',
-      MarcaDia.contado =>
-        '$base: ${d.numero}º dia${venc ? ' (vencimento)' : ''}',
-      MarcaDia.prorrogado =>
-        '$base: vencimento (passou para o próximo dia útil)',
-      MarcaDia.pulado => '$base: não conta (${_motivo(d)})',
-    };
+          MarcaDia.disponibilizacao => '$base: saiu no DJEN',
+          MarcaDia.publicacao => '$base: considera-se publicado (não conta)',
+          MarcaDia.contado =>
+            '$base: ${d.numero}º dia${venc ? ' (vencimento$calc)' : ''}',
+          MarcaDia.prorrogado =>
+            '$base: vencimento$calc (passou para o próximo dia útil)',
+          MarcaDia.pulado => '$base: não conta (${_motivo(d)})',
+        } +
+        extra;
   }
 
   String _motivo(DiaDaContagem d) => switch (d.motivo) {
-    MotivoPulo.feriado => nomeDoFeriado(d.data, contagem.tipo) ?? 'feriado',
+    MotivoPulo.feriado => nomeDoFeriado(d.data, contagem!.tipo) ?? 'feriado',
     MotivoPulo.recesso => 'recesso de 20/12 a 20/01',
     _ => 'fim de semana',
   };
 
-  List<String> _resumo() {
+  Map<DateTime, DiaDaContagem> get _porData => {
+    for (final d in contagem?.dias ?? const <DiaDaContagem>[]) d.data: d,
+  };
+
+  List<String> _resumo(ContagemPrazo contagem) {
     final dias = contagem.dias;
     final linhas = <String>[
       'Saiu no DJEN em ${_comSemana(contagem.disponibilizacao)}.',
@@ -117,7 +183,7 @@ class CalendarioDoPrazo extends StatelessWidget {
         'Comecei a contar em ${_comSemana(primeiro.data)} (1º dia) e contei '
         '${contagem.total} ${contagem.total == 1 ? 'dia' : 'dias'}'
         '${contagem.corridos ? ' corridos' : ' úteis'}'
-        '${prazo.emDobro ? ' (prazo em dobro)' : ''}.',
+        '${_prazo.emDobro ? ' (prazo em dobro)' : ''}.',
       );
     }
     final pulados = dias.where((d) => d.marca == MarcaDia.pulado).toList();
@@ -156,9 +222,45 @@ class CalendarioDoPrazo extends StatelessWidget {
         '${_comSemana(contagem.vencimento)}.',
       );
     } else {
-      linhas.add('Vence em ${_comSemana(contagem.vencimento)}.');
+      linhas.add(
+        '${_prazo.editada ? 'Pela minha conta, venceria' : 'Vence'} em '
+        '${_comSemana(contagem.vencimento)}.',
+      );
+    }
+    if (_prazo.editada) {
+      linhas.add(
+        'Prazo definido por ${quemFez(_prazo.definidoPor, widget.meuId)}: '
+        '${_comSemana(_prazo.data)}.',
+      );
     }
     return linhas;
+  }
+
+  Future<void> _definir(DateTime? data) async {
+    final f = widget.aoDefinir;
+    if (f == null || _enviando) return;
+    setState(() => _enviando = true);
+    final novo = await f(data);
+    if (!mounted) return;
+    setState(() {
+      _enviando = false;
+      if (novo != null) {
+        _prazo = novo;
+        _escolhida = null;
+      }
+    });
+  }
+
+  Future<void> _confirmar(bool sim) async {
+    final f = widget.aoConfirmar;
+    if (f == null || _enviando) return;
+    setState(() => _enviando = true);
+    final novo = await f(sim);
+    if (!mounted) return;
+    setState(() {
+      _enviando = false;
+      if (novo != null) _prazo = novo;
+    });
   }
 
   @override
@@ -166,18 +268,51 @@ class CalendarioDoPrazo extends StatelessWidget {
     final tema = Theme.of(context);
     final c = tema.colorScheme;
     final estilos = _estilos(c, tema.brightness == Brightness.dark);
-    final porData = {for (final d in contagem.dias) d.data: d};
-    final ini = contagem.disponibilizacao;
-    final fim = contagem.vencimento;
+    final porData = _porData;
+    final ini = contagem?.disponibilizacao ?? soData(widget.disponibilizacao);
+    var fim = _calculada;
+    for (final d in [_prazo.data, ?_escolhida]) {
+      if (d.isAfter(fim)) fim = d;
+    }
     final meses = <DateTime>[
       for (
         var m = DateTime(ini.year, ini.month);
-        !m.isAfter(DateTime(fim.year, fim.month));
+        !m.isAfter(DateTime(fim.year, fim.month + _mesesAMais));
         m = DateTime(m.year, m.month + 1)
       )
         m,
     ];
-    final diferente = !prazo.editada && prazo.data != contagem.vencimento;
+    final diferente =
+        contagem != null &&
+        !_prazo.editada &&
+        _prazo.data != contagem!.vencimento;
+    final podeMudar = widget.aoDefinir != null;
+    final quemDefiniu = quemFez(_prazo.definidoPor, widget.meuId);
+
+    _Estilo? estiloDe(DateTime data) {
+      if (_prazo.editada && data == _prazo.data) return estilos['definido'];
+      final d = porData[data];
+      if (d == null) return null;
+      if (data == _calculada) {
+        // com data definida, o vencimento calculado vira um dia contado
+        return _prazo.editada ? estilos['contado'] : estilos['vencimento'];
+      }
+      return estilos[_chave(d)];
+    }
+
+    String rotuloDe(DateTime data) {
+      if (_prazo.editada && data == _prazo.data) return 'prazo';
+      final d = porData[data];
+      if (d == null) return '';
+      if (_prazo.editada && data == _calculada) return 'calc.';
+      return switch (d.marca) {
+        MarcaDia.contado => '${d.numero}º',
+        MarcaDia.disponibilizacao => 'DJEN',
+        MarcaDia.publicacao => 'pub.',
+        MarcaDia.prorrogado => 'vence',
+        MarcaDia.pulado => '',
+      };
+    }
 
     Widget legenda(String chave, String texto) {
       final e = estilos[chave]!;
@@ -199,6 +334,12 @@ class CalendarioDoPrazo extends StatelessWidget {
       );
     }
 
+    final escolhida = _escolhida;
+    final subtitulo = _prazo.editada
+        ? '${_prazo.rotulo} · prazo em ${dataCurta(_prazo.data)}, '
+              'definido por $quemDefiniu'
+        : '${_prazo.rotulo} · vence em ${dataCurta(_calculada)}';
+
     return Dialog(
       key: const Key('calendario-prazo'),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
@@ -218,13 +359,45 @@ class CalendarioDoPrazo extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text('Como contei', style: tema.textTheme.titleLarge),
-                        Text(
-                          '${prazo.rotulo} · vence em '
-                          '${dataCurta(contagem.vencimento)}',
-                          style: tema.textTheme.bodyMedium?.copyWith(
-                            color: c.onSurfaceVariant,
+                        Tooltip(
+                          message: historicoDoPrazo(_prazo, widget.meuId),
+                          child: Text(
+                            subtitulo,
+                            key: const Key('calendario-prazo-subtitulo'),
+                            style: tema.textTheme.bodyMedium?.copyWith(
+                              color: c.onSurfaceVariant,
+                            ),
                           ),
                         ),
+                        if (_prazo.confirmado)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Row(
+                              children: [
+                                BolinhaConfirmado(
+                                  contorno: c.surface,
+                                  mensagem: historicoDoPrazo(
+                                    _prazo,
+                                    widget.meuId,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    'Confirmado por '
+                                    '${quemFez(_prazo.confirmadoPor, widget.meuId)}',
+                                    key: const Key(
+                                      'calendario-prazo-confirmado',
+                                    ),
+                                    style: tema.textTheme.bodyMedium?.copyWith(
+                                      color: corConfirmado,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -243,55 +416,99 @@ class CalendarioDoPrazo extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (podeMudar)
+                      Text(
+                        'Toque num dia para ver o que ele é e, se quiser, '
+                        'definir como prazo.',
+                        style: tema.textTheme.bodySmall?.copyWith(
+                          color: c.onSurfaceVariant,
+                        ),
+                      ),
+                    const SizedBox(height: 6),
                     Wrap(
                       spacing: 12,
                       runSpacing: 6,
                       children: [
-                        legenda('djen', 'Saiu no DJEN'),
-                        legenda('publicacao', 'Publicação'),
-                        legenda('contado', 'Dia contado'),
-                        legenda('fimDeSemana', 'Fim de semana'),
-                        legenda('feriado', 'Feriado'),
-                        legenda('recesso', 'Recesso'),
-                        legenda('vencimento', 'Vencimento'),
+                        if (contagem != null) ...[
+                          legenda('djen', 'Saiu no DJEN'),
+                          legenda('publicacao', 'Publicação'),
+                          legenda('contado', 'Dia contado'),
+                          legenda('fimDeSemana', 'Fim de semana'),
+                          legenda('feriado', 'Feriado'),
+                          legenda('recesso', 'Recesso'),
+                          if (!_prazo.editada)
+                            legenda('vencimento', 'Vencimento'),
+                        ],
+                        if (_prazo.editada)
+                          legenda(
+                            'definido',
+                            'Prazo definido por $quemDefiniu',
+                          ),
                       ],
                     ),
                     for (final m in meses)
                       _Mes(
                         mes: m,
-                        porData: porData,
-                        vencimento: fim,
-                        estilo: (d) => d.data == fim
-                            ? estilos['vencimento']!
-                            : estilos[_chave(d)]!,
+                        inicio: ini,
+                        destaque: _prazo.editada ? _prazo.data : _calculada,
+                        escolhida: escolhida,
+                        estilo: estiloDe,
+                        rotulo: rotuloDe,
                         descricao: _descricao,
+                        riscado: (d) =>
+                            porData[d]?.marca == MarcaDia.pulado &&
+                            !(_prazo.editada && d == _prazo.data),
+                        aoTocar: (d) => setState(
+                          () => _escolhida = d == _escolhida ? null : d,
+                        ),
                       ),
-                    const SizedBox(height: 12),
-                    for (final l in _resumo())
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text('• $l', style: tema.textTheme.bodyMedium),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        key: const Key('calendario-prazo-mais-mes'),
+                        onPressed: () => setState(() => _mesesAMais++),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('Mostrar mais um mês'),
+                      ),
+                    ),
+                    if (contagem case final ct?) ...[
+                      const SizedBox(height: 4),
+                      for (final l in _resumo(ct))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text('• $l', style: tema.textTheme.bodyMedium),
+                        ),
+                    ] else
+                      Text(
+                        'Não consegui refazer a contagem dia a dia deste '
+                        'prazo. Confira no texto e, se precisar, toque na '
+                        'data certa.',
+                        style: tema.textTheme.bodyMedium,
                       ),
                     if (diferente)
                       Text(
-                        'O servidor calculou ${dataCurta(prazo.data)}; '
+                        'O servidor calculou ${dataCurta(_prazo.data)}; '
                         'confira as duas datas.',
                         style: tema.textTheme.bodyMedium?.copyWith(
                           color: c.error,
                         ),
                       ),
                     const SizedBox(height: 8),
-                    if (prazo.regra.isNotEmpty)
+                    if (_prazo.regra.isNotEmpty)
                       Text(
-                        'Regra: ${prazo.regra}.',
+                        'Regra: ${_prazo.regra}.',
                         key: const Key('calendario-prazo-regra'),
                         style: tema.textTheme.bodySmall?.copyWith(
                           color: c.onSurfaceVariant,
                         ),
                       ),
                     Text(
-                      'Feriados municipais e suspensões do tribunal não '
-                      'entram. Tem algum no meio? Edite a data final.',
+                      podeMudar
+                          ? 'Feriados municipais e suspensões do tribunal não '
+                                'entram. Tem algum no meio? Toque na data '
+                                'certa e defina como prazo.'
+                          : 'Feriados municipais e suspensões do tribunal '
+                                'não entram.',
                       style: tema.textTheme.bodySmall?.copyWith(
                         color: c.onSurfaceVariant,
                       ),
@@ -300,6 +517,18 @@ class CalendarioDoPrazo extends StatelessWidget {
                 ),
               ),
             ),
+            if (podeMudar || widget.aoConfirmar != null)
+              _Acoes(
+                prazo: _prazo,
+                escolhida: escolhida,
+                descricaoEscolhida: escolhida == null
+                    ? null
+                    : _descricao(escolhida),
+                enviando: _enviando,
+                calculada: _calculada,
+                aoDefinir: podeMudar ? _definir : null,
+                aoConfirmar: widget.aoConfirmar == null ? null : _confirmar,
+              ),
           ],
         ),
       ),
@@ -307,20 +536,174 @@ class CalendarioDoPrazo extends StatelessWidget {
   }
 }
 
+/// Barra de baixo: o dia tocado com "Definir como prazo", voltar para a
+/// calculada e o botão de confirmar.
+class _Acoes extends StatelessWidget {
+  const _Acoes({
+    required this.prazo,
+    required this.escolhida,
+    required this.descricaoEscolhida,
+    required this.enviando,
+    required this.calculada,
+    required this.aoDefinir,
+    required this.aoConfirmar,
+  });
+
+  final PrazoPublicacao prazo;
+  final DateTime? escolhida;
+  final String? descricaoEscolhida;
+  final bool enviando;
+  final DateTime calculada;
+  final Future<void> Function(DateTime? data)? aoDefinir;
+  final Future<void> Function(bool confirmado)? aoConfirmar;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final c = tema.colorScheme;
+    final escolhida = this.escolhida;
+    final jaEhOPrazo = escolhida != null && escolhida == prazo.data;
+    return Container(
+      key: const Key('calendario-prazo-acoes'),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: c.outlineVariant)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (descricaoEscolhida case final t?) ...[
+            Text(
+              t,
+              key: const Key('calendario-dia-escolhido'),
+              style: tema.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+          ],
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (aoDefinir != null && escolhida != null && !jaEhOPrazo)
+                FilledButton.icon(
+                  key: const Key('calendario-definir-prazo'),
+                  onPressed: enviando
+                      ? null
+                      : () => aoDefinir!(
+                          escolhida == calculada && prazo.editada
+                              ? null
+                              : escolhida,
+                        ),
+                  icon: const Icon(Icons.event_available, size: 18),
+                  label: Text('Definir ${_diaMes(escolhida)} como prazo'),
+                ),
+              if (aoDefinir != null && prazo.editada && escolhida == null)
+                OutlinedButton.icon(
+                  key: const Key('calendario-voltar-calculada'),
+                  onPressed: enviando ? null : () => aoDefinir!(null),
+                  icon: const Icon(Icons.undo, size: 18),
+                  label: Text(
+                    'Voltar para a calculada (${_diaMes(calculada)})',
+                  ),
+                ),
+              if (aoConfirmar != null && escolhida == null)
+                BotaoConfirmarPrazo(
+                  confirmado: prazo.confirmado,
+                  enviando: enviando,
+                  aoTocar: () => aoConfirmar!(!prazo.confirmado),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Botão de check: "Confirmar prazo" ou, já confirmado, "Prazo confirmado"
+/// (tocar desfaz).
+class BotaoConfirmarPrazo extends StatelessWidget {
+  const BotaoConfirmarPrazo({
+    super.key,
+    required this.confirmado,
+    required this.aoTocar,
+    this.enviando = false,
+    this.sobreCor = false,
+  });
+
+  final bool confirmado;
+  final VoidCallback aoTocar;
+  final bool enviando;
+
+  /// Sobre o quadro colorido do estagiário (texto branco).
+  final bool sobreCor;
+
+  @override
+  Widget build(BuildContext context) {
+    final frente = sobreCor ? Colors.white : corConfirmado;
+    if (confirmado) {
+      return Tooltip(
+        message: 'Tocar desfaz a confirmação',
+        child: FilledButton.icon(
+          key: const Key('prazo-desconfirmar'),
+          style: FilledButton.styleFrom(
+            backgroundColor: corConfirmado,
+            foregroundColor: Colors.white,
+            side: sobreCor
+                ? const BorderSide(color: Colors.white, width: 1.5)
+                : null,
+          ),
+          onPressed: enviando ? null : aoTocar,
+          icon: const Icon(Icons.check_circle, size: 18),
+          label: const Text('Prazo confirmado · desfazer'),
+        ),
+      );
+    }
+    return OutlinedButton.icon(
+      key: const Key('prazo-confirmar'),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: frente,
+        side: BorderSide(color: frente, width: 1.5),
+      ),
+      onPressed: enviando ? null : aoTocar,
+      icon: const Icon(Icons.check, size: 18),
+      label: const Text('Confirmar prazo'),
+    );
+  }
+}
+
 class _Mes extends StatelessWidget {
   const _Mes({
     required this.mes,
-    required this.porData,
-    required this.vencimento,
+    required this.inicio,
+    required this.destaque,
+    required this.escolhida,
     required this.estilo,
+    required this.rotulo,
     required this.descricao,
+    required this.riscado,
+    required this.aoTocar,
   });
 
   final DateTime mes;
-  final Map<DateTime, DiaDaContagem> porData;
-  final DateTime vencimento;
-  final _Estilo Function(DiaDaContagem) estilo;
-  final String Function(DiaDaContagem) descricao;
+
+  /// Antes desta data (o dia em que saiu no DJEN) não dá para tocar.
+  final DateTime inicio;
+
+  /// Dia do prazo que está valendo (texto mais forte).
+  final DateTime destaque;
+  final DateTime? escolhida;
+  final _Estilo? Function(DateTime) estilo;
+  final String Function(DateTime) rotulo;
+  final String Function(DateTime) descricao;
+
+  /// Dia que não conta (fim de semana, feriado, recesso) aparece riscado.
+  final bool Function(DateTime) riscado;
+  final ValueChanged<DateTime> aoTocar;
 
   @override
   Widget build(BuildContext context) {
@@ -381,66 +764,60 @@ class _Mes extends StatelessWidget {
 
   Widget _celula(BuildContext context, DateTime data) {
     final tema = Theme.of(context);
-    final d = porData[data];
-    if (d == null) {
-      return Center(
-        child: Text(
-          '${data.day}',
-          style: tema.textTheme.bodySmall?.copyWith(
-            color: tema.colorScheme.onSurface.withValues(alpha: 0.38),
+    final c = tema.colorScheme;
+    final e = estilo(data);
+    final escolhido = data == escolhida;
+    final antes = data.isBefore(inicio);
+    final forte = data == destaque;
+    final txt = rotulo(data);
+    final corTexto =
+        e?.texto ?? c.onSurface.withValues(alpha: antes ? 0.38 : 0.7);
+    final conteudo = Container(
+      key: Key('calendario-dia-${dataApi(data)}'),
+      decoration: BoxDecoration(
+        color: e?.fundo,
+        borderRadius: BorderRadius.circular(8),
+        border: escolhido
+            ? Border.all(color: c.primary, width: 3)
+            : e?.borda == null
+            ? null
+            : Border.all(color: e!.borda!, width: forte ? 2.5 : 1.5),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            '${data.day}',
+            style: tema.textTheme.bodyMedium?.copyWith(
+              color: corTexto,
+              fontWeight: forte ? FontWeight.w800 : FontWeight.w600,
+              decoration: riscado(data) ? TextDecoration.lineThrough : null,
+              decorationColor: corTexto,
+            ),
           ),
-        ),
-      );
-    }
-    final e = estilo(d);
-    final venc = data == vencimento;
-    final pulado = d.marca == MarcaDia.pulado;
-    final rotulo = switch (d.marca) {
-      MarcaDia.contado => '${d.numero}º',
-      MarcaDia.disponibilizacao => 'DJEN',
-      MarcaDia.publicacao => 'pub.',
-      MarcaDia.prorrogado => 'vence',
-      MarcaDia.pulado => '',
-    };
-    return Tooltip(
-      message: descricao(d),
-      triggerMode: TooltipTriggerMode.tap,
-      child: Semantics(
-        label: descricao(d),
-        child: Container(
-          key: Key('calendario-dia-${dataApi(data)}'),
-          decoration: BoxDecoration(
-            color: e.fundo,
-            borderRadius: BorderRadius.circular(8),
-            border: e.borda == null
-                ? null
-                : Border.all(color: e.borda!, width: 1.5),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                '${data.day}',
-                style: tema.textTheme.bodyMedium?.copyWith(
-                  color: e.texto,
-                  fontWeight: venc ? FontWeight.w800 : FontWeight.w600,
-                  decoration: pulado ? TextDecoration.lineThrough : null,
-                  decorationColor: e.texto,
-                ),
+          if (txt.isNotEmpty)
+            Text(
+              txt,
+              maxLines: 1,
+              style: tema.textTheme.labelSmall?.copyWith(
+                color: corTexto,
+                fontSize: 9,
+                height: 1.1,
               ),
-              if (rotulo.isNotEmpty)
-                Text(
-                  rotulo,
-                  maxLines: 1,
-                  style: tema.textTheme.labelSmall?.copyWith(
-                    color: e.texto,
-                    fontSize: 9,
-                    height: 1.1,
-                  ),
-                ),
-            ],
-          ),
-        ),
+            ),
+        ],
+      ),
+    );
+    if (antes) return conteudo;
+    return Semantics(
+      button: true,
+      selected: escolhido,
+      label: descricao(data),
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => aoTocar(data),
+        child: conteudo,
       ),
     );
   }

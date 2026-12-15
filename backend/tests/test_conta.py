@@ -584,3 +584,32 @@ def test_excluir_escritorio_que_nao_esta_aberto(app_factory):
         assert conta["escritorio"]["id"] == esc2 and conta["papel"] == "dono"
         assert [e["id"] for e in conta["escritorios"]] == [esc2]
         assert {p["id"] for p in c.get("/api/perfis", headers=MARIA).json()} == {pm["id"]}
+
+
+def test_prazo_definido_e_confirmado_vale_para_o_escritorio(app_factory):
+    with TestClient(app_factory()) as c:
+        pm, pj, maria, joao = _escritorio_maria_joao(c)
+        itens = c.get(f"/api/perfis/{pm['id']}/publicacoes", params={"itens_por_pagina": 100}, headers=MARIA).json()
+        pub = next(i for i in itens["itens"] if i["prazo"] and i["prazo"]["tipo"] == "prazo")["id"]
+        da_maria = f"/api/perfis/{pm['id']}/publicacoes/{pub}"
+        do_joao = f"/api/perfis/{pj['id']}/publicacoes/{pub}"
+        r = c.patch(da_maria, json={"prazo_confirmado": True}, headers=MARIA)
+        assert r.status_code == 200 and r.json()["prazo"]["confirmado"]
+        # o João vê pela publicação aberta no perfil dele (e na pesquisa do escritório)
+        pr = c.get(do_joao, headers=JOAO).json()["prazo"]
+        assert pr["confirmado"] and pr["confirmado_por"]["id"] == maria["id"]
+        todas = c.get(f"/api/perfis/{pj['id']}/publicacoes", params={"escritorio": "true", "itens_por_pagina": 100},
+                      headers=JOAO).json()["itens"]
+        assert next(i for i in todas if i["id"] == pub)["prazo"]["confirmado"]
+        # o João define outra data: a Maria vê que foi ele, e a confirmação dela cai
+        r = c.patch(do_joao, json={"prazo_data": "2030-01-07"}, headers=JOAO)
+        assert r.status_code == 200, r.text
+        pr = c.get(da_maria, headers=MARIA).json()["prazo"]
+        assert pr["data"] == "2030-01-07" and pr["definido_por"]["id"] == joao["id"] and pr["definido_em"]
+        assert pr["confirmado"] is False
+        # e confirma; desfazer pela Maria desfaz para os dois
+        c.patch(do_joao, json={"prazo_confirmado": True}, headers=JOAO)
+        assert c.get(da_maria, headers=MARIA).json()["prazo"]["confirmado_por"]["id"] == joao["id"]
+        c.patch(da_maria, json={"prazo_confirmado": False, "prazo_data": None}, headers=MARIA)
+        pr = c.get(do_joao, headers=JOAO).json()["prazo"]
+        assert pr["confirmado"] is False and pr["editada"] is False and pr["definido_por"] is None

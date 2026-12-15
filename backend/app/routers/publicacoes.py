@@ -95,11 +95,17 @@ def publicacao(perfil_id: int, pub_id: int, conn=Depends(get_conn)):
 
 
 @router.patch("/{perfil_id}/publicacoes/{pub_id}")
-def marcar(perfil_id: int, pub_id: int, dados: MarcasEntrada, conn=Depends(get_conn)):
+def marcar(perfil_id: int, pub_id: int, dados: MarcasEntrada, conn=Depends(get_conn),
+           ator: Ator = Depends(ator_atual), estado=Depends(get_estado)):
     perfil_ou_404(conn, perfil_id)
-    mudancas = dados.model_dump(exclude={"prazo_data"})
+    mudancas = dados.model_dump(exclude={"prazo_data", "prazo_confirmado"})
     if "prazo_data" in dados.model_fields_set:
         mudancas["prazo_data"] = dados.prazo_data.isoformat() if dados.prazo_data else None
+    if dados.prazo_confirmado is not None:
+        mudancas["prazo_confirmado"] = dados.prazo_confirmado
+    if "prazo_data" in mudancas or "prazo_confirmado" in mudancas:
+        mudancas["quem"] = ator.autor
+        mudancas["agora"] = estado.relogio.agora_iso()
     if not repo.atualizar_marcas(conn, perfil_id, pub_id, mudancas):
         raise nao_encontrado("Publicação")
     return repo.obter_publicacao(conn, perfil_id, pub_id)

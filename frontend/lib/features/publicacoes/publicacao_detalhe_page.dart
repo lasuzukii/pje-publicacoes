@@ -351,41 +351,54 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
     _carregarPastas();
   }
 
-  /// A pessoa corrige a data final (feriado etc.); o prazo em dias fica o
-  /// do texto.
-  Future<void> _editarDataDoPrazo(PrazoPublicacao pr) async {
-    final escolhida = await showDatePicker(
-      context: context,
-      initialDate: pr.data,
-      firstDate: _p.dataDisponibilizacao,
-      lastDate: pr.data.add(const Duration(days: 730)),
-      helpText: 'Data final do prazo',
-      confirmText: 'Salvar',
-      cancelText: 'Cancelar',
-    );
-    if (escolhida == null) return;
-    await _mudarDataDoPrazo(escolhida);
-  }
+  /// Pode definir e confirmar o prazo: a publicação está no perfil.
+  /// Também pela publicação de um colega do escritório: o prazo é de todos.
+  bool get _podeMudarPrazo =>
+      _perfilId != null && (_p.salva || _p.perfisEscritorio.isNotEmpty);
 
-  Future<void> _mudarDataDoPrazo(DateTime? data) async {
+  Future<void> _abrirCalendario(PrazoPublicacao pr, String? meuId) =>
+      mostrarCalendarioDoPrazo(
+        context,
+        prazo: pr,
+        contagem: contagemDoPrazo(_p, pr),
+        disponibilizacao: _p.dataDisponibilizacao,
+        meuId: meuId,
+        aoDefinir: _podeMudarPrazo ? _mudarDataDoPrazo : null,
+        aoConfirmar: _podeMudarPrazo ? _confirmarPrazo : null,
+      );
+
+  /// Guarda a publicação nova e devolve o prazo dela (nulo com erro).
+  Future<PrazoPublicacao?> _mudarPrazo(
+    Future<Publicacao> Function(int perfilId) mudar,
+    String aviso,
+  ) async {
     final id = _perfilId;
-    if (id == null) return;
+    if (id == null) return null;
     try {
-      final p = await _sessao.repo.editarDataDoPrazo(id, _p.id, data);
-      if (!mounted) return;
+      final p = await mudar(id);
+      if (!mounted) return null;
       setState(() => _p = p);
       widget.aoAlterar?.call(p);
       _sessao.publicacaoAlterada(p);
-      mostrarAviso(
-        context,
-        data == null
-            ? 'Voltei para a data calculada.'
-            : 'Data final mudada para ${dataCurta(data)}.',
-      );
+      mostrarAviso(context, aviso);
+      return prazoDe(p);
     } on ApiException catch (e) {
       if (mounted) mostrarAviso(context, e.mensagem, erro: true);
+      return null;
     }
   }
+
+  Future<PrazoPublicacao?> _mudarDataDoPrazo(DateTime? data) => _mudarPrazo(
+    (id) => _sessao.repo.editarDataDoPrazo(id, _p.id, data),
+    data == null
+        ? 'Voltei para a data calculada.'
+        : 'Prazo definido: ${dataCurta(data)}.',
+  );
+
+  Future<PrazoPublicacao?> _confirmarPrazo(bool confirmado) => _mudarPrazo(
+    (id) => _sessao.repo.confirmarPrazo(id, _p.id, confirmado),
+    confirmado ? 'Prazo confirmado.' : 'Confirmação desfeita.',
+  );
 
   Future<void> _baixarPdf({bool baixar = false}) {
     final id = _perfilId;
@@ -544,6 +557,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
     final p = _p;
     final temPerfil = _perfilId != null;
     final destaque = encontrarDestaque(p.texto);
+    final meuId = context.watch<SessaoController>().conta?.eu.id;
     final estagiario = context.watch<SessaoController>().estagiario;
 
     return Scaffold(
@@ -694,73 +708,82 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                                 ),
                               ),
                               if (prazoDe(p) case final pr?
-                                  when !pr.audiencia &&
-                                      (pr.estimada || pr.editada)) ...[
+                                  when !pr.audiencia) ...[
                                 const SizedBox(height: 2),
-                                Text(
-                                  pr.editada
-                                      ? 'Vence em ${dataCurta(pr.data)} '
-                                            '(data corrigida por você).'
-                                      : 'Vence por volta de '
-                                            '${dataCurta(pr.data)}'
-                                            '${pr.emDobro ? ' (prazo em dobro)' : ''}.',
-                                  key: const Key('detalhe-prazo-data'),
-                                  style: tema.textTheme.bodyMedium?.copyWith(
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                if (!pr.editada &&
-                                    contagemDoPrazo(p, pr) != null) ...[
-                                  const SizedBox(height: 4),
-                                  _ComoContei(
-                                    aoTocar: () => mostrarCalendarioDoPrazo(
-                                      context,
-                                      prazo: pr,
-                                      contagem: contagemDoPrazo(p, pr)!,
-                                    ),
-                                  ),
-                                ],
-                                if (_perfilId != null && p.salva) ...[
-                                  const SizedBox(height: 6),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 4,
+                                _ComHistorico(
+                                  historico: historicoDoPrazo(pr, meuId),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      OutlinedButton.icon(
-                                        key: const Key('detalhe-prazo-editar'),
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: Colors.white,
-                                          side: const BorderSide(
-                                            color: Colors.white,
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              pr.editada
+                                                  ? 'Vence em ${dataCurta(pr.data)} '
+                                                        '(definido por '
+                                                        '${quemFez(pr.definidoPor, meuId)}).'
+                                                  : pr.estimada &&
+                                                        !pr.confirmado
+                                                  ? 'Vence por volta de '
+                                                        '${dataCurta(pr.data)}'
+                                                        '${pr.emDobro ? ' (prazo em dobro)' : ''}.'
+                                                  : 'Vence em ${dataCurta(pr.data)}'
+                                                        '${pr.emDobro ? ' (prazo em dobro)' : ''}.',
+                                              key: const Key(
+                                                'detalhe-prazo-data',
+                                              ),
+                                              style: tema.textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                    color: Colors.white,
+                                                  ),
+                                            ),
                                           ),
-                                        ),
-                                        onPressed: () => _editarDataDoPrazo(pr),
-                                        icon: const Icon(
-                                          Icons.edit_calendar_outlined,
-                                          size: 18,
-                                        ),
-                                        label: const Text('Editar data final'),
+                                          if (pr.confirmado) ...[
+                                            const SizedBox(width: 6),
+                                            BolinhaConfirmado(
+                                              tamanho: 12,
+                                              mensagem: historicoDoPrazo(
+                                                pr,
+                                                meuId,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
                                       ),
-                                      if (pr.editada)
-                                        TextButton(
+                                      if (pr.confirmado)
+                                        Text(
+                                          'Confirmado por '
+                                          '${quemFez(pr.confirmadoPor, meuId)}.',
                                           key: const Key(
-                                            'detalhe-prazo-voltar',
+                                            'detalhe-prazo-confirmado',
                                           ),
-                                          style: TextButton.styleFrom(
-                                            foregroundColor: Colors.white,
-                                          ),
-                                          onPressed: () =>
-                                              _mudarDataDoPrazo(null),
-                                          child: const Text(
-                                            'Voltar para a calculada',
-                                          ),
+                                          style: tema.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w700,
+                                              ),
                                         ),
                                     ],
                                   ),
-                                  if (!pr.editada)
+                                ),
+                                const SizedBox(height: 4),
+                                _ComoContei(
+                                  aoTocar: () => _abrirCalendario(pr, meuId),
+                                ),
+                                if (_podeMudarPrazo) ...[
+                                  const SizedBox(height: 6),
+                                  BotaoConfirmarPrazo(
+                                    confirmado: pr.confirmado,
+                                    sobreCor: true,
+                                    aoTocar: () =>
+                                        _confirmarPrazo(!pr.confirmado),
+                                  ),
+                                  if (!pr.confirmado && !pr.editada)
                                     Text(
-                                      'Tem feriado no meio? Você pode '
-                                      'editar a data final.',
+                                      'Tem feriado no meio? Abra o '
+                                      'calendário e toque na data certa.',
                                       style: tema.textTheme.bodySmall?.copyWith(
                                         color: Colors.white,
                                       ),
@@ -842,17 +865,24 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                               ],
                             ),
                           ),
-                          if (_acompanhandoProcesso)
-                            IconButton(
-                              key: const Key('detalhe-abrir-processo'),
-                              tooltip: 'Ver publicações deste processo',
-                              icon: const Icon(Icons.account_tree_outlined),
-                              onPressed: _abrirProcesso,
-                            ),
-                          IconButton(
-                            tooltip: 'Copiar nº do processo',
-                            icon: const Icon(Icons.copy),
-                            onPressed: _copiarProcesso,
+                          // Copiar em cima; embaixo, abrir o processo
+                          // acompanhado (mesmo ícone da aba Salvas).
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Copiar nº do processo',
+                                icon: const Icon(Icons.copy),
+                                onPressed: _copiarProcesso,
+                              ),
+                              if (_acompanhandoProcesso)
+                                IconButton(
+                                  key: const Key('detalhe-abrir-processo'),
+                                  tooltip: 'Ver publicações deste processo',
+                                  icon: const Icon(Icons.bookmarks_outlined),
+                                  onPressed: _abrirProcesso,
+                                ),
+                            ],
                           ),
                         ],
                       ),
@@ -1074,4 +1104,21 @@ class _ComoContei extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Mostra quem definiu/confirmou o prazo e quando, ao passar o mouse ou
+/// segurar o dedo.
+class _ComHistorico extends StatelessWidget {
+  const _ComHistorico({required this.historico, required this.child});
+  final String historico;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => historico.isEmpty
+      ? child
+      : Tooltip(
+          key: const Key('detalhe-prazo-historico'),
+          message: historico,
+          child: child,
+        );
 }

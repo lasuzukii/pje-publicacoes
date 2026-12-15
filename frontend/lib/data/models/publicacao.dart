@@ -177,6 +177,11 @@ class PrazoPublicacao {
     this.dataCalculada,
     this.regra = '',
     this.emDobro = false,
+    this.definidoPor,
+    this.definidoEm,
+    this.confirmado = false,
+    this.confirmadoPor,
+    this.confirmadoEm,
   });
 
   /// "audiencia" ou "prazo".
@@ -197,6 +202,16 @@ class PrazoPublicacao {
   /// Prazo contado em dobro (Fazenda Pública, MP, Defensoria ou o texto diz).
   final bool emDobro;
 
+  /// Quem definiu a data final no calendário (com [editada]). Nulo com
+  /// [editada] = foi a própria pessoa sem login (ou servidor antigo).
+  final AutorAnotacao? definidoPor;
+  final DateTime? definidoEm;
+
+  /// Alguém conferiu e marcou que esta data está certa (bolinha verde).
+  final bool confirmado;
+  final AutorAnotacao? confirmadoPor;
+  final DateTime? confirmadoEm;
+
   bool get audiencia => tipo == 'audiencia';
 
   factory PrazoPublicacao.fromJson(Map<String, dynamic> j) => PrazoPublicacao(
@@ -210,6 +225,15 @@ class PrazoPublicacao {
         : null,
     regra: j['regra'] as String? ?? '',
     emDobro: j['em_dobro'] as bool? ?? false,
+    definidoPor: j['definido_por'] is Map<String, dynamic>
+        ? AutorAnotacao.fromJson(j['definido_por'] as Map<String, dynamic>)
+        : null,
+    definidoEm: lerDataHora(j['definido_em']),
+    confirmado: j['confirmado'] as bool? ?? false,
+    confirmadoPor: j['confirmado_por'] is Map<String, dynamic>
+        ? AutorAnotacao.fromJson(j['confirmado_por'] as Map<String, dynamic>)
+        : null,
+    confirmadoEm: lerDataHora(j['confirmado_em']),
   );
 
   Map<String, dynamic> toJson() => {
@@ -221,6 +245,11 @@ class PrazoPublicacao {
     if (dataCalculada case final d?) 'data_calculada': dataApi(d),
     if (!audiencia) 'regra': regra,
     if (!audiencia) 'em_dobro': emDobro,
+    if (definidoPor case final q?) 'definido_por': q.toJson(),
+    if (definidoEm case final d?) 'definido_em': d.toIso8601String(),
+    'confirmado': confirmado,
+    if (confirmadoPor case final q?) 'confirmado_por': q.toJson(),
+    if (confirmadoEm case final d?) 'confirmado_em': d.toIso8601String(),
   };
 }
 

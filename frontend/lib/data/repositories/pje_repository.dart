@@ -53,6 +53,11 @@ abstract interface class PjeRepository {
   /// calculada a partir do texto.
   Future<Publicacao> editarDataDoPrazo(
       int perfilId, int publicacaoId, DateTime? data);
+
+  /// Marca que o prazo (a data que está valendo) foi conferido e está certo;
+  /// `false` desfaz. Mudar a data tira a confirmação.
+  Future<Publicacao> confirmarPrazo(
+      int perfilId, int publicacaoId, bool confirmado);
   Future<int> marcarTodasLidas(int perfilId, {DateTime? data});
 
   /// Define a lista completa de pastas da publicação (qualquer pasta já a

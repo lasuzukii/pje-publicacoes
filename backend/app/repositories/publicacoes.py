@@ -83,7 +83,9 @@ def vincular(conn: sqlite3.Connection, perfil_id: int, ids: Iterable[int], agora
 _PUB_SQL = """
 SELECT pub.*, COALESCE(pp.lida, 0) AS lida, COALESCE(pp.favorita, 0) AS favorita, COALESCE(pp.nota, '') AS nota,
        CASE WHEN pp.perfil_id IS NULL THEN 0 ELSE 1 END AS salva, pp.encontrada_em,
-       pp.prazo_data_editada,
+       pp.prazo_data_editada, pp.prazo_definido_por, pp.prazo_definido_nome, pp.prazo_definido_em,
+       pp.prazo_confirmado_data,
+       pp.prazo_confirmado_por, pp.prazo_confirmado_nome, pp.prazo_confirmado_em,
        (SELECT group_concat(pasta_id) FROM (SELECT pasta_id FROM pasta_publicacao x
           WHERE x.publicacao_id = pub.id AND x.perfil_id = :perfil ORDER BY pasta_id)) AS pastas_csv
 FROM publicacoes pub
@@ -126,9 +128,29 @@ def _pub(row: sqlite3.Row) -> dict[str, Any]:
             "data": d.get("prazo_data_editada") or d["prazo_data"],
             "estimada": bool(d["prazo_estimada"]) and not d.get("prazo_data_editada"),
             "data_calculada": d["prazo_data"], "editada": bool(d.get("prazo_data_editada")),
+            **_quem_definiu_e_confirmou(d),
             **({"regra": d.get("prazo_regra") or "", "em_dobro": bool(d.get("prazo_em_dobro"))}
                if d["prazo_tipo"] == "prazo" else {}),
         },
+    }
+
+
+def _pessoa(pid: str | None, nome: str | None) -> dict[str, str] | None:
+    return {"id": pid or "", "nome": nome or ""} if (pid or nome) else None
+
+
+def _quem_definiu_e_confirmou(d: dict[str, Any]) -> dict[str, Any]:
+    """Quem definiu a data final e se o prazo foi confirmado (vale só para a data confirmada)."""
+    data = d.get("prazo_data_editada") or d["prazo_data"]
+    editada = bool(d.get("prazo_data_editada"))
+    confirmado = bool(data) and d.get("prazo_confirmado_data") == data
+    return {
+        "definido_por": _pessoa(d.get("prazo_definido_por"), d.get("prazo_definido_nome")) if editada else None,
+        "definido_em": d.get("prazo_definido_em") if editada else None,
+        "confirmado": confirmado,
+        "confirmado_por": _pessoa(d.get("prazo_confirmado_por"), d.get("prazo_confirmado_nome"))
+        if confirmado else None,
+        "confirmado_em": d.get("prazo_confirmado_em") if confirmado else None,
     }
 
 
@@ -163,11 +185,53 @@ def _com_anexos(conn: sqlite3.Connection, perfil_id: int, itens: list[dict[str, 
     ):
         donos.setdefault(r[0], []).append(r[1])
     anotacoes = anotacoes_de(conn, perfis, ids)
+    compartilhado = _prazo_do_escritorio(conn, perfil_id, [i["id"] for i in itens if i.get("prazo")], perfis)
     for i in itens:
+        if (pr := i.get("prazo")) and (estado := compartilhado.get(i["id"])) is not None:
+            _aplicar_prazo(pr, estado)
         i["anexos"] = por_pub.get(i["id"], [])
         i["anotacoes"] = anotacoes.get(i["id"], [])
         i["perfis_escritorio"] = donos.get(i["id"], [])
     return itens
+
+
+_COLUNAS_PRAZO = ("prazo_data_editada", "prazo_definido_por", "prazo_definido_nome", "prazo_definido_em",
+                  "prazo_confirmado_data", "prazo_confirmado_por", "prazo_confirmado_nome", "prazo_confirmado_em")
+
+
+def _prazo_do_escritorio(conn: sqlite3.Connection, perfil_id: int, pub_ids: list[int],
+                         perfis: list[int] | None = None) -> dict[int, dict[str, Any]]:
+    """Prazo definido/confirmado de cada publicação, o mesmo para todo o escritório: a ação mais recente de
+    qualquer advogado dele (a própria linha primeiro no empate)."""
+    if not pub_ids:
+        return {}
+    perfis = perfis or perfis_do_escritorio(conn, perfil_id)
+    ordem = {p: n for n, p in enumerate(perfis)}
+    melhor: dict[int, tuple[tuple[str, int], dict[str, Any]]] = {}
+    for r in conn.execute(
+        f"SELECT publicacao_id, perfil_id, {', '.join(_COLUNAS_PRAZO)} FROM perfil_publicacao"
+        f" WHERE perfil_id IN ({','.join('?' * len(perfis))}) AND publicacao_id IN ({','.join('?' * len(pub_ids))})",
+        (*perfis, *pub_ids),
+    ):
+        d = dict(r)
+        quando = max(d["prazo_definido_em"] or "", d["prazo_confirmado_em"] or "")
+        chave = (quando, -ordem.get(d["perfil_id"], 99))
+        if d["publicacao_id"] not in melhor or chave > melhor[d["publicacao_id"]][0]:
+            melhor[d["publicacao_id"]] = (chave, d)
+    return {pub: d for pub, (_, d) in melhor.items()}
+
+
+def _aplicar_prazo(pr: dict[str, Any], estado: dict[str, Any]) -> None:
+    """Põe no `prazo` já montado a data definida e a confirmação compartilhadas no escritório."""
+    if pr.get("tipo") != "prazo":
+        return
+    calculada = pr.get("data_calculada")
+    editada = estado.get("prazo_data_editada")
+    pr["data"] = editada or calculada
+    pr["editada"] = bool(editada)
+    if editada:
+        pr["estimada"] = False
+    pr.update(_quem_definiu_e_confirmou({**estado, "prazo_data": calculada}))
 
 
 def anotar_salvas(conn: sqlite3.Connection, perfil_id: int | None, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -357,8 +421,29 @@ def buscar_publicacoes(
 
 def atualizar_marcas(conn: sqlite3.Connection, perfil_id: int, pub_id: int, mudancas: dict[str, Any]) -> bool:
     campos = {k: v for k, v in mudancas.items() if k in ("lida", "favorita", "nota") and v is not None}
+    quem = mudancas.get("quem") or {}
     if "prazo_data" in mudancas:  # "" ou None volta para a data calculada
-        campos["prazo_data_editada"] = mudancas["prazo_data"] or None
+        nova = mudancas["prazo_data"] or None
+        campos["prazo_data_editada"] = nova
+        campos["prazo_definido_por"] = quem.get("id") if nova else None
+        campos["prazo_definido_nome"] = quem.get("nome") if nova else None
+        campos["prazo_definido_em"] = mudancas.get("agora") if nova else None
+        if "prazo_confirmado" not in mudancas:  # data nova: a confirmação anterior não vale mais
+            mudancas = {**mudancas, "prazo_confirmado": False}
+    if "prazo_confirmado" in mudancas:
+        data = None
+        if mudancas["prazo_confirmado"]:
+            if "prazo_data_editada" in campos:
+                data = campos["prazo_data_editada"]
+            else:
+                data = _prazo_do_escritorio(conn, perfil_id, [pub_id]).get(pub_id, {}).get("prazo_data_editada")
+            if not data:
+                row = conn.execute("SELECT prazo_data FROM publicacoes WHERE id=?", (pub_id,)).fetchone()
+                data = row["prazo_data"] if row else None
+        campos["prazo_confirmado_data"] = data
+        campos["prazo_confirmado_por"] = quem.get("id") if data else None
+        campos["prazo_confirmado_nome"] = quem.get("nome") if data else None
+        campos["prazo_confirmado_em"] = mudancas.get("agora") if data else None
     if not campos:
         return conn.execute(
             "SELECT 1 FROM perfil_publicacao WHERE perfil_id=? AND publicacao_id=?", (perfil_id, pub_id)
@@ -369,10 +454,21 @@ def atualizar_marcas(conn: sqlite3.Connection, perfil_id: int, pub_id: int, muda
         f"UPDATE perfil_publicacao SET {sets} WHERE perfil_id=:perfil AND publicacao_id=:pub",
         {**valores, "perfil": perfil_id, "pub": pub_id},
     )
+    mudou = cur.rowcount > 0
+    prazo = {k: v for k, v in valores.items() if k.startswith("prazo_")}
+    if prazo:  # prazo definido/confirmado vale para todo o escritório (também pela publicação da colega)
+        colegas = [x for x in perfis_do_escritorio(conn, perfil_id) if x != perfil_id]
+        if colegas:
+            sets_prazo = ", ".join(f"{k}=:{k}" for k in prazo)
+            mudou = conn.execute(
+                f"UPDATE perfil_publicacao SET {sets_prazo} WHERE publicacao_id=:pub"
+                f" AND perfil_id IN ({','.join(str(int(x)) for x in colegas)})",
+                {**prazo, "pub": pub_id},
+            ).rowcount > 0 or mudou
     if campos.get("favorita") is False:  # deixou de ser "Salva": sai de todas as pastas
         conn.execute("DELETE FROM pasta_publicacao WHERE perfil_id=? AND publicacao_id=?", (perfil_id, pub_id))
     conn.commit()
-    return cur.rowcount > 0
+    return mudou
 
 
 def marcar_todas_lidas(conn: sqlite3.Connection, perfil_id: int, data: str | None) -> int:

@@ -732,6 +732,43 @@ Páscoa; MA 28/7; MS 11/10; PA 15/8; PB 5/8; PE 6/3, 24/6; PI 13/3, 19/10; RJ 23
 RR 5/10; SE 8/7; SP 9/7; TO 8/9, 5/10. Feriados municipais, pontos facultativos e suspensões do tribunal não entram:
 a pessoa corrige a data final (v1.6).
 
+## v1.9: prazo definido no calendário e prazo confirmado
+
+`PATCH /api/perfis/{id}/publicacoes/{pub}` aceita também `prazo_confirmado` (bool): `true` marca que o prazo que está
+valendo (a data definida pela pessoa ou, sem ela, a calculada) foi conferido e está certo; `false` desfaz. Ausente
+mantém. Mudar `prazo_data` tira a confirmação, a não ser que `prazo_confirmado: true` venha no mesmo pedido (aí vale
+para a data nova). A confirmação guarda a data confirmada: se o servidor recalcular o prazo e a data mudar, ela deixa
+de valer sozinha. **O prazo definido e a confirmação valem para todo o escritório**: o servidor grava em todas as
+`perfil_publicacao` da publicação dos advogados do escritório (os mesmos perfis das anotações, `perfis_do_escritorio`),
+e funciona também pela publicação de um colega aberta no próprio perfil (sem linha própria). Na leitura, vale a ação
+mais recente de qualquer advogado do escritório.
+
+O `prazo` (tipo "prazo") ganha:
+```json
+"prazo": { "tipo": "prazo", "rotulo": "Prazo: 15 dias", "data": "2027-02-05", "estimada": false,
+           "editada": true, "data_calculada": "2027-02-04",
+           "definido_por": { "id": "u_3", "nome": "Ana Lima" }, "definido_em": "2026-12-15T01:00:00-03:00",
+           "confirmado": true, "confirmado_por": { "id": "u_3", "nome": "Ana Lima" },
+           "confirmado_em": "2026-12-15T01:02:03-03:00" }
+```
+- `definido_por` e `definido_em`: quem definiu a data e quando (só com `editada`); `definido_por` é `null` com a chave
+  de administração (sem login).
+- `confirmado_por` e `confirmado_em`: `null` quando `confirmado` é `false`. `id` é o mesmo de `Conta.eu.id` e do autor
+  das anotações.
+- O e-mail diário mostra "· ✓ confirmado" no selo do prazo.
+
+**No app:**
+- Sai o botão "Editar data final" do detalhe. Tudo é no calendário "Como contei" (agora aparece também com data
+  definida): tocar num dia mostra o que ele é e "Definir dd/mm como prazo"; com data definida, "Voltar para a
+  calculada". A data definida aparece no calendário como "prazo" e o vencimento calculado como "calc.".
+- O detalhe diz "Vence em dd/mm/aaaa (definido por você)" (ou pelo primeiro nome de quem definiu, no escritório).
+- Botão de check "Confirmar prazo" no detalhe e no calendário; confirmado, vira "Prazo confirmado · desfazer".
+- Prazo confirmado ganha uma **bolinha verde** onde o prazo aparece: selo do cartão (Últimas 24h, Buscar, Salvas,
+  Processos, Clientes, Geral), detalhe, calendário e PDF; o "(aprox.)" some.
+- Passar o mouse (ou segurar o dedo) no prazo do detalhe, no calendário ou na bolinha mostra "Prazo definido por Ana
+  Lima em 15/12/2026 às 01:00" e "Confirmado por …".
+- Definir e confirmar valem para publicação do perfil (`salva`) ou de um colega do escritório, e precisam de internet.
+
 ## Atualizar desde o último aviso
 
 - `POST /api/perfis/{id}/sincronizar?desde_aviso=true`: lê no Diário tudo o que saiu desde o último aviso diário até

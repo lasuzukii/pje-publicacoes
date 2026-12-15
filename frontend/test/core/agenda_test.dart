@@ -64,7 +64,7 @@ void main() {
     );
     final q = linkGoogleAgenda(pub, pr).queryParameters;
     expect(q['dates'], '20271231/20280101');
-    expect(q['details'], contains('corrigida por você'));
+    expect(q['details'], contains('Prazo definido no app'));
   });
 
   test('audiência com horário vira evento de 1 hora em Brasília', () {

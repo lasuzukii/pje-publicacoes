@@ -163,7 +163,8 @@ def texto_prazo(pr: dict) -> str:
     if pr["tipo"] == "prazo" and pr.get("data"):
         data = "/".join(reversed(pr["data"].split("-")))
         dobro = " em dobro" if pr.get("em_dobro") else ""
-        return f"{pr['rotulo']}{dobro} · até {data}" + (" (aprox.)" if pr.get("estimada") else "")
+        return f"{pr['rotulo']}{dobro} · até {data}" + (" (aprox.)" if pr.get("estimada") else "") \
+            + (" · ✓ confirmado" if pr.get("confirmado") else "")
     return pr["rotulo"]
 
 

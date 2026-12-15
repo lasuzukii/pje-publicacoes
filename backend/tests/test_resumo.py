@@ -6,7 +6,7 @@ from app.db import conectar
 from app.pje_client import FixturesClient
 from app.scheduler import Agendador
 from app.services import resumo as resumo_srv
-from tests.conftest import CHAVE
+from tests.conftest import CHAVE, token
 
 
 def test_resumo_do_dia(client, perfil):
@@ -352,6 +352,39 @@ def test_data_final_do_prazo_editavel(client, perfil):
     assert client.patch(f"{base}/{pub['id']}", json={"prazo_data": "x"}).status_code == 422
     r = client.patch(f"{base}/{pub['id']}", json={"prazo_data": None})
     assert r.json()["prazo"]["data"] == calculada and r.json()["prazo"]["editada"] is False
+
+
+def test_confirmar_prazo_e_desfazer(client, perfil):
+    base = f"/api/perfis/{perfil['id']}/publicacoes"
+    itens = client.get(base, params={"itens_por_pagina": 100}).json()["itens"]
+    pub = next(i for i in itens if i["prazo"] and i["prazo"]["tipo"] == "prazo")
+    assert pub["prazo"]["confirmado"] is False and pub["prazo"]["definido_por"] is None
+    pr = client.patch(f"{base}/{pub['id']}", json={"prazo_confirmado": True}).json()["prazo"]
+    assert pr["confirmado"] and pr["confirmado_em"] and not pr["editada"]
+    # aparece também na lista
+    itens = client.get(base, params={"itens_por_pagina": 100}).json()["itens"]
+    assert next(i for i in itens if i["id"] == pub["id"])["prazo"]["confirmado"] is True
+    # mudar a data tira a confirmação; confirmar junto com a data nova vale para ela
+    pr = client.patch(f"{base}/{pub['id']}", json={"prazo_data": "2030-01-07"}).json()["prazo"]
+    assert pr["editada"] and pr["confirmado"] is False
+    pr = client.patch(f"{base}/{pub['id']}", json={"prazo_data": "2030-01-08", "prazo_confirmado": True}).json()["prazo"]
+    assert pr["data"] == "2030-01-08" and pr["confirmado"]
+    # desfazer
+    pr = client.patch(f"{base}/{pub['id']}", json={"prazo_confirmado": False}).json()["prazo"]
+    assert pr["confirmado"] is False and pr["confirmado_por"] is None and pr["data"] == "2030-01-08"
+
+
+def test_prazo_definido_e_confirmado_mostra_quem(app_factory):
+    with TestClient(app_factory(), headers=token("s1", "ana@ex.com", "Ana Lima")) as c:
+        perfil = c.post("/api/perfis", json={"nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP"}).json()
+        base = f"/api/perfis/{perfil['id']}/publicacoes"
+        itens = c.get(base, params={"itens_por_pagina": 100}).json()["itens"]
+        pub = next(i for i in itens if i["prazo"] and i["prazo"]["tipo"] == "prazo")
+        pr = c.patch(f"{base}/{pub['id']}", json={"prazo_data": "2030-01-07", "prazo_confirmado": True}).json()["prazo"]
+        assert pr["definido_por"]["nome"] == "Ana Lima" and pr["definido_por"]["id"].startswith("u_")
+        assert pr["confirmado_por"] == pr["definido_por"]
+        pr = c.patch(f"{base}/{pub['id']}", json={"prazo_data": None}).json()["prazo"]
+        assert pr["definido_por"] is None and pr["confirmado"] is False
 
 
 def test_atualizar_le_desde_o_ultimo_aviso(client, perfil, relogio):
