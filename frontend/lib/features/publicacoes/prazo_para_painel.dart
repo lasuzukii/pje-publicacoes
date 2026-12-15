@@ -1,5 +1,5 @@
-// "Para quem é": as partes intimadas, o papel de cada uma e o provável
-// cliente (só com os dados do Diário). Os advogados intimados ficam só na
+// "Para quem é": de quem é o prazo (pelo texto do ato ou, sem pista, pelo
+// Diário), o papel de cada parte, o provável cliente e de onde saiu isso. Os advogados intimados ficam só na
 // seção "Advogados" do detalhe, para não repetir.
 import 'package:material_ui/material_ui.dart';
 
@@ -27,8 +27,9 @@ class _PrazoParaPainelState extends State<PrazoParaPainel> {
     final tema = Theme.of(context);
     final cores = tema.colorScheme;
     final fixas = CoresFixas.de(context);
-    final aviso = info.ladosMisturados
-        ? 'A intimação é para os dois lados. Confira qual é o seu cliente.'
+    final aviso = info.ladosMisturados && !info.indefinido
+        ? 'O Diário intimou os dois lados e não diz quem cada advogado '
+              'representa: confira se é o seu cliente.'
         : info.provaveisClientes.isNotEmpty
         ? 'O Diário não diz quem cada advogado representa: '
               'confira no processo.'
@@ -53,6 +54,25 @@ class _PrazoParaPainelState extends State<PrazoParaPainel> {
             ),
           ),
           const SizedBox(height: 4),
+          if (info.indefinido)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                'Não dá para saber pelo texto',
+                key: const Key('detalhe-prazo-para-indefinido'),
+                style: tema.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          Text(
+            info.explicacao,
+            key: const Key('detalhe-prazo-para-origem'),
+            style: tema.textTheme.bodySmall?.copyWith(
+              color: cores.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 6),
           for (final parte in partes)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),

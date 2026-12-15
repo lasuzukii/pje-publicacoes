@@ -372,13 +372,29 @@ Erros: 422 (e-mail não configurado, destinatário inválido, anexos grandes dem
   o prazo, o número do processo (copiável), os itens que abrem (partes, advogados, mais detalhes) e o texto.
   **Documento original**: o original desenhado página por página (fica montado ao trocar de aba). Sem perfil, só a
   primeira. O app lembra a última aba aberta.
-- **Para quem é o prazo** (v1.5, `frontend/lib/core/prazo_para.dart`, sem campo novo): só com `destinatarios` e
-  `advogados` da publicação. Cada parte ganha o papel pelo `polo` e pela `classe` (Autor/Réu; Reclamante/Reclamado na
-  Justiça do Trabalho; Apelante, Agravante, Embargante, Recorrente, Exequente, Impetrante e os opostos). Se um advogado
-  acompanhado (perfis da sessão, por OAB ou, sem OAB, pelo nome) está entre os intimados e as partes intimadas estão
-  todas no mesmo polo, elas aparecem como **"Provável cliente"**; com partes dos dois polos, ninguém é marcado e o app
-  avisa. O Diário não liga advogado a parte, então é uma suposição para conferir. Detalhe: quadro "Para quem é" logo
-  depois do prazo. Cartão com prazo/audiência: linha "Para: <parte> (<papel>)" (o provável cliente primeiro, "e +N").
+- **Para quem é o prazo** (v1.5, revisto em v1.5.1; `frontend/lib/core/prazo_para.dart`, sem campo novo): com o
+  `texto`, os `destinatarios` e os `advogados` da publicação. O Diário costuma intimar todas as partes, mesmo quando o
+  ato manda só uma agir, então os destinatários sozinhos não dizem de quem é o prazo. Regra, nesta ordem:
+  1. o texto cita uma parte pelo nome logo depois de "intime-se", "manifeste-se", "diga", "cite-se", "providencie",
+     "fica intimado" etc. (até 12 palavras depois): o prazo é dela;
+  2. o texto cita um papel ("a ré", "a parte autora", "o exequente", "ao autor para réplica", "o réu deverá"): o prazo
+     é das partes intimadas daquele polo ("o autor e o réu" conta os dois). "Pela ré", "contra o réu" não contam.
+     Em classes de recurso (apelação, agravo, recurso, embargos, remessa), "autor"/"réu" não dizem o polo e são
+     ignorados; valem apelante/apelado etc. Um papel ou nome citado vale mais que "as partes" genérico;
+  3. o texto chama "as partes"/"ambas as partes"/"litigantes" ou termina em "Intimem-se." ou "P.R.I.": as duas partes
+     (prazo comum);
+  4. o texto não diz, mas o Diário só intimou um lado: esse lado;
+  5. senão, **não dá para saber**: o cartão diz "Para: o texto não diz qual parte deve agir" com "ver as N intimadas",
+     e o detalhe diz o mesmo e lista as intimadas.
+  Se o texto cita um lado que não está entre os intimados, vale o passo 4 ou 5. Cabeçalhos como "AUTOR: ..." não
+  contam (não têm verbo de ordem). Cada parte ganha o papel pelo `polo` e pela `classe` (Autor/Réu;
+  Reclamante/Reclamado na Justiça do Trabalho; Apelante, Agravante, Embargante, Recorrente, Exequente, Impetrante e os
+  opostos). Se um advogado acompanhado (perfis da sessão, por OAB ou, sem OAB, pelo nome) está entre os intimados e as
+  partes intimadas estão todas no mesmo polo, elas aparecem como **"Provável cliente"**; com partes dos dois polos,
+  ninguém é marcado e o app avisa. O Diário não liga advogado a parte, então é uma suposição para conferir. Detalhe:
+  quadro "Para quem é" logo depois do prazo, com uma linha dizendo de onde saiu ("Pelo texto: “manifeste-se a ré”.",
+  "o texto intima as duas partes", "o Diário intimou só esta parte" ou "não dá para saber"). Cartão com
+  prazo/audiência: linha "Para: <parte> (<papel>)" (o provável cliente primeiro, até 3 e "+N" para abrir o resto).
 - **Perfil** (v1.4): três abas. **Conta**: o advogado aberto, reler o Diário, a conta (e-mail) com "Adicionar conta"
   e a troca entre as contas deste aparelho, sair. **Monitorar advogados**: os advogados desta conta (tocar troca) e
   "Monitorar mais um advogado". **Personalização**: desenho e cor do estagiário (só aqui) e aparência.

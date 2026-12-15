@@ -110,7 +110,10 @@ void main() {
     );
     expect(r.provaveisClientes, isEmpty);
     expect(r.ladosMisturados, isTrue);
-    expect(r.resumo, 'João da Silva (autor), Banco X S.A. (réu)');
+    // Sem texto que diga quem deve agir: não dá para saber.
+    expect(r.origem, OrigemPara.indefinido);
+    expect(r.resumo, PrazoPara.textoIndefinido);
+    expect(r.todas, 'João da Silva (autor), Banco X S.A. (réu)');
     expect(r.escondidas, 0);
   });
 
