@@ -625,10 +625,10 @@ class _DetalheEscritorioState extends State<_DetalheEscritorio> {
               for (final a in esc.advogados)
                 ListTile(
                   key: ValueKey('escritorio-advogado-${a.perfilId}'),
-                  leading: CircleAvatar(
-                    foregroundImage: imagemDaFoto(a.foto),
-                    onForegroundImageError: a.foto == null ? null : (_, _) {},
-                    child: const Icon(Icons.balance, size: 20),
+                  leading: AvatarInicial(
+                    nome: a.nome,
+                    foto: imagemDaFoto(a.foto),
+                    cor: _corDoAdvogado(context, a.perfilId),
                   ),
                   title: Text(a.nome),
                   subtitle: Text(
@@ -959,4 +959,13 @@ class _Titulo extends StatelessWidget {
           ?.copyWith(color: Theme.of(context).colorScheme.primary),
     ),
   );
+}
+
+/// Cor do estagiário do advogado, se ele é um dos perfis desta pessoa;
+/// senão nulo (o avatar usa a cor principal do tema).
+Color? _corDoAdvogado(BuildContext context, int perfilId) {
+  for (final p in context.read<SessaoController>().perfis) {
+    if (p.id == perfilId) return p.estagiario.cor;
+  }
+  return null;
 }

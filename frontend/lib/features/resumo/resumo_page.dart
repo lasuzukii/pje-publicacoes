@@ -400,15 +400,24 @@ class _Cabecalho extends StatelessWidget {
         .where((p) => encontrarDestaque(p.texto) != null)
         .length;
     final cinza = tema.colorScheme.onSurfaceVariant;
+    // Mesmo estilo e mesma altura para os dois botões, lado a lado.
+    final estiloBotao = OutlinedButton.styleFrom(
+      minimumSize: const Size(0, 44),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      textStyle: tema.textTheme.labelLarge,
+    );
+    Widget rotulo(String texto) =>
+        Text(texto, maxLines: 1, overflow: TextOverflow.ellipsis);
+    // Margem de 12 nos lados, a mesma do seletor de advogado e dos cartões.
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           FalaEstagiario(
-            foto: const FotoEstagiario(tamanho: 48),
-            tamanhoFoto: 48,
-            grande: true,
+            foto: const FotoEstagiario(tamanho: 44),
+            tamanhoFoto: 44,
+            fotoDentro: true,
             texto: Voz.resumo(
               total: resumo.total,
               novas: resumo.novas,
@@ -421,24 +430,27 @@ class _Cabecalho extends StatelessWidget {
             ),
             chaveTexto: const Key('resumo-frase'),
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          const SizedBox(height: 10),
+          Row(
             children: [
-              OutlinedButton.icon(
-                key: const Key('resumo-dia'),
-                onPressed: aoEscolherDia,
-                icon: const Icon(Icons.calendar_month_outlined, size: 18),
-                label: Text(
-                  outroDia
-                      ? dataCurta(resumo.data)
-                      : 'Chegaram nas últimas 24h · ${DateFormat("d 'de' MMM", localeApp).format(resumo.data)}',
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const Key('resumo-dia'),
+                  style: estiloBotao,
+                  onPressed: aoEscolherDia,
+                  icon: const Icon(Icons.calendar_month_outlined, size: 18),
+                  label: rotulo(
+                    outroDia
+                        ? dataCurta(resumo.data)
+                        : 'Últimas 24h · ${DateFormat("d 'de' MMM", localeApp).format(resumo.data)}',
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               if (!outroDia)
-                TextButton.icon(
+                OutlinedButton.icon(
                   key: const Key('resumo-atualizar-diario'),
+                  style: estiloBotao,
                   onPressed: lendoDiario ? null : aoAtualizar,
                   icon: lendoDiario
                       ? const SizedBox.square(
@@ -446,13 +458,14 @@ class _Cabecalho extends StatelessWidget {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.refresh, size: 18),
-                  label: Text(lendoDiario ? 'Lendo o Diário...' : 'Atualizar'),
-                ),
-              if (outroDia)
-                TextButton.icon(
+                  label: rotulo(lendoDiario ? 'Lendo...' : 'Atualizar'),
+                )
+              else
+                OutlinedButton.icon(
+                  style: estiloBotao,
                   onPressed: aoVoltarParaHoje,
                   icon: const Icon(Icons.today, size: 18),
-                  label: const Text('Voltar para as últimas 24h'),
+                  label: rotulo('Voltar às 24h'),
                 ),
             ],
           ),

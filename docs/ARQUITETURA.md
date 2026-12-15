@@ -79,7 +79,7 @@ lib/
     formatos.dart  texto.dart   # datas em português, acentos, máscara CNJ
     prazo_para.dart             # para quem é o prazo: quem o texto manda agir, papel da parte, provável cliente
     contagem_prazo.dart         # data final do prazo pelo tipo de processo (mesma regra de app/services/prazos.py)
-    tema.dart                   # Material 3, claro e escuro
+    tema.dart                   # Material 3, claro e escuro; 3 tamanhos de fonte (TamanhoFonte: título 20, corpo 15, apoio 12). Telas usam o TextTheme, sem fontSize solto
   data/
     models/                     # Perfil, Publicacao, Pasta, Pagina, Resumo, Sincronizacao, Saude, filtros
     filtro_local.dart           # busca/filtro/ordem/paginação local (usado pelo fake e pelo cache)

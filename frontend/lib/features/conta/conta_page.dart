@@ -7,9 +7,10 @@ import '../../core/link_app.dart';
 import '../../data/models/conta.dart';
 import '../../shared/widgets/estados.dart';
 import '../sessao/sessao_controller.dart';
+import '../../shared/widgets/foto_advogado.dart';
 import '../escritorio/escritorio_page.dart';
 
-/// Foto da pessoa (Google) ou a inicial do nome.
+/// Foto da pessoa (Google) ou a inicial do nome na cor escolhida.
 class AvatarConta extends StatelessWidget {
   const AvatarConta({super.key, required this.membro, this.raio = 20});
   final Membro membro;
@@ -18,14 +19,10 @@ class AvatarConta extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final foto = membro.fotoUrl;
-    final inicial = membro.nome.trim().isEmpty
-        ? '?'
-        : membro.nome.trim()[0].toUpperCase();
-    return CircleAvatar(
-      radius: raio,
-      foregroundImage: foto == null || foto.isEmpty ? null : NetworkImage(foto),
-      onForegroundImageError: foto == null || foto.isEmpty ? null : (_, _) {},
-      child: Text(inicial),
+    return AvatarInicial(
+      nome: membro.nome,
+      foto: foto == null || foto.isEmpty ? null : NetworkImage(foto),
+      raio: raio,
     );
   }
 }

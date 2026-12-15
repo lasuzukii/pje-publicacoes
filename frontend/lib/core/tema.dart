@@ -71,7 +71,59 @@ class CoresFixas extends ThemeExtension<CoresFixas> {
   }
 }
 
-TextStyle? _titulo(TextStyle? s) => s?.copyWith(fontWeight: FontWeight.w700);
+/// Escala de tipografia do app: só três tamanhos. O destaque vem do peso
+/// (negrito) e da cor (mais fraca para o que é de apoio), não de tamanhos
+/// novos. As telas usam os estilos do `TextTheme` e não definem `fontSize`.
+abstract final class TamanhoFonte {
+  /// Títulos de tela, de diálogo e de seção grande.
+  static const titulo = 20.0;
+
+  /// Texto corrido, títulos de cartão (em negrito), botões e menus.
+  static const corpo = 15.0;
+
+  /// Legendas, datas, selos, rótulos da barra de navegação.
+  static const apoio = 12.0;
+}
+
+TextStyle? _estilo(
+  TextStyle? s,
+  double tamanho,
+  FontWeight peso, {
+  double altura = 1.35,
+  double espaco = 0,
+}) => s?.copyWith(
+  fontSize: tamanho,
+  fontWeight: peso,
+  height: altura,
+  letterSpacing: espaco,
+);
+
+/// Encaixa os 15 estilos do Material 3 nos três tamanhos de [TamanhoFonte].
+TextTheme _escala(TextTheme t) {
+  const titulo = TamanhoFonte.titulo;
+  const corpo = TamanhoFonte.corpo;
+  const apoio = TamanhoFonte.apoio;
+  const negrito = FontWeight.w700;
+  const medio = FontWeight.w600;
+  const normal = FontWeight.w400;
+  return t.copyWith(
+    displayLarge: _estilo(t.displayLarge, titulo, negrito, altura: 1.25),
+    displayMedium: _estilo(t.displayMedium, titulo, negrito, altura: 1.25),
+    displaySmall: _estilo(t.displaySmall, titulo, negrito, altura: 1.25),
+    headlineLarge: _estilo(t.headlineLarge, titulo, negrito, altura: 1.25),
+    headlineMedium: _estilo(t.headlineMedium, titulo, negrito, altura: 1.25),
+    headlineSmall: _estilo(t.headlineSmall, titulo, negrito, altura: 1.25),
+    titleLarge: _estilo(t.titleLarge, titulo, negrito, altura: 1.25),
+    titleMedium: _estilo(t.titleMedium, corpo, negrito),
+    titleSmall: _estilo(t.titleSmall, corpo, medio),
+    bodyLarge: _estilo(t.bodyLarge, corpo, normal, altura: 1.45),
+    bodyMedium: _estilo(t.bodyMedium, corpo, normal, altura: 1.4),
+    bodySmall: _estilo(t.bodySmall, apoio, normal, espaco: 0.2),
+    labelLarge: _estilo(t.labelLarge, corpo, medio),
+    labelMedium: _estilo(t.labelMedium, apoio, medio, espaco: 0.2),
+    labelSmall: _estilo(t.labelSmall, apoio, medio, espaco: 0.2),
+  );
+}
 
 ThemeData _tema(Estagiario e, Brightness b) {
   final claro = b == Brightness.light;
@@ -95,22 +147,17 @@ ThemeData _tema(Estagiario e, Brightness b) {
     useMaterial3: true,
     fontFamily: fonteApp,
   );
-  final t = base.textTheme;
+  final t = _escala(base.textTheme);
   return base.copyWith(
     visualDensity: VisualDensity.standard,
     scaffoldBackgroundColor: cores.surface,
     extensions: [fixas],
-    textTheme: t.copyWith(
-      headlineLarge: _titulo(t.headlineLarge),
-      headlineMedium: _titulo(t.headlineMedium),
-      headlineSmall: _titulo(t.headlineSmall),
-      titleLarge: _titulo(t.titleLarge),
-    ),
+    textTheme: t,
     appBarTheme: AppBarTheme(
       centerTitle: false,
       backgroundColor: cores.surface,
       scrolledUnderElevation: 1,
-      titleTextStyle: _titulo(t.titleLarge)?.copyWith(color: cores.onSurface),
+      titleTextStyle: t.titleLarge?.copyWith(color: cores.onSurface),
     ),
     cardTheme: CardThemeData(
       color: fixas.cartao,
