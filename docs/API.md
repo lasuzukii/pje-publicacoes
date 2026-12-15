@@ -239,7 +239,7 @@ Regras confirmadas na API real do PJe (10/12/2026):
 - Sem `inicio`/`fim`: últimos 30 dias.
 - `total` é aproximado: o PJe limita a contagem em 10.000 e, filtrando só por tribunal, informa o tamanho da página.
   Use `tem_mais` para decidir se mostra "Carregar mais".
-- Cada item retornado fica guardado no servidor, para que `.../salvar` funcione depois.
+- Cada item retornado fica guardado no servidor, para que `.../salvar` funcione depois. O que não for salvo em nenhum perfil é apagado 60 dias depois (rotina das 07:00); o que foi salvo fica para sempre.
 
 ## v1.1 (servidor já implementado; combinar no app)
 
@@ -636,7 +636,7 @@ A aba **Salvas** do app ganha três abas: **Pastas** (o que já existia: todas a
 Ao começar, o servidor lê o Diário do processo no último ano (em janelas de 31 dias); depois, cada leitura do advogado
 (`POST /sincronizar` e a rotina diária) lê também os processos e clientes acompanhados, no mesmo período. Essas
 publicações ficam guardadas no servidor, mas **não entram** na lista do advogado (Últimas 24h, Buscar), só nas abas
-Processos e Clientes (vêm com `salva=false` se não forem do perfil). A limpeza dos 30 dias não apaga publicações de
+Processos e Clientes (vêm com `salva=false` se não forem do perfil). A limpeza dos 60 dias não apaga publicações de
 processos ou clientes acompanhados por alguém. Falha do PJe ao acompanhar não impede: o processo fica acompanhado e o
 servidor tenta de novo na próxima leitura.
 

@@ -18,7 +18,7 @@ from .sync import sincronizar_perfil
 
 log = logging.getLogger(__name__)
 DIAS_SINCRONIZACAO_DIARIA = 3
-DIAS_GUARDAR_BUSCAS = 30  # resultados de busca ao vivo não salvos em perfil são apagados depois disso
+DIAS_GUARDAR_BUSCAS = 60  # resultados de busca ao vivo não salvos em perfil são apagados depois disso
 
 Enviador = Callable[..., None]  # (cfg, para, assunto, texto, html, remetente=...)
 
