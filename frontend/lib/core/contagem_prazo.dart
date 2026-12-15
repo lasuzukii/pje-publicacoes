@@ -354,36 +354,195 @@ class _Calendario {
   }
 }
 
+/// Por que um dia não entrou na contagem.
+enum MotivoPulo { fimDeSemana, feriado, recesso }
+
+/// Papel de um dia na contagem do prazo.
+enum MarcaDia {
+  /// Dia em que saiu no DJEN.
+  disponibilizacao,
+
+  /// 1º dia útil seguinte: considera-se publicado (não conta).
+  publicacao,
+
+  /// Dia contado (com [DiaDaContagem.numero]).
+  contado,
+
+  /// Dia que não conta (fim de semana, feriado ou recesso).
+  pulado,
+
+  /// Prazo terminou em dia que não conta e foi para o próximo que conta.
+  prorrogado,
+}
+
+/// Um dia da contagem, para mostrar no calendário.
+class DiaDaContagem {
+  const DiaDaContagem(this.data, this.marca, {this.numero = 0, this.motivo});
+  final DateTime data;
+  final MarcaDia marca;
+
+  /// 1, 2, 3... nos dias contados.
+  final int numero;
+
+  /// Nos dias pulados (e em fim de semana/feriado antes da publicação).
+  final MotivoPulo? motivo;
+}
+
+/// Contagem dia a dia, da disponibilização ao vencimento.
+class ContagemPrazo {
+  const ContagemPrazo(
+    this.dias, {
+    required this.total,
+    required this.corridos,
+    required this.tipo,
+  });
+  final List<DiaDaContagem> dias;
+
+  /// Tipo de processo usado (para dar nome aos feriados).
+  final TipoProcesso tipo;
+
+  /// Quantidade de dias do prazo (já em dobro, se for o caso).
+  final int total;
+  final bool corridos;
+
+  DateTime get disponibilizacao => dias.first.data;
+  DateTime get publicacao =>
+      dias.firstWhere((d) => d.marca == MarcaDia.publicacao).data;
+  DateTime get vencimento => dias.last.data;
+}
+
+const _nomesFixos = {
+  (1, 1): 'Confraternização Universal',
+  (4, 21): 'Tiradentes',
+  (5, 1): 'Dia do Trabalho',
+  (9, 7): 'Independência',
+  (10, 12): 'Nossa Senhora Aparecida',
+  (11, 2): 'Finados',
+  (11, 15): 'Proclamação da República',
+  (11, 20): 'Consciência Negra',
+  (12, 25): 'Natal',
+};
+
+/// Nome do feriado que não deixa [d] ser dia útil, ou null.
+String? nomeDoFeriado(DateTime d, TipoProcesso tipo) {
+  final x = _dia(d);
+  if (feriadosNacionais(x.year).contains(x)) {
+    final p = pascoa(x.year);
+    final n = x.difference(p).inDays;
+    return _nomesFixos[(x.month, x.day)] ??
+        switch (n) {
+          -48 || -47 => 'Carnaval',
+          -2 => 'Sexta-feira Santa',
+          60 => 'Corpus Christi',
+          _ => 'Feriado nacional',
+        };
+  }
+  if (tipo.justicaFederal && feriadosJusticaFederal(x.year).contains(x)) {
+    return switch ((x.month, x.day)) {
+      (8, 11) => 'Feriado da Justiça Federal (11/8)',
+      (11, 1) => 'Todos os Santos (Justiça Federal)',
+      (12, 8) => 'Dia da Justiça (Justiça Federal)',
+      _ => 'Semana Santa (Justiça Federal)',
+    };
+  }
+  if (tipo.uf.isNotEmpty && feriadosEstaduais(tipo.uf, x.year).contains(x)) {
+    return 'Feriado estadual (${tipo.uf})';
+  }
+  return null;
+}
+
 /// Disponibilizado no DJEN -> publicação no 1º dia útil seguinte (Lei 11.419,
 /// art. 4º, §3º); a contagem começa no 1º dia útil depois (§4º; CPC art. 224,
 /// §3º). Dias úteis (CPC art. 219) ou corridos; 20/12 a 20/01 não conta; fim
 /// em dia que não conta vai para o próximo que conta.
-DateTime dataFinal(
+ContagemPrazo contarPrazo(
   DateTime disponibilizacao,
   int dias, {
   required bool corridos,
   TipoProcesso tipo = const TipoProcesso(),
 }) {
   final cal = _Calendario(tipo);
-  final publicacao = cal.proximo(_dia(disponibilizacao), cal.diaUtil);
-  if (tipo.ramo == 'eleitoral' && _periodoEleitoral(publicacao)) {
-    return _mais(publicacao, dias);
+  MotivoPulo motivo(DateTime d) {
+    if (nomeDoFeriado(d, tipo) != null) return MotivoPulo.feriado;
+    if (cal.suspenso(d)) return MotivoPulo.recesso;
+    return MotivoPulo.fimDeSemana;
+  }
+
+  final lista = <DiaDaContagem>[
+    DiaDaContagem(_dia(disponibilizacao), MarcaDia.disponibilizacao),
+  ];
+  void pular(DateTime d) =>
+      lista.add(DiaDaContagem(d, MarcaDia.pulado, motivo: motivo(d)));
+  void contar(DateTime d, int n) =>
+      lista.add(DiaDaContagem(d, MarcaDia.contado, numero: n));
+
+  var d = _mais(lista.first.data, 1);
+  while (!cal.diaUtil(d)) {
+    pular(d);
+    d = _mais(d, 1);
+  }
+  lista.add(DiaDaContagem(d, MarcaDia.publicacao));
+  ContagemPrazo fim() =>
+      ContagemPrazo(lista, total: dias, corridos: corridos, tipo: tipo);
+
+  if (tipo.ramo == 'eleitoral' && _periodoEleitoral(d)) {
+    for (var i = 1; i <= dias; i++) {
+      d = _mais(d, 1);
+      contar(d, i);
+    }
+    return fim();
   }
   if (!corridos) {
-    var d = publicacao;
-    for (var i = 0; i < dias; i++) {
-      d = cal.proximo(d, cal.conta);
+    var n = 0;
+    while (n < dias) {
+      d = _mais(d, 1);
+      if (cal.conta(d)) {
+        contar(d, ++n);
+      } else {
+        pular(d);
+      }
     }
-    return d;
+    return fim();
   }
-  var d = cal.proximo(publicacao, cal.conta); // 1º dia útil (Súmula 310 STF)
-  var contados = 1;
-  while (contados < dias) {
+  // 1º dia útil (Súmula 310 STF)
+  d = _mais(d, 1);
+  while (!cal.conta(d)) {
+    pular(d);
     d = _mais(d, 1);
-    if (!cal.suspenso(d)) contados++;
   }
-  return cal.conta(d) ? d : cal.proximo(d, cal.conta);
+  var n = 1;
+  contar(d, n);
+  while (n < dias) {
+    d = _mais(d, 1);
+    if (cal.suspenso(d)) {
+      pular(d);
+    } else {
+      contar(d, ++n);
+    }
+  }
+  if (!cal.conta(d)) {
+    d = _mais(d, 1);
+    while (!cal.conta(d)) {
+      pular(d);
+      d = _mais(d, 1);
+    }
+    lista.add(DiaDaContagem(d, MarcaDia.prorrogado));
+  }
+  return fim();
 }
+
+/// Data final da contagem (veja [contarPrazo]).
+DateTime dataFinal(
+  DateTime disponibilizacao,
+  int dias, {
+  required bool corridos,
+  TipoProcesso tipo = const TipoProcesso(),
+}) => contarPrazo(
+  disponibilizacao,
+  dias,
+  corridos: corridos,
+  tipo: tipo,
+).vencimento;
 
 const _nomeRamo = {
   'civel': 'Cível',
@@ -448,8 +607,11 @@ String regraDoPrazo(
 
 /// Resultado da contagem.
 class EstimativaPrazo {
-  const EstimativaPrazo(this.data, this.regra, this.emDobro);
+  const EstimativaPrazo(this.data, this.regra, this.emDobro, this.contagem);
   final DateTime data;
+
+  /// Dia a dia, para o calendário "Como contei".
+  final ContagemPrazo contagem;
   final String regra;
   final bool emDobro;
 }
@@ -476,7 +638,13 @@ EstimativaPrazo estimarData(
     corridos = unidade == 'corridos' || (unidade != 'uteis' && tipo.corridos);
   }
   final n = tipo.emDobro.isNotEmpty ? dias * 2 : dias;
-  final data = dataFinal(disponibilizacao, n, corridos: corridos, tipo: tipo);
+  final contagem = contarPrazo(
+    disponibilizacao,
+    n,
+    corridos: corridos,
+    tipo: tipo,
+  );
+  final data = contagem.vencimento;
   final cal = _Calendario(tipo);
   final publicacao = cal.proximo(_dia(disponibilizacao), cal.diaUtil);
   final continuo = tipo.ramo == 'eleitoral' && _periodoEleitoral(publicacao);
@@ -489,5 +657,6 @@ EstimativaPrazo estimarData(
       horas: unidade == 'horas',
     ),
     tipo.emDobro.isNotEmpty,
+    contagem,
   );
 }

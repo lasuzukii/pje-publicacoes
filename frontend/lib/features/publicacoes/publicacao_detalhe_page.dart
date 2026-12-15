@@ -28,6 +28,7 @@ import '../exportar/exportador_pdf.dart';
 import '../salvas/acompanhamento.dart';
 import '../sessao/sessao_controller.dart';
 import 'anotacoes_painel.dart';
+import 'calendario_prazo.dart';
 import 'detalhe_widgets.dart';
 import 'encaminhar.dart';
 import 'prazo_para_painel.dart';
@@ -698,16 +699,17 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                                     color: Colors.white,
                                   ),
                                 ),
-                                if (!pr.editada && pr.regra.isNotEmpty)
-                                  Text(
-                                    'Como contei: ${pr.regra}. Feriados '
-                                    'municipais e suspensões do tribunal '
-                                    'não entram.',
-                                    key: const Key('detalhe-prazo-regra'),
-                                    style: tema.textTheme.bodySmall?.copyWith(
-                                      color: Colors.white,
+                                if (!pr.editada &&
+                                    contagemDoPrazo(p, pr) != null) ...[
+                                  const SizedBox(height: 4),
+                                  _ComoContei(
+                                    aoTocar: () => mostrarCalendarioDoPrazo(
+                                      context,
+                                      prazo: pr,
+                                      contagem: contagemDoPrazo(p, pr)!,
                                     ),
                                   ),
+                                ],
                                 if (_perfilId != null && p.salva) ...[
                                   const SizedBox(height: 6),
                                   Wrap(
@@ -755,24 +757,6 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                                     ),
                                 ],
                               ],
-                              if (prazoDe(p) case final pr?) ...[
-                                const SizedBox(height: 6),
-                                OutlinedButton.icon(
-                                  key: const Key('detalhe-prazo-agenda'),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: Colors.white,
-                                    side: const BorderSide(color: Colors.white),
-                                  ),
-                                  onPressed: () => _adicionarNaAgenda(pr),
-                                  icon: const Icon(
-                                    Icons.event_available_outlined,
-                                    size: 18,
-                                  ),
-                                  label: const Text(
-                                    'Adicionar ao Google Agenda',
-                                  ),
-                                ),
-                              ],
                               const SizedBox(height: 2),
                               Text(
                                 Voz.confiraNoTexto,
@@ -786,6 +770,18 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                       ],
                     ),
                   ),
+                  if (prazoDe(p) case final pr?) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilledButton.tonalIcon(
+                        key: const Key('detalhe-prazo-agenda'),
+                        onPressed: () => _adicionarNaAgenda(pr),
+                        icon: const Icon(Icons.event_available_outlined),
+                        label: const Text('Adicionar ao Google Agenda'),
+                      ),
+                    ),
+                  ],
                 ],
                 if (paraQuemEhOPrazo(
                       p,
@@ -1021,5 +1017,44 @@ class _ManterVivoState extends State<_ManterVivo>
   Widget build(BuildContext context) {
     super.build(context);
     return widget.child;
+  }
+}
+
+/// "Como contei" no balão do prazo: toca e abre o calendário da contagem.
+class _ComoContei extends StatelessWidget {
+  const _ComoContei({required this.aoTocar});
+  final VoidCallback aoTocar;
+
+  @override
+  Widget build(BuildContext context) {
+    final estilo = Theme.of(context).textTheme.bodyMedium
+        ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700);
+    return Material(
+      color: Colors.white.withValues(alpha: 0.18),
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        key: const Key('detalhe-prazo-regra'),
+        borderRadius: BorderRadius.circular(10),
+        onTap: aoTocar,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.calendar_month_outlined,
+                color: Colors.white,
+                size: 18,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text('Como contei: ver no calendário', style: estilo),
+              ),
+              const Icon(Icons.chevron_right, color: Colors.white, size: 20),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
