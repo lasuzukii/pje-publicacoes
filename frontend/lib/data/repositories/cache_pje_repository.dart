@@ -802,8 +802,12 @@ class CachePjeRepository extends ChangeNotifier
   );
 
   @override
-  Future<Resumo> enviarResumo(int perfilId, {DateTime? data}) => _executar(
-    () => _remoto.enviarResumo(perfilId, data: data),
+  Future<Resumo> enviarResumo(
+    int perfilId, {
+    DateTime? data,
+    bool todosMeus = false,
+  }) => _executar(
+    () => _remoto.enviarResumo(perfilId, data: data, todosMeus: todosMeus),
     precisaInternet: true,
   );
 

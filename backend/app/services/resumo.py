@@ -115,6 +115,29 @@ def ultimas_24h(conn: sqlite3.Connection, relogio: Relogio, perfil_id: int) -> d
     }
 
 
+def desde_ultimo_aviso(conn: sqlite3.Connection, relogio: Relogio, perfil_id: int) -> dict[str, Any]:
+    """O que chegou desde o último aviso diário até a última atualização (a mesma janela do botão Atualizar):
+    as publicações encontradas depois do aviso, com data dos últimos 7 dias (o 1º sync de 30 dias não entra)."""
+    agora = relogio.agora()
+    perfil = repo.obter_perfil(conn, perfil_id) or {}
+    aviso = ultimo_aviso(perfil, relogio)
+    ids = repo.ids_encontradas_desde(conn, perfil_id, aviso.isoformat(),
+                                     (agora.date() - timedelta(days=7)).isoformat())
+    pubs = repo.publicacoes_por_ids(conn, perfil_id, ids)
+    return {
+        "perfil_id": perfil_id,
+        "data": agora.date().isoformat(),
+        "total": len(pubs),
+        "novas": sum(1 for p in pubs if not p["lida"]),
+        "gerado_em": agora.isoformat(),
+        "enviado_email_em": None,
+        "desde_aviso": True,
+        "atualizado_em": perfil.get("ultima_sincronizacao"),
+        "ultimo_aviso": aviso.isoformat(),
+        "publicacoes": pubs,
+    }
+
+
 def ultimas_24h_de_varios(conn: sqlite3.Connection, relogio: Relogio, perfis: list[int]) -> dict[str, Any]:
     """Últimas 24h de vários advogados juntas (o primeiro manda quando a publicação é de mais de um)."""
     vistos: dict[int, dict[str, Any]] = {}
@@ -145,10 +168,17 @@ def ultimas_24h_de_varios(conn: sqlite3.Connection, relogio: Relogio, perfis: li
     }
 
 
-def assunto_email(n: int, m: int) -> str:
+def _quando(aviso: str) -> str:
+    """'10/12 às 07:00' a partir do horário ISO do último aviso."""
+    d = datetime.fromisoformat(aviso)
+    return f"{d:%d/%m} às {d:%H:%M}"
+
+
+def assunto_email(n: int, m: int, desde_aviso: bool = False) -> str:
+    quando = "desde o último resumo" if desde_aviso else "hoje"
     if n == 0:
-        return "Chefe, nada novo hoje"
-    base = f"Chefe, {n} publicaç{'ão' if n == 1 else 'ões'} hoje"
+        return f"Chefe, nada novo {quando}"
+    base = f"Chefe, {n} publicaç{'ão' if n == 1 else 'ões'} {quando}"
     return base + (f" ({m} com prazo ou audiência)" if m else "")
 
 
@@ -234,9 +264,15 @@ def corpo_email(perfil: dict[str, Any], resumo: dict[str, Any], app_url: str = "
     pubs = resumo["publicacoes"]
     linhas, blocos, m = _itens(e, pubs, app_url)
     n = len(pubs)
-    assunto = assunto_email(n, m)
+    aviso = resumo.get("ultimo_aviso") if resumo.get("desde_aviso") else None
+    assunto = assunto_email(n, m, bool(aviso))
     ola = _ola(perfil)
-    if n == 0:
+    if aviso:
+        quando = f"desde o último resumo ({_quando(aviso)})"
+        abertura = (f"{ola} conferi o Diário {quando} e não saiu nada novo." if n == 0 else
+                    f"{ola} separei {n} publicaç{'ão' if n == 1 else 'ões'} que chegaram {quando}"
+                    + (f", {m} com prazo ou audiência." if m else "."))
+    elif n == 0:
         abertura = f"{ola} conferi o Diário de hoje ({data_br}) e não saiu nada novo."
     else:
         abertura = (f"{ola} separei {n} publicaç{'ão' if n == 1 else 'ões'} de hoje ({data_br})"
@@ -273,8 +309,10 @@ def corpo_email_conta(itens: list[tuple[dict[str, Any], dict[str, Any]]], app_ur
             f"⚖ {esc(cab)} <span style='color:#777;font-weight:normal;font-size:13px'>· {esc(qtd)}</span></h3>"
             + ("".join(b) if b else "<p style='color:#777;margin:0 0 12px'>Nada novo para este advogado.</p>")
         )
-    assunto = assunto_email(n_total, m_total)
-    abertura = (f"{_ola(dono)} conferi o Diário de hoje ({data_br}) para os {len(itens)} advogados que você "
+    aviso = itens[0][1].get("ultimo_aviso") if itens[0][1].get("desde_aviso") else None
+    assunto = assunto_email(n_total, m_total, bool(aviso))
+    quando = f"desde o último resumo ({_quando(aviso)})" if aviso else f"de hoje ({data_br})"
+    abertura = (f"{_ola(dono)} conferi o Diário {quando} para os {len(itens)} advogados que você "
                 f"acompanha. Separei o resumo de cada um abaixo.")
     return _montar(e, assunto, abertura, data, linhas, "".join(miolo))
 
@@ -314,6 +352,31 @@ def perfis_pendentes(conn: sqlite3.Connection, relogio: Relogio) -> list[dict[st
         p for p in repo.listar_perfis(conn)
         if (agora.hour, agora.minute) >= hora_do_perfil(p) and not repo.execucao_perfil_feita(conn, p["id"], hoje)
     ]
+
+
+def enviar_desde_aviso(
+    conn: sqlite3.Connection, cfg: Config, relogio: Relogio, perfil: dict[str, Any], perfis: list[int],
+    enviador: Enviador,
+) -> dict[str, Any]:
+    """Botão "Enviar resumo por e-mail" da tela de novidades: manda o que chegou desde o último aviso diário.
+    É uma cópia avulsa: não conta como aviso diário (o próximo e-mail automático sai normalmente)."""
+    itens = [(repo.obter_perfil(conn, pid) or perfil, desde_ultimo_aviso(conn, relogio, pid)) for pid in perfis]
+    if len(itens) == 1:
+        remetente, assunto, texto, corpo_html = corpo_email(perfil, itens[0][1], cfg.app_url)
+    else:
+        remetente, assunto, texto, corpo_html = corpo_email_conta(itens, cfg.app_url)
+    enviador(cfg, perfil["email"], assunto, texto, corpo_html, remetente=remetente, imagens=imagens_email(perfil))
+    r = itens[0][1]
+    if len(itens) > 1:
+        vistos: dict[int, dict[str, Any]] = {}
+        for pid, (_, ri) in zip(perfis, itens):
+            for p in ri["publicacoes"]:
+                vistos.setdefault(p["id"], {**p, "perfil_id": pid})
+        pubs = sorted(vistos.values(), key=lambda p: (p["data_disponibilizacao"], p["id"]), reverse=True)
+        r = {**r, "publicacoes": pubs, "total": len(pubs), "novas": sum(1 for p in pubs if not p["lida"]),
+             "ultimo_aviso": min((ri["ultimo_aviso"] for _, ri in itens), key=datetime.fromisoformat),
+             "todos_meus": True}
+    return {**r, "enviado_email_em": relogio.agora_iso()}
 
 
 def preparar_resumo_perfil(

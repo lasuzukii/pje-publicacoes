@@ -419,3 +419,29 @@ def test_novidades_vao_ate_o_ultimo_aviso(client, perfil, relogio):
     relogio.momento = datetime(2026, 12, 10, 8, 0, tzinfo=relogio.tz)  # o aviso de hoje (07:00) não saiu ainda
     ids = [p["id"] for p in client.get(f"/api/perfis/{pid}/resumo", params={"ultimas_24h": True}).json()["publicacoes"]]
     assert 900003 in ids
+
+
+def test_enviar_novidades_so_desde_o_ultimo_aviso(app_factory, emails, relogio):
+    """Botão da tela de novidades: manda só o que chegou desde o último aviso diário, não os 30 dias."""
+    with TestClient(app_factory(smtp_host="smtp.x", smtp_remetente="app@x.com"), headers={"X-API-Key": CHAVE}) as c:
+        pid = c.post("/api/perfis", json={"nome": "Maria Souza", "oab_numero": "123456", "oab_uf": "SP",
+                                         "email": "m@ex.com"}).json()["id"]
+        db = c.app.state.config.db_path
+        with conectar(db) as conn:  # o aviso de hoje saiu às 07:00 e já trazia tudo menos a 900002
+            conn.execute("UPDATE perfis SET ultimo_email_em=? WHERE id=?", ("2026-12-10T07:00:00-03:00", pid))
+            conn.execute("UPDATE perfil_publicacao SET encontrada_em=? WHERE perfil_id=?",
+                         ("2026-12-10T06:00:00-03:00", pid))
+            conn.execute("UPDATE perfil_publicacao SET encontrada_em=? WHERE perfil_id=? AND publicacao_id=900002",
+                         ("2026-12-10T08:30:00-03:00", pid))
+            conn.commit()
+        r = c.post(f"/api/perfis/{pid}/resumo/enviar", params={"desde_aviso": True})
+        assert r.status_code == 200, r.text
+        j = r.json()
+        assert [p["id"] for p in j["publicacoes"]] == [900002] and j["enviado_email_em"]
+        para, assunto, texto, html, _ = emails[-1]
+        assert para == "m@ex.com" and assunto.startswith("Chefe, 1 publicação desde o último resumo")
+        assert "desde o último resumo (10/12 às 07:00)" in texto
+        # cópia avulsa: não mexe no aviso diário
+        with conectar(db) as conn:
+            assert conn.execute("SELECT ultimo_email_em FROM perfis WHERE id=?", (pid,)).fetchone()[0] \
+                == "2026-12-10T07:00:00-03:00"

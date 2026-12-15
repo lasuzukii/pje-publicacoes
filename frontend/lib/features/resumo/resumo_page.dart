@@ -173,7 +173,12 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
   Future<void> _enviarEmail() async {
     final sessao = _sessao;
     try {
-      await sessao.repo.enviarResumo(sessao.perfil.id, data: _resumo?.data);
+      // Novidades (sem dia escolhido): só o que chegou desde o último aviso diário.
+      await sessao.repo.enviarResumo(
+        sessao.perfil.id,
+        data: _data,
+        todosMeus: _data == null && sessao.todosOsAdvogados,
+      );
       if (mounted) {
         mostrarAviso(context, 'Resumo enviado para ${sessao.perfil.email}.');
       }

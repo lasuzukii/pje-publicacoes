@@ -1024,7 +1024,11 @@ class FakePjeRepository implements PjeRepository {
   }) => _executar('resumo', () => _montarResumo(_perfil(perfilId), data));
 
   @override
-  Future<Resumo> enviarResumo(int perfilId, {DateTime? data}) => _executar(
+  Future<Resumo> enviarResumo(
+    int perfilId, {
+    DateTime? data,
+    bool todosMeus = false,
+  }) => _executar(
     'enviarResumo',
     () {
       final p = _perfil(perfilId);

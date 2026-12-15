@@ -96,7 +96,12 @@ abstract interface class PjeRepository {
   Future<void> deixarDeAcompanharCliente(int perfilId, int clienteId);
 
   Future<Resumo> resumo(int perfilId, {DateTime? data, bool todosMeus = false});
-  Future<Resumo> enviarResumo(int perfilId, {DateTime? data});
+  /// Sem `data`: manda só o que chegou desde o último aviso diário (tela de novidades).
+  Future<Resumo> enviarResumo(
+    int perfilId, {
+    DateTime? data,
+    bool todosMeus = false,
+  });
 
   /// Busca ao vivo no PJe, feita pelo servidor no Brasil.
   Future<Pagina> buscarNoPje(
