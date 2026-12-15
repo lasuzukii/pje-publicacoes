@@ -37,6 +37,26 @@ void main() {
     expect(find.text('Acompanhar cliente'), findsOneWidget);
   });
 
+  testWidgets('no computador as três aparecem lado a lado, sem abas', (
+    tester,
+  ) async {
+    final repo = FakePjeRepository();
+    await salvarExemplos(repo);
+    await montarApp(tester, repo: repo, tamanho: computador);
+    await irPara(tester, 'Salvas');
+    expect(find.byKey(const Key('aba-processos')), findsNothing);
+    expect(find.byKey(const Key('salvas-aba-pastas')), findsOneWidget);
+    expect(find.byKey(const Key('salvas-aba-processos')), findsOneWidget);
+    expect(find.byKey(const Key('salvas-aba-clientes')), findsOneWidget);
+    expect(find.text('Todas as salvas'), findsOneWidget);
+    expect(find.text('Nenhum processo acompanhado ainda.'), findsOneWidget);
+    expect(find.text('Nenhum cliente acompanhado ainda.'), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsNothing);
+    await tester.tap(find.byKey(const Key('salvas-novo-processo')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('numero-processo')), findsOneWidget);
+  });
+
   testWidgets('acompanhar processo na publicação junta tudo em Processos', (
     tester,
   ) async {
