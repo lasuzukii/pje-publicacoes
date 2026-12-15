@@ -557,33 +557,30 @@ class FakePjeRepository implements PjeRepository {
     int perfilId, {
     int dias = 30,
     bool desdeAviso = false,
-  }) => _executar(
-    'sincronizar',
-    () {
-      // desde o aviso de ontem: a véspera dele até hoje (como o servidor)
-      if (desdeAviso) dias = 3;
-      if (dias < 1 || dias > 90) {
-        throw _invalido('O período deve ser de 1 a 90 dias.');
-      }
-      final p = _perfil(perfilId);
-      final antes = p.vinculos.length;
-      final novas = _vincular(p, dias: dias);
-      final agora = DateTime.now();
-      p.dados = p.dados.copyWith(ultimaSincronizacao: agora);
-      final inicio = hoje.subtract(Duration(days: dias - 1));
-      final encontradas = p.vinculos.keys
-          .where((id) => !_universo[id]!.dataDisponibilizacao.isBefore(inicio))
-          .length;
-      assert(p.vinculos.length == antes + novas);
-      return Sincronizacao(
-        encontradas: encontradas,
-        novas: novas,
-        inicio: inicio,
-        fim: hoje,
-        atualizadoEm: desdeAviso ? agora : null,
-      );
-    },
-  );
+  }) => _executar('sincronizar', () {
+    // desde o aviso de ontem: a véspera dele até hoje (como o servidor)
+    if (desdeAviso) dias = 3;
+    if (dias < 1 || dias > 90) {
+      throw _invalido('O período deve ser de 1 a 90 dias.');
+    }
+    final p = _perfil(perfilId);
+    final antes = p.vinculos.length;
+    final novas = _vincular(p, dias: dias);
+    final agora = DateTime.now();
+    p.dados = p.dados.copyWith(ultimaSincronizacao: agora);
+    final inicio = hoje.subtract(Duration(days: dias - 1));
+    final encontradas = p.vinculos.keys
+        .where((id) => !_universo[id]!.dataDisponibilizacao.isBefore(inicio))
+        .length;
+    assert(p.vinculos.length == antes + novas);
+    return Sincronizacao(
+      encontradas: encontradas,
+      novas: novas,
+      inicio: inicio,
+      fim: hoje,
+      atualizadoEm: desdeAviso ? agora : null,
+    );
+  });
 
   @override
   Future<Pagina> listarPublicacoes(
@@ -1028,17 +1025,14 @@ class FakePjeRepository implements PjeRepository {
     int perfilId, {
     DateTime? data,
     bool todosMeus = false,
-  }) => _executar(
-    'enviarResumo',
-    () {
-      final p = _perfil(perfilId);
-      if (p.dados.email.isEmpty) {
-        throw _invalido('Cadastre um e-mail no perfil para receber o resumo.');
-      }
-      p.resumosEnviados[dataApi(soData(data ?? hoje))] = DateTime.now();
-      return _montarResumo(p, data);
-    },
-  );
+  }) => _executar('enviarResumo', () {
+    final p = _perfil(perfilId);
+    if (p.dados.email.isEmpty) {
+      throw _invalido('Cadastre um e-mail no perfil para receber o resumo.');
+    }
+    p.resumosEnviados[dataApi(soData(data ?? hoje))] = DateTime.now();
+    return _montarResumo(p, data);
+  });
 
   @override
   Future<Pagina> buscarNoPje(FiltroBusca f, {int? perfilId, int pagina = 1}) =>

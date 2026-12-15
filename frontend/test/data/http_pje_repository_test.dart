@@ -19,22 +19,32 @@ void main() {
   setUp(() {
     pedidos = [];
     responder = (_) => {};
-    repo = HttpPjeRepository(ApiClient(
-      servidor: 'http://srv',
-      chave: 'k',
-      cliente: MockClient((req) async {
-        pedidos.add(req);
-        final corpo = responder(req);
-        return http.Response.bytes(
+    repo = HttpPjeRepository(
+      ApiClient(
+        servidor: 'http://srv',
+        chave: 'k',
+        cliente: MockClient((req) async {
+          pedidos.add(req);
+          final corpo = responder(req);
+          return http.Response.bytes(
             corpo == null ? [] : utf8.encode(jsonEncode(corpo)),
-            corpo == null ? 204 : 200);
-      }),
-    ));
+            corpo == null ? 204 : 200,
+          );
+        }),
+      ),
+    );
   });
 
-  String rota() => '${pedidos.last.method} ${pedidos.last.url.toString().replaceFirst('http://srv', '')}';
+  String rota() =>
+      '${pedidos.last.method} ${pedidos.last.url.toString().replaceFirst('http://srv', '')}';
 
-  final pagina = {'itens': [publicacaoJson], 'pagina': 1, 'itens_por_pagina': 20, 'total': 1, 'tem_mais': false};
+  final pagina = {
+    'itens': [publicacaoJson],
+    'pagina': 1,
+    'itens_por_pagina': 20,
+    'total': 1,
+    'tem_mais': false,
+  };
 
   test('perfis', () async {
     responder = (_) => [perfilJson];
@@ -42,11 +52,24 @@ void main() {
     expect(rota(), 'GET /api/perfis');
 
     responder = (_) => perfilJson;
-    await repo.criarPerfil(const PerfilEntrada(nome: 'Maria Souza', oabNumero: '123456', oabUf: 'SP'));
+    await repo.criarPerfil(
+      const PerfilEntrada(
+        nome: 'Maria Souza',
+        oabNumero: '123456',
+        oabUf: 'SP',
+      ),
+    );
     expect(rota(), 'POST /api/perfis?sincronizar=true');
     expect(jsonDecode(pedidos.last.body), {
-      'nome': 'Maria Souza', 'oab_numero': '123456', 'oab_uf': 'SP',
-      'email': '', 'receber_email': true, 'estagiario_nome': 'Digníssimo Estagiário', 'estagiario_icone': 'penteado', 'estagiario_cor': 'marinho', 'resumo_hora': '07:00',
+      'nome': 'Maria Souza',
+      'oab_numero': '123456',
+      'oab_uf': 'SP',
+      'email': '',
+      'receber_email': true,
+      'estagiario_nome': 'Digníssimo Estagiário',
+      'estagiario_icone': 'penteado',
+      'estagiario_cor': 'marinho',
+      'resumo_hora': '07:00',
     });
 
     await repo.atualizarPerfil(1, const PerfilEntrada(nome: 'Maria'));
@@ -56,7 +79,12 @@ void main() {
     await repo.excluirPerfil(1);
     expect(rota(), 'DELETE /api/perfis/1');
 
-    responder = (_) => {'encontradas': 1, 'novas': 1, 'inicio': '2026-12-04', 'fim': '2026-12-10'};
+    responder = (_) => {
+      'encontradas': 1,
+      'novas': 1,
+      'inicio': '2026-12-04',
+      'fim': '2026-12-10',
+    };
     await repo.sincronizar(1, dias: 7);
     expect(rota(), 'POST /api/perfis/1/sincronizar?dias=7');
   });
@@ -65,12 +93,19 @@ void main() {
     responder = (_) => pagina;
     await repo.listarPublicacoes(
       1,
-      FiltroPublicacoes(q: 'tutela', inicio: DateTime(2026, 12, 1), fim: DateTime(2026, 12, 10),
-          tribunal: 'TJSP', somenteNaoLidas: true),
+      FiltroPublicacoes(
+        q: 'tutela',
+        inicio: DateTime(2026, 12, 1),
+        fim: DateTime(2026, 12, 10),
+        tribunal: 'TJSP',
+        somenteNaoLidas: true,
+      ),
       pagina: 2,
     );
-    expect(rota(),
-        'GET /api/perfis/1/publicacoes?q=tutela&inicio=2026-12-01&fim=2026-12-10&tribunal=TJSP&somente_nao_lidas=true&pagina=2&itens_por_pagina=20');
+    expect(
+      rota(),
+      'GET /api/perfis/1/publicacoes?q=tutela&inicio=2026-12-01&fim=2026-12-10&tribunal=TJSP&somente_nao_lidas=true&pagina=2&itens_por_pagina=20',
+    );
 
     responder = (_) => publicacaoJson;
     await repo.atualizarPublicacao(1, 9, favorita: true);
@@ -82,12 +117,22 @@ void main() {
 
     responder = (_) => {'atualizadas': 3};
     expect(await repo.marcarTodasLidas(1, data: DateTime(2026, 12, 10)), 3);
-    expect(rota(), 'POST /api/perfis/1/publicacoes/marcar-todas-lidas?data=2026-12-10');
+    expect(
+      rota(),
+      'POST /api/perfis/1/publicacoes/marcar-todas-lidas?data=2026-12-10',
+    );
   });
 
   test('resumo', () async {
-    responder = (_) => {'perfil_id': 1, 'data': '2026-12-10', 'total': 0, 'novas': 0,
-        'gerado_em': null, 'enviado_email_em': null, 'publicacoes': []};
+    responder = (_) => {
+      'perfil_id': 1,
+      'data': '2026-12-10',
+      'total': 0,
+      'novas': 0,
+      'gerado_em': null,
+      'enviado_email_em': null,
+      'publicacoes': [],
+    };
     await repo.resumo(1);
     expect(rota(), 'GET /api/perfis/1/resumo?ultimas_24h=true');
     await repo.resumo(1, data: DateTime(2026, 12, 9));
@@ -101,11 +146,18 @@ void main() {
   test('busca ao vivo no PJe', () async {
     responder = (_) => pagina;
     await repo.buscarNoPje(
-      const FiltroBusca(nome: 'Maria Souza', oab: '123456', uf: 'SP', texto: 'tutela'),
+      const FiltroBusca(
+        nome: 'Maria Souza',
+        oab: '123456',
+        uf: 'SP',
+        texto: 'tutela',
+      ),
       perfilId: 1,
     );
-    expect(rota(),
-        'GET /api/busca?nome=Maria+Souza&oab=123456&uf=SP&texto=tutela&perfil_id=1&pagina=1');
+    expect(
+      rota(),
+      'GET /api/busca?nome=Maria+Souza&oab=123456&uf=SP&texto=tutela&perfil_id=1&pagina=1',
+    );
   });
 
   test('saúde', () async {
@@ -118,8 +170,12 @@ void main() {
 
   test('anotações e anexo numa anotação', () async {
     final anotacao = {
-      'id': 3, 'texto': 'Ligar', 'autor': {'id': 'u_12', 'nome': 'Dra. Maria'},
-      'criado_em': '2026-12-11T15:02:03-03:00', 'editado_em': null, 'anexos': [],
+      'id': 3,
+      'texto': 'Ligar',
+      'autor': {'id': 'u_12', 'nome': 'Dra. Maria'},
+      'criado_em': '2026-12-11T15:02:03-03:00',
+      'editado_em': null,
+      'anexos': [],
     };
     responder = (_) => anotacao;
     final a = await repo.criarAnotacao(1, 9, 'Ligar');
@@ -135,8 +191,21 @@ void main() {
     await repo.excluirAnotacao(1, 9, 3);
     expect(rota(), 'DELETE /api/perfis/1/publicacoes/9/anotacoes/3');
 
-    responder = (_) => {'id': 7, 'nome': 'a.pdf', 'tipo': 'application/pdf', 'tamanho': 3, 'anotacao_id': 3};
-    await repo.anexar(1, 9, nome: 'a.pdf', bytes: [1, 2, 3], tipo: 'application/pdf', anotacaoId: 3);
+    responder = (_) => {
+      'id': 7,
+      'nome': 'a.pdf',
+      'tipo': 'application/pdf',
+      'tamanho': 3,
+      'anotacao_id': 3,
+    };
+    await repo.anexar(
+      1,
+      9,
+      nome: 'a.pdf',
+      bytes: [1, 2, 3],
+      tipo: 'application/pdf',
+      anotacaoId: 3,
+    );
     expect(rota(), 'POST /api/perfis/1/publicacoes/9/anexos');
     expect(pedidos.last.body, contains('name="anotacao_id"'));
   });
