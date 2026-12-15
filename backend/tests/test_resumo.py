@@ -52,7 +52,7 @@ def test_envio_email_e_validacoes(app_factory, emails):
         assert r.status_code == 200 and r.json()["enviado_email_em"]
     para, assunto, texto, html, kw = emails[0]
     assert para == "m@ex.com" and assunto == "Chefe, 2 publicações hoje (1 com prazo ou audiência)"
-    assert kw["remetente"] == "Seu Digníssimo Estagiário" and "Respeitosamente, seu Digníssimo Estagiário" in texto
+    assert kw["remetente"] == "Digníssimo Estagiário" and "Respeitosamente, Digníssimo Estagiário" in texto and "Seu " not in texto
     assert kw["imagens"]["foto-estagiario"][:4] == b"\x89PNG" and "cid:foto-estagiario" in html
     assert kw["imagens"]["logo-app"][:4] == b"\x89PNG" and "cid:logo-app" in html  # logo no rodapé
     assert "quinta-feira, 10 de dezembro" in html
@@ -161,10 +161,10 @@ def test_assunto_e_voz_do_estagiario():
            "texto": "Designo audiência para 20/01/2027 às 14h.", "link": ""}
     remetente, assunto, texto, html = corpo_email({"nome": "M", "estagiario_nome": "Helena", "estagiario_icone": "chanel", "estagiario_cor": "petroleo"},
                                                   {"data": "2026-12-10", "publicacoes": [pub, {**pub, "texto": "Nada."}]})
-    assert remetente == "Sua Digníssima Estagiária" and "Sua Digníssima Estagiária" in html and "Helena" not in html and assunto == "Chefe, 2 publicações hoje (1 com prazo ou audiência)"
+    assert remetente == "Digníssima Estagiária" and "Digníssima Estagiária" in html and "Sua Dign" not in html and "Helena" not in html and assunto == "Chefe, 2 publicações hoje (1 com prazo ou audiência)"
     assert "Audiência: 20/01/2027 às 14h" in texto and "Designo" not in texto and "#0F6670" in html and "#FFF4DC" in html
     remetente, assunto, _, _ = corpo_email({"nome": "M", "estagiario_icone": "x"}, {"data": "2026-12-10", "publicacoes": []})
-    assert remetente == "Seu Digníssimo Estagiário" and assunto == "Chefe, nada novo hoje"
+    assert remetente == "Digníssimo Estagiário" and assunto == "Chefe, nada novo hoje"
 
 
 def test_todas_as_fotos_existem():
