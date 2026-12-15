@@ -118,11 +118,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
     }
 
     final destinos = <(Widget, Widget, String)>[
-      (
-        const Icon(Icons.today_outlined),
-        const Icon(Icons.today),
-        'Novidades',
-      ),
+      (const Icon(Icons.today_outlined), const Icon(Icons.today), 'Novidades'),
       (iconePublicacoes(false), iconePublicacoes(true), 'Publicações'),
       (
         const Icon(Icons.bookmarks_outlined),
@@ -186,22 +182,10 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
         return Scaffold(
           body: Row(
             children: [
-              NavigationRail(
-                selectedIndex: _indice,
-                onDestinationSelected: _irPara,
-                labelType: NavigationRailLabelType.all,
-                leading: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: const FotoEstagiario(tamanho: 48),
-                ),
-                destinations: [
-                  for (final (icone, sel, rotulo) in destinos)
-                    NavigationRailDestination(
-                      icon: icone,
-                      selectedIcon: sel,
-                      label: Text(rotulo),
-                    ),
-                ],
+              MenuLateral(
+                selecionado: _indice,
+                aoEscolher: _irPara,
+                destinos: destinos,
               ),
               const VerticalDivider(width: 1),
               Expanded(child: conteudo),
@@ -209,6 +193,134 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
           ),
         );
       },
+    );
+  }
+}
+
+/// Menu lateral do computador, em lista: ícone à esquerda e nome à direita,
+/// estreito para deixar mais espaço ao conteúdo.
+class MenuLateral extends StatelessWidget {
+  const MenuLateral({
+    super.key,
+    required this.destinos,
+    required this.selecionado,
+    required this.aoEscolher,
+  });
+
+  static const largura = 184.0;
+
+  /// (ícone, ícone quando escolhido, nome).
+  final List<(Widget, Widget, String)> destinos;
+  final int selecionado;
+  final ValueChanged<int> aoEscolher;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+    return Material(
+      color: tema.navigationRailTheme.backgroundColor ?? cores.surface,
+      child: SizedBox(
+        width: largura,
+        child: SafeArea(
+          right: false,
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 0, 4, 12),
+                child: Row(
+                  children: [
+                    const FotoEstagiario(tamanho: 32),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Digníssimo Estagiário',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: tema.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          height: 1.15,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              for (final (i, (icone, sel, rotulo)) in destinos.indexed)
+                _ItemMenu(
+                  icone: i == selecionado ? sel : icone,
+                  rotulo: rotulo,
+                  escolhido: i == selecionado,
+                  aoTocar: () => aoEscolher(i),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ItemMenu extends StatelessWidget {
+  const _ItemMenu({
+    required this.icone,
+    required this.rotulo,
+    required this.escolhido,
+    required this.aoTocar,
+  });
+
+  final Widget icone;
+  final String rotulo;
+  final bool escolhido;
+  final VoidCallback aoTocar;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+    final fundo =
+        tema.navigationRailTheme.indicatorColor ?? cores.secondaryContainer;
+    final corTexto = escolhido ? cores.onPrimaryContainer : cores.onSurface;
+    // Área de toque de 48 px (acessibilidade); o destaque visível é menor.
+    return Semantics(
+      selected: escolhido,
+      button: true,
+      child: InkWell(
+        onTap: aoTocar,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Container(
+            height: 40,
+            decoration: BoxDecoration(
+              color: escolhido ? fundo : null,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                const SizedBox(width: 10),
+                IconTheme.merge(
+                  data: IconThemeData(size: 20, color: corTexto),
+                  child: icone,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    rotulo,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tema.textTheme.bodyMedium?.copyWith(
+                      color: corTexto,
+                      fontWeight: escolhido ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
