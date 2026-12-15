@@ -539,16 +539,23 @@ class FakePjeRepository implements PjeRepository {
   });
 
   @override
-  Future<Sincronizacao> sincronizar(int perfilId, {int dias = 30}) => _executar(
+  Future<Sincronizacao> sincronizar(
+    int perfilId, {
+    int dias = 30,
+    bool desdeAviso = false,
+  }) => _executar(
     'sincronizar',
     () {
+      // desde o aviso de ontem: a véspera dele até hoje (como o servidor)
+      if (desdeAviso) dias = 3;
       if (dias < 1 || dias > 90) {
         throw _invalido('O período deve ser de 1 a 90 dias.');
       }
       final p = _perfil(perfilId);
       final antes = p.vinculos.length;
       final novas = _vincular(p, dias: dias);
-      p.dados = p.dados.copyWith(ultimaSincronizacao: DateTime.now());
+      final agora = DateTime.now();
+      p.dados = p.dados.copyWith(ultimaSincronizacao: agora);
       final inicio = hoje.subtract(Duration(days: dias - 1));
       final encontradas = p.vinculos.keys
           .where((id) => !_universo[id]!.dataDisponibilizacao.isBefore(inicio))
@@ -559,6 +566,7 @@ class FakePjeRepository implements PjeRepository {
         novas: novas,
         inicio: inicio,
         fim: hoje,
+        atualizadoEm: desdeAviso ? agora : null,
       );
     },
   );
@@ -962,6 +970,8 @@ class FakePjeRepository implements PjeRepository {
       novas: pubs.where((x) => !x.lida).length,
       geradoEm: dia.add(const Duration(hours: 7)),
       enviadoEmailEm: p.resumosEnviados[dataApi(dia)],
+      atualizadoEm: data == null ? p.dados.ultimaSincronizacao : null,
+      ultimoAviso: data == null ? dia.add(const Duration(hours: 7)) : null,
       publicacoes: pubs,
     );
   }

@@ -6,7 +6,7 @@ import json
 import logging
 import sqlite3
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from .. import repositories as repo
@@ -59,15 +59,45 @@ def obter_ou_gerar(conn: sqlite3.Connection, relogio: Relogio, perfil_id: int, d
     return montar_resposta(conn, perfil_id, data.isoformat())
 
 
+def ultimo_aviso(perfil: dict[str, Any], relogio: Relogio) -> datetime:
+    """Quando saiu o último aviso diário do perfil: o último e-mail enviado ou, sem e-mail recente (não recebe,
+    ou o de hoje ainda não saiu há mais de um dia), o último horário do resumo que já passou."""
+    agora = relogio.agora()
+    h, m = hora_do_perfil(perfil)
+    previsto = agora.replace(hour=h, minute=m, second=0, microsecond=0)
+    if previsto > agora:
+        previsto -= timedelta(days=1)
+    enviado = perfil.get("ultimo_email_em")
+    if enviado:
+        try:
+            e = datetime.fromisoformat(enviado)
+            e = e if e.tzinfo else e.replace(tzinfo=relogio.tz)
+        except ValueError:
+            return previsto
+        if previsto - timedelta(days=2) < e <= agora:
+            return e.astimezone(relogio.tz)
+    return previsto
+
+
+def dias_desde_aviso(aviso: datetime, relogio: Relogio) -> int:
+    """Quantos dias ler no Diário para cobrir tudo desde o último aviso, sem buraco: o Diário é consultado por
+    data, então lê desde a véspera do aviso (publicação com data do dia anterior que apareceu depois dele)."""
+    dias = (relogio.hoje() - aviso.date()).days + 2
+    return max(2, min(dias, 31))
+
+
 def ultimas_24h(conn: sqlite3.Connection, relogio: Relogio, perfil_id: int) -> dict[str, Any]:
     """Resumo das últimas 24 horas, calculado na hora (não fica gravado): o que saiu ontem e hoje e o que foi
-    encontrado nas últimas 24 horas (com data dos últimos 7 dias)."""
+    encontrado nas últimas 24 horas ou desde o último aviso, o que for mais longe (com data dos últimos 7 dias)."""
     agora = relogio.agora()
     hoje = agora.date()
+    perfil = repo.obter_perfil(conn, perfil_id) or {}
+    aviso = ultimo_aviso(perfil, relogio)
+    desde = min(agora - timedelta(hours=24), aviso)
     ids = repo.ids_ultimas_24h(
         conn, perfil_id,
-        (hoje - timedelta(days=1)).isoformat(),
-        (agora - timedelta(hours=24)).isoformat(),
+        min(hoje - timedelta(days=1), desde.date()).isoformat(),
+        desde.isoformat(),
         (hoje - timedelta(days=7)).isoformat(),
     )
     pubs = repo.publicacoes_por_ids(conn, perfil_id, ids)
@@ -79,6 +109,8 @@ def ultimas_24h(conn: sqlite3.Connection, relogio: Relogio, perfil_id: int) -> d
         "gerado_em": agora.isoformat(),
         "enviado_email_em": None,
         "ultimas_24h": True,
+        "atualizado_em": perfil.get("ultima_sincronizacao"),
+        "ultimo_aviso": aviso.isoformat(),
         "publicacoes": pubs,
     }
 
@@ -86,8 +118,14 @@ def ultimas_24h(conn: sqlite3.Connection, relogio: Relogio, perfil_id: int) -> d
 def ultimas_24h_de_varios(conn: sqlite3.Connection, relogio: Relogio, perfis: list[int]) -> dict[str, Any]:
     """Últimas 24h de vários advogados juntas (o primeiro manda quando a publicação é de mais de um)."""
     vistos: dict[int, dict[str, Any]] = {}
+    atualizados: list[str] = []
+    avisos: list[str] = []
     for pid in perfis:
-        for p in ultimas_24h(conn, relogio, pid)["publicacoes"]:
+        r = ultimas_24h(conn, relogio, pid)
+        if r["atualizado_em"]:
+            atualizados.append(r["atualizado_em"])
+        avisos.append(r["ultimo_aviso"])
+        for p in r["publicacoes"]:
             if p["id"] not in vistos:
                 vistos[p["id"]] = {**p, "perfil_id": pid}
     pubs = sorted(vistos.values(), key=lambda p: (p["data_disponibilizacao"], p["id"]), reverse=True)
@@ -99,6 +137,9 @@ def ultimas_24h_de_varios(conn: sqlite3.Connection, relogio: Relogio, perfis: li
         "gerado_em": relogio.agora().isoformat(),
         "enviado_email_em": None,
         "ultimas_24h": True,
+        # a leitura mais antiga entre os advogados (quem estiver mais atrasado manda)
+        "atualizado_em": min(atualizados, key=datetime.fromisoformat) if len(atualizados) == len(perfis) else None,
+        "ultimo_aviso": min(avisos, key=datetime.fromisoformat) if avisos else None,
         "todos_meus": True,
         "publicacoes": pubs,
     }

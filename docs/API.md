@@ -731,3 +731,18 @@ estaduais da UF do tribunal (TJxx, TRExx, TRTs de um estado só, ou TR do númer
 Páscoa; MA 28/7; MS 11/10; PA 15/8; PB 5/8; PE 6/3, 24/6; PI 13/3, 19/10; RJ 23/4; RN 3/10; RS 20/9; RO 4/1, 18/6;
 RR 5/10; SE 8/7; SP 9/7; TO 8/9, 5/10. Feriados municipais, pontos facultativos e suspensões do tribunal não entram:
 a pessoa corrige a data final (v1.6).
+
+## Atualizar desde o último aviso
+
+- `POST /api/perfis/{id}/sincronizar?desde_aviso=true`: lê no Diário tudo o que saiu desde o último aviso diário até
+  agora, sem buraco entre os dois (ignora `dias`). Último aviso = o último e-mail enviado (`ultimo_email_em`) ou, se não
+  houver um dos últimos dois dias, o último `resumo_hora` que já passou. Como o Diário é consultado por data, lê desde
+  a véspera do aviso até hoje (2 a 31 dias). A resposta traz também `desde_aviso` (o aviso usado) e `atualizado_em`
+  (a hora desta leitura, igual a `Perfil.ultima_sincronizacao`).
+- `GET .../resumo?ultimas_24h=true` ganha `atualizado_em` (última leitura do Diário; com `todos_meus`, a mais antiga
+  entre os advogados, ou `null` se algum nunca foi lido) e `ultimo_aviso`. A lista passa a incluir também o que foi
+  encontrado desde o último aviso quando ele foi há mais de 24 horas.
+- No app, Novidades (Últimas 24h) tem o botão "Atualizar" ao lado da data e a linha "Atualizado às HH:MM. Atualizar lê
+  o Diário desde o último aviso (ontem às 07:00)." O botão e arrastar para baixo usam `desde_aviso=true` (com
+  "Todos", para cada advogado). A leitura automática ao abrir o app continua com 3 dias.
+

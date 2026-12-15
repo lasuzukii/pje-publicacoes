@@ -126,9 +126,16 @@ def apagar(perfil_id: int, conn=Depends(get_conn), estado=Depends(get_estado), a
 
 
 @router.post("/{perfil_id}/sincronizar")
-def sincronizar(perfil_id: int, dias: int = Query(30, ge=1, le=90), conn=Depends(get_conn), estado=Depends(get_estado)):
+def sincronizar(perfil_id: int, dias: int = Query(30, ge=1, le=90), desde_aviso: bool = False,
+                conn=Depends(get_conn), estado=Depends(get_estado)):
     perfil = perfil_ou_404(conn, perfil_id)
-    return sincronizar_perfil(conn, estado.cliente, estado.relogio, perfil, dias)
+    if not desde_aviso:
+        return sincronizar_perfil(conn, estado.cliente, estado.relogio, perfil, dias)
+    # botão de atualizar: lê tudo o que saiu desde o último aviso diário até agora (ignora `dias`)
+    aviso = resumo_srv.ultimo_aviso(perfil, estado.relogio)
+    r = sincronizar_perfil(conn, estado.cliente, estado.relogio, perfil,
+                           resumo_srv.dias_desde_aviso(aviso, estado.relogio))
+    return {**r, "desde_aviso": aviso.isoformat(), "atualizado_em": perfil_ou_404(conn, perfil_id)["ultima_sincronizacao"]}
 
 
 @router.get("/{perfil_id}/resumo")

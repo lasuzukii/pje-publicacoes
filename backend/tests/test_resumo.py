@@ -352,3 +352,37 @@ def test_data_final_do_prazo_editavel(client, perfil):
     assert client.patch(f"{base}/{pub['id']}", json={"prazo_data": "x"}).status_code == 422
     r = client.patch(f"{base}/{pub['id']}", json={"prazo_data": None})
     assert r.json()["prazo"]["data"] == calculada and r.json()["prazo"]["editada"] is False
+
+
+def test_atualizar_le_desde_o_ultimo_aviso(client, perfil, relogio):
+    pid = perfil["id"]
+    # sem e-mail: o último aviso é o último horário do resumo que já passou (hoje, 07:00)
+    r = client.post(f"/api/perfis/{pid}/sincronizar", params={"desde_aviso": True}).json()
+    assert r["desde_aviso"] == "2026-12-10T07:00:00-03:00"
+    assert r["inicio"] == "2026-12-09" and r["fim"] == "2026-12-10"  # desde a véspera do aviso: sem buraco
+    assert r["atualizado_em"] == "2026-12-10T09:00:00-03:00"
+    # antes do horário de hoje, com o e-mail de ontem enviado às 07:05: lê desde ele
+    with conectar(client.app.state.config.db_path) as conn:
+        conn.execute("UPDATE perfis SET ultimo_email_em=? WHERE id=?", ("2026-12-09T07:05:00-03:00", pid))
+        conn.commit()
+    relogio.momento = datetime(2026, 12, 10, 6, 30, tzinfo=relogio.tz)
+    r = client.post(f"/api/perfis/{pid}/sincronizar", params={"desde_aviso": True}).json()
+    assert r["desde_aviso"] == "2026-12-09T07:05:00-03:00" and r["inicio"] == "2026-12-08"
+    res = client.get(f"/api/perfis/{pid}/resumo", params={"ultimas_24h": True}).json()
+    assert res["atualizado_em"] == "2026-12-10T06:30:00-03:00"
+    assert res["ultimo_aviso"] == "2026-12-09T07:05:00-03:00"
+
+
+def test_novidades_vao_ate_o_ultimo_aviso(client, perfil, relogio):
+    """Mais de 24 horas desde o aviso: o que foi encontrado logo depois dele continua em Novidades."""
+    pid = perfil["id"]
+    with conectar(client.app.state.config.db_path) as conn:
+        conn.execute("UPDATE perfis SET ultimo_email_em=?, resumo_hora='07:00' WHERE id=?",
+                     ("2026-12-09T07:00:00-03:00", pid))
+        conn.execute("UPDATE perfil_publicacao SET encontrada_em=? WHERE perfil_id=? AND publicacao_id=900003",
+                     ("2026-12-09T07:30:00-03:00", pid))
+        conn.execute("UPDATE publicacoes SET data_disponibilizacao='2026-12-07' WHERE id=900003")
+        conn.commit()
+    relogio.momento = datetime(2026, 12, 10, 8, 0, tzinfo=relogio.tz)  # o aviso de hoje (07:00) não saiu ainda
+    ids = [p["id"] for p in client.get(f"/api/perfis/{pid}/resumo", params={"ultimas_24h": True}).json()["publicacoes"]]
+    assert 900003 in ids

@@ -38,6 +38,8 @@ class Resumo {
     this.novas = 0,
     this.geradoEm,
     this.enviadoEmailEm,
+    this.atualizadoEm,
+    this.ultimoAviso,
     this.publicacoes = const [],
   });
 
@@ -47,6 +49,14 @@ class Resumo {
   final int novas;
   final DateTime? geradoEm;
   final DateTime? enviadoEmailEm;
+
+  /// Últimas 24h: quando o Diário foi lido pela última vez para este
+  /// advogado (com "Todos", a leitura mais antiga entre eles).
+  final DateTime? atualizadoEm;
+
+  /// Últimas 24h: quando saiu o último aviso diário (o botão de atualizar
+  /// lê tudo o que saiu desde ele).
+  final DateTime? ultimoAviso;
   final List<Publicacao> publicacoes;
 
   Map<String, dynamic> toJson() => {
@@ -56,6 +66,8 @@ class Resumo {
         'novas': novas,
         'gerado_em': geradoEm?.toIso8601String(),
         'enviado_email_em': enviadoEmailEm?.toIso8601String(),
+        'atualizado_em': atualizadoEm?.toIso8601String(),
+        'ultimo_aviso': ultimoAviso?.toIso8601String(),
         'publicacoes': [for (final p in publicacoes) p.toJson()],
       };
 
@@ -68,6 +80,8 @@ class Resumo {
       novas: pubs.where((p) => !p.lida).length,
       geradoEm: geradoEm,
       enviadoEmailEm: enviadoEmailEm,
+      atualizadoEm: atualizadoEm,
+      ultimoAviso: ultimoAviso,
       publicacoes: pubs,
     );
   }
@@ -79,6 +93,8 @@ class Resumo {
         novas: j['novas'] as int? ?? 0,
         geradoEm: lerDataHora(j['gerado_em']),
         enviadoEmailEm: lerDataHora(j['enviado_email_em']),
+        atualizadoEm: lerDataHora(j['atualizado_em']),
+        ultimoAviso: lerDataHora(j['ultimo_aviso']),
         publicacoes: [
           for (final p in (j['publicacoes'] as List? ?? const []))
             Publicacao.fromJson(p as Map<String, dynamic>)
@@ -88,17 +104,25 @@ class Resumo {
 
 class Sincronizacao {
   const Sincronizacao(
-      {this.encontradas = 0, this.novas = 0, this.inicio, this.fim});
+      {this.encontradas = 0,
+      this.novas = 0,
+      this.inicio,
+      this.fim,
+      this.atualizadoEm});
   final int encontradas;
   final int novas;
   final DateTime? inicio;
   final DateTime? fim;
+
+  /// Com `desdeAviso`: a hora desta leitura do Diário.
+  final DateTime? atualizadoEm;
 
   factory Sincronizacao.fromJson(Map<String, dynamic> j) => Sincronizacao(
         encontradas: j['encontradas'] as int? ?? 0,
         novas: j['novas'] as int? ?? 0,
         inicio: j['inicio'] is String ? lerDataApi(j['inicio'] as String) : null,
         fim: j['fim'] is String ? lerDataApi(j['fim'] as String) : null,
+        atualizadoEm: lerDataHora(j['atualizado_em']),
       );
 
   String get descricao => novas == 0
