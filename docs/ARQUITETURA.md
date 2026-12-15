@@ -77,7 +77,7 @@ lib/
     constantes.dart             # nome do app, servidor padrão, UFs, tribunais, larguras de layout
     armazenamento_local.dart    # chave/valor no aparelho (Hive); em memória nos testes
     formatos.dart  texto.dart   # datas em português, acentos, máscara CNJ
-    prazo_para.dart             # para quem é o prazo: papel da parte e provável cliente (só dados do Diário)
+    prazo_para.dart             # para quem é o prazo: quem o texto manda agir, papel da parte, provável cliente
     contagem_prazo.dart         # data final do prazo pelo tipo de processo (mesma regra de app/services/prazos.py)
     tema.dart                   # Material 3, claro e escuro
   data/

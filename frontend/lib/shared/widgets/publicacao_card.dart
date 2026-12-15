@@ -411,6 +411,29 @@ class _ParaQuemCartaoState extends State<ParaQuemCartao> {
       fontWeight: FontWeight.w600,
     );
     final escondidas = info.escondidas;
+    if (info.indefinido) {
+      // Sem saber de quem é: diz isso e deixa ver quem o Diário intimou.
+      return Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 6,
+        children: [
+          Text(
+            _aberto
+                ? 'Intimadas: ${info.todas}'
+                : 'Para: ${PrazoPara.textoIndefinido}',
+            key: const Key('cartao-prazo-para'),
+            style: estilo,
+          ),
+          _botao(
+            tema,
+            _aberto ? 'ver menos' : 'ver as ${info.partes.length} intimadas',
+            _aberto
+                ? 'Ver menos'
+                : 'Ver as ${info.partes.length} partes intimadas',
+          ),
+        ],
+      );
+    }
     if (escondidas == 0) {
       return Text(
         'Para: ${info.resumo}',
@@ -430,29 +453,33 @@ class _ParaQuemCartaoState extends State<ParaQuemCartao> {
           key: const Key('cartao-prazo-para'),
           style: estilo,
         ),
-        Semantics(
-          button: true,
-          label: _aberto
-              ? 'Ver menos'
-              : 'Ver todas as ${info.partes.length} partes',
-          excludeSemantics: true,
-          child: InkWell(
-            key: const Key('cartao-prazo-para-mais'),
-            borderRadius: BorderRadius.circular(8),
-            onTap: () => setState(() => _aberto = !_aberto),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Text(
-                _aberto ? 'ver menos' : '+$escondidas',
-                style: tema.textTheme.labelLarge?.copyWith(
-                  color: tema.colorScheme.primary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
+        _botao(
+          tema,
+          _aberto ? 'ver menos' : '+$escondidas',
+          _aberto ? 'Ver menos' : 'Ver todas as ${info.partes.length} partes',
         ),
       ],
     );
   }
+
+  Widget _botao(ThemeData tema, String texto, String rotulo) => Semantics(
+    button: true,
+    label: rotulo,
+    excludeSemantics: true,
+    child: InkWell(
+      key: const Key('cartao-prazo-para-mais'),
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => setState(() => _aberto = !_aberto),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Text(
+          texto,
+          style: tema.textTheme.labelLarge?.copyWith(
+            color: tema.colorScheme.primary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    ),
+  );
 }

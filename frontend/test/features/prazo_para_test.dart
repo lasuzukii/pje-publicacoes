@@ -92,4 +92,47 @@ void maisDeTres() {
     expect(find.text('Para: Ana (autor)'), findsOneWidget);
     expect(find.byKey(const Key('cartao-prazo-para-mais')), findsNothing);
   });
+
+  testWidgets('sem saber de quem é: diz isso e mostra as intimadas ao tocar', (
+    tester,
+  ) async {
+    const info = PrazoPara(
+      origem: OrigemPara.indefinido,
+      partes: [
+        ParteIntimada(nome: 'Ana', polo: 'A', papel: 'Autor'),
+        ParteIntimada(nome: 'Banco X', polo: 'P', papel: 'Réu'),
+      ],
+    );
+    await _montar(tester, const ParaQuemCartao(info));
+    expect(
+      find.text('Para: o texto não diz qual parte deve agir'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('ver as 2 intimadas'));
+    await tester.pump();
+    expect(find.text('Intimadas: Ana (autor), Banco X (réu)'), findsOneWidget);
+
+    await _montar(tester, const PrazoParaPainel(info));
+    expect(find.text('Não dá para saber pelo texto'), findsOneWidget);
+    expect(find.text('Banco X'), findsOneWidget);
+  });
+
+  testWidgets('detalhe mostra o trecho do texto que diz quem age', (
+    tester,
+  ) async {
+    await _montar(
+      tester,
+      const PrazoParaPainel(
+        PrazoPara(
+          origem: OrigemPara.texto,
+          trecho: 'Manifeste-se a ré em 5 dias',
+          partes: [ParteIntimada(nome: 'Banco X', polo: 'P', papel: 'Réu')],
+        ),
+      ),
+    );
+    expect(
+      find.text('Pelo texto: “Manifeste-se a ré em 5 dias”.'),
+      findsOneWidget,
+    );
+  });
 }
