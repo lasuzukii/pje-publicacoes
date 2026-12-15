@@ -352,7 +352,9 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
   }
 
   /// Pode definir e confirmar o prazo: a publicação está no perfil.
-  bool get _podeMudarPrazo => _perfilId != null && _p.salva;
+  /// Também pela publicação de um colega do escritório: o prazo é de todos.
+  bool get _podeMudarPrazo =>
+      _perfilId != null && (_p.salva || _p.perfisEscritorio.isNotEmpty);
 
   Future<void> _abrirCalendario(PrazoPublicacao pr, String? meuId) =>
       mostrarCalendarioDoPrazo(
@@ -708,41 +710,64 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                               if (prazoDe(p) case final pr?
                                   when !pr.audiencia) ...[
                                 const SizedBox(height: 2),
-                                Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        pr.editada
-                                            ? 'Vence em ${dataCurta(pr.data)} '
-                                                  '(definido por '
-                                                  '${quemFez(pr.definidoPor, meuId)}).'
-                                            : pr.estimada && !pr.confirmado
-                                            ? 'Vence por volta de '
-                                                  '${dataCurta(pr.data)}'
-                                                  '${pr.emDobro ? ' (prazo em dobro)' : ''}.'
-                                            : 'Vence em ${dataCurta(pr.data)}'
-                                                  '${pr.emDobro ? ' (prazo em dobro)' : ''}.',
-                                        key: const Key('detalhe-prazo-data'),
-                                        style: tema.textTheme.bodyMedium
-                                            ?.copyWith(color: Colors.white),
+                                _ComHistorico(
+                                  historico: historicoDoPrazo(pr, meuId),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              pr.editada
+                                                  ? 'Vence em ${dataCurta(pr.data)} '
+                                                        '(definido por '
+                                                        '${quemFez(pr.definidoPor, meuId)}).'
+                                                  : pr.estimada &&
+                                                        !pr.confirmado
+                                                  ? 'Vence por volta de '
+                                                        '${dataCurta(pr.data)}'
+                                                        '${pr.emDobro ? ' (prazo em dobro)' : ''}.'
+                                                  : 'Vence em ${dataCurta(pr.data)}'
+                                                        '${pr.emDobro ? ' (prazo em dobro)' : ''}.',
+                                              key: const Key(
+                                                'detalhe-prazo-data',
+                                              ),
+                                              style: tema.textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                    color: Colors.white,
+                                                  ),
+                                            ),
+                                          ),
+                                          if (pr.confirmado) ...[
+                                            const SizedBox(width: 6),
+                                            BolinhaConfirmado(
+                                              tamanho: 12,
+                                              mensagem: historicoDoPrazo(
+                                                pr,
+                                                meuId,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
                                       ),
-                                    ),
-                                    if (pr.confirmado) ...[
-                                      const SizedBox(width: 6),
-                                      const BolinhaConfirmado(tamanho: 12),
+                                      if (pr.confirmado)
+                                        Text(
+                                          'Confirmado por '
+                                          '${quemFez(pr.confirmadoPor, meuId)}.',
+                                          key: const Key(
+                                            'detalhe-prazo-confirmado',
+                                          ),
+                                          style: tema.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
                                     ],
-                                  ],
-                                ),
-                                if (pr.confirmado)
-                                  Text(
-                                    'Confirmado por '
-                                    '${quemFez(pr.confirmadoPor, meuId)}.',
-                                    key: const Key('detalhe-prazo-confirmado'),
-                                    style: tema.textTheme.bodySmall?.copyWith(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w700,
-                                    ),
                                   ),
+                                ),
                                 const SizedBox(height: 4),
                                 _ComoContei(
                                   aoTocar: () => _abrirCalendario(pr, meuId),
@@ -1079,4 +1104,21 @@ class _ComoContei extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Mostra quem definiu/confirmou o prazo e quando, ao passar o mouse ou
+/// segurar o dedo.
+class _ComHistorico extends StatelessWidget {
+  const _ComHistorico({required this.historico, required this.child});
+  final String historico;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => historico.isEmpty
+      ? child
+      : Tooltip(
+          key: const Key('detalhe-prazo-historico'),
+          message: historico,
+          child: child,
+        );
 }

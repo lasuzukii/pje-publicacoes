@@ -359,11 +359,14 @@ class _CalendarioDoPrazoState extends State<CalendarioDoPrazo> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text('Como contei', style: tema.textTheme.titleLarge),
-                        Text(
-                          subtitulo,
-                          key: const Key('calendario-prazo-subtitulo'),
-                          style: tema.textTheme.bodyMedium?.copyWith(
-                            color: c.onSurfaceVariant,
+                        Tooltip(
+                          message: historicoDoPrazo(_prazo, widget.meuId),
+                          child: Text(
+                            subtitulo,
+                            key: const Key('calendario-prazo-subtitulo'),
+                            style: tema.textTheme.bodyMedium?.copyWith(
+                              color: c.onSurfaceVariant,
+                            ),
                           ),
                         ),
                         if (_prazo.confirmado)
@@ -371,7 +374,13 @@ class _CalendarioDoPrazoState extends State<CalendarioDoPrazo> {
                             padding: const EdgeInsets.only(top: 2),
                             child: Row(
                               children: [
-                                BolinhaConfirmado(contorno: c.surface),
+                                BolinhaConfirmado(
+                                  contorno: c.surface,
+                                  mensagem: historicoDoPrazo(
+                                    _prazo,
+                                    widget.meuId,
+                                  ),
+                                ),
                                 const SizedBox(width: 6),
                                 Flexible(
                                   child: Text(

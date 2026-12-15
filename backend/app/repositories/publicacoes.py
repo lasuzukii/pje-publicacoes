@@ -83,7 +83,8 @@ def vincular(conn: sqlite3.Connection, perfil_id: int, ids: Iterable[int], agora
 _PUB_SQL = """
 SELECT pub.*, COALESCE(pp.lida, 0) AS lida, COALESCE(pp.favorita, 0) AS favorita, COALESCE(pp.nota, '') AS nota,
        CASE WHEN pp.perfil_id IS NULL THEN 0 ELSE 1 END AS salva, pp.encontrada_em,
-       pp.prazo_data_editada, pp.prazo_definido_por, pp.prazo_definido_nome, pp.prazo_confirmado_data,
+       pp.prazo_data_editada, pp.prazo_definido_por, pp.prazo_definido_nome, pp.prazo_definido_em,
+       pp.prazo_confirmado_data,
        pp.prazo_confirmado_por, pp.prazo_confirmado_nome, pp.prazo_confirmado_em,
        (SELECT group_concat(pasta_id) FROM (SELECT pasta_id FROM pasta_publicacao x
           WHERE x.publicacao_id = pub.id AND x.perfil_id = :perfil ORDER BY pasta_id)) AS pastas_csv
@@ -145,6 +146,7 @@ def _quem_definiu_e_confirmou(d: dict[str, Any]) -> dict[str, Any]:
     confirmado = bool(data) and d.get("prazo_confirmado_data") == data
     return {
         "definido_por": _pessoa(d.get("prazo_definido_por"), d.get("prazo_definido_nome")) if editada else None,
+        "definido_em": d.get("prazo_definido_em") if editada else None,
         "confirmado": confirmado,
         "confirmado_por": _pessoa(d.get("prazo_confirmado_por"), d.get("prazo_confirmado_nome"))
         if confirmado else None,
@@ -183,11 +185,53 @@ def _com_anexos(conn: sqlite3.Connection, perfil_id: int, itens: list[dict[str, 
     ):
         donos.setdefault(r[0], []).append(r[1])
     anotacoes = anotacoes_de(conn, perfis, ids)
+    compartilhado = _prazo_do_escritorio(conn, perfil_id, [i["id"] for i in itens if i.get("prazo")], perfis)
     for i in itens:
+        if (pr := i.get("prazo")) and (estado := compartilhado.get(i["id"])) is not None:
+            _aplicar_prazo(pr, estado)
         i["anexos"] = por_pub.get(i["id"], [])
         i["anotacoes"] = anotacoes.get(i["id"], [])
         i["perfis_escritorio"] = donos.get(i["id"], [])
     return itens
+
+
+_COLUNAS_PRAZO = ("prazo_data_editada", "prazo_definido_por", "prazo_definido_nome", "prazo_definido_em",
+                  "prazo_confirmado_data", "prazo_confirmado_por", "prazo_confirmado_nome", "prazo_confirmado_em")
+
+
+def _prazo_do_escritorio(conn: sqlite3.Connection, perfil_id: int, pub_ids: list[int],
+                         perfis: list[int] | None = None) -> dict[int, dict[str, Any]]:
+    """Prazo definido/confirmado de cada publicação, o mesmo para todo o escritório: a ação mais recente de
+    qualquer advogado dele (a própria linha primeiro no empate)."""
+    if not pub_ids:
+        return {}
+    perfis = perfis or perfis_do_escritorio(conn, perfil_id)
+    ordem = {p: n for n, p in enumerate(perfis)}
+    melhor: dict[int, tuple[tuple[str, int], dict[str, Any]]] = {}
+    for r in conn.execute(
+        f"SELECT publicacao_id, perfil_id, {', '.join(_COLUNAS_PRAZO)} FROM perfil_publicacao"
+        f" WHERE perfil_id IN ({','.join('?' * len(perfis))}) AND publicacao_id IN ({','.join('?' * len(pub_ids))})",
+        (*perfis, *pub_ids),
+    ):
+        d = dict(r)
+        quando = max(d["prazo_definido_em"] or "", d["prazo_confirmado_em"] or "")
+        chave = (quando, -ordem.get(d["perfil_id"], 99))
+        if d["publicacao_id"] not in melhor or chave > melhor[d["publicacao_id"]][0]:
+            melhor[d["publicacao_id"]] = (chave, d)
+    return {pub: d for pub, (_, d) in melhor.items()}
+
+
+def _aplicar_prazo(pr: dict[str, Any], estado: dict[str, Any]) -> None:
+    """Põe no `prazo` já montado a data definida e a confirmação compartilhadas no escritório."""
+    if pr.get("tipo") != "prazo":
+        return
+    calculada = pr.get("data_calculada")
+    editada = estado.get("prazo_data_editada")
+    pr["data"] = editada or calculada
+    pr["editada"] = bool(editada)
+    if editada:
+        pr["estimada"] = False
+    pr.update(_quem_definiu_e_confirmou({**estado, "prazo_data": calculada}))
 
 
 def anotar_salvas(conn: sqlite3.Connection, perfil_id: int | None, itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -383,6 +427,7 @@ def atualizar_marcas(conn: sqlite3.Connection, perfil_id: int, pub_id: int, muda
         campos["prazo_data_editada"] = nova
         campos["prazo_definido_por"] = quem.get("id") if nova else None
         campos["prazo_definido_nome"] = quem.get("nome") if nova else None
+        campos["prazo_definido_em"] = mudancas.get("agora") if nova else None
         if "prazo_confirmado" not in mudancas:  # data nova: a confirmação anterior não vale mais
             mudancas = {**mudancas, "prazo_confirmado": False}
     if "prazo_confirmado" in mudancas:
@@ -391,9 +436,7 @@ def atualizar_marcas(conn: sqlite3.Connection, perfil_id: int, pub_id: int, muda
             if "prazo_data_editada" in campos:
                 data = campos["prazo_data_editada"]
             else:
-                row = conn.execute("SELECT prazo_data_editada FROM perfil_publicacao WHERE perfil_id=? "
-                                   "AND publicacao_id=?", (perfil_id, pub_id)).fetchone()
-                data = row["prazo_data_editada"] if row else None
+                data = _prazo_do_escritorio(conn, perfil_id, [pub_id]).get(pub_id, {}).get("prazo_data_editada")
             if not data:
                 row = conn.execute("SELECT prazo_data FROM publicacoes WHERE id=?", (pub_id,)).fetchone()
                 data = row["prazo_data"] if row else None
@@ -411,10 +454,21 @@ def atualizar_marcas(conn: sqlite3.Connection, perfil_id: int, pub_id: int, muda
         f"UPDATE perfil_publicacao SET {sets} WHERE perfil_id=:perfil AND publicacao_id=:pub",
         {**valores, "perfil": perfil_id, "pub": pub_id},
     )
+    mudou = cur.rowcount > 0
+    prazo = {k: v for k, v in valores.items() if k.startswith("prazo_")}
+    if prazo:  # prazo definido/confirmado vale para todo o escritório (também pela publicação da colega)
+        colegas = [x for x in perfis_do_escritorio(conn, perfil_id) if x != perfil_id]
+        if colegas:
+            sets_prazo = ", ".join(f"{k}=:{k}" for k in prazo)
+            mudou = conn.execute(
+                f"UPDATE perfil_publicacao SET {sets_prazo} WHERE publicacao_id=:pub"
+                f" AND perfil_id IN ({','.join(str(int(x)) for x in colegas)})",
+                {**prazo, "pub": pub_id},
+            ).rowcount > 0 or mudou
     if campos.get("favorita") is False:  # deixou de ser "Salva": sai de todas as pastas
         conn.execute("DELETE FROM pasta_publicacao WHERE perfil_id=? AND publicacao_id=?", (perfil_id, pub_id))
     conn.commit()
-    return cur.rowcount > 0
+    return mudou
 
 
 def marcar_todas_lidas(conn: sqlite3.Connection, perfil_id: int, data: str | None) -> int:

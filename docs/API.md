@@ -738,18 +738,21 @@ a pessoa corrige a data final (v1.6).
 valendo (a data definida pela pessoa ou, sem ela, a calculada) foi conferido e está certo; `false` desfaz. Ausente
 mantém. Mudar `prazo_data` tira a confirmação, a não ser que `prazo_confirmado: true` venha no mesmo pedido (aí vale
 para a data nova). A confirmação guarda a data confirmada: se o servidor recalcular o prazo e a data mudar, ela deixa
-de valer sozinha. Tudo fica em `perfil_publicacao`, então quem vê o advogado (a própria pessoa e o escritório) vê o
-mesmo prazo definido e a mesma confirmação.
+de valer sozinha. **O prazo definido e a confirmação valem para todo o escritório**: o servidor grava em todas as
+`perfil_publicacao` da publicação dos advogados do escritório (os mesmos perfis das anotações, `perfis_do_escritorio`),
+e funciona também pela publicação de um colega aberta no próprio perfil (sem linha própria). Na leitura, vale a ação
+mais recente de qualquer advogado do escritório.
 
 O `prazo` (tipo "prazo") ganha:
 ```json
 "prazo": { "tipo": "prazo", "rotulo": "Prazo: 15 dias", "data": "2027-02-05", "estimada": false,
            "editada": true, "data_calculada": "2027-02-04",
-           "definido_por": { "id": "u_3", "nome": "Ana Lima" },
+           "definido_por": { "id": "u_3", "nome": "Ana Lima" }, "definido_em": "2026-12-15T01:00:00-03:00",
            "confirmado": true, "confirmado_por": { "id": "u_3", "nome": "Ana Lima" },
            "confirmado_em": "2026-12-15T01:02:03-03:00" }
 ```
-- `definido_por`: quem definiu a data (só com `editada`); `null` com a chave de administração (sem login).
+- `definido_por` e `definido_em`: quem definiu a data e quando (só com `editada`); `definido_por` é `null` com a chave
+  de administração (sem login).
 - `confirmado_por` e `confirmado_em`: `null` quando `confirmado` é `false`. `id` é o mesmo de `Conta.eu.id` e do autor
   das anotações.
 - O e-mail diário mostra "· ✓ confirmado" no selo do prazo.
@@ -762,4 +765,6 @@ O `prazo` (tipo "prazo") ganha:
 - Botão de check "Confirmar prazo" no detalhe e no calendário; confirmado, vira "Prazo confirmado · desfazer".
 - Prazo confirmado ganha uma **bolinha verde** onde o prazo aparece: selo do cartão (Últimas 24h, Buscar, Salvas,
   Processos, Clientes, Geral), detalhe, calendário e PDF; o "(aprox.)" some.
-- Definir e confirmar só valem para publicação do perfil (`salva`) e precisam de internet.
+- Passar o mouse (ou segurar o dedo) no prazo do detalhe, no calendário ou na bolinha mostra "Prazo definido por Ana
+  Lima em 15/12/2026 às 01:00" e "Confirmado por …".
+- Definir e confirmar valem para publicação do perfil (`salva`) ou de um colega do escritório, e precisam de internet.

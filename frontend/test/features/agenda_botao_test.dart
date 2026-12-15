@@ -90,6 +90,12 @@ void main() {
         contains('definido por você'),
       );
 
+      // segurar o dedo mostra quem definiu e quando
+      await tester.longPress(find.byKey(const Key('detalhe-prazo-data')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Prazo definido por você em'), findsWidgets);
+      await tester.pumpAndSettle(const Duration(seconds: 3));
+
       // confirmar: bolinha verde no detalhe e no cartão da lista
       await tocarVisivel(tester, find.byKey(const Key('prazo-confirmar')));
       expect(find.byKey(const Key('detalhe-prazo-confirmado')), findsOneWidget);

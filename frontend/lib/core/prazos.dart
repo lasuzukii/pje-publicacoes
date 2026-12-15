@@ -1,6 +1,7 @@
 import '../data/models/filtros.dart';
 import '../data/models/publicacao.dart';
 import 'contagem_prazo.dart';
+import 'formatos.dart';
 import 'texto.dart';
 
 export 'contagem_prazo.dart' show emRecesso, feriadosNacionais, tipoDoProcesso;
@@ -237,4 +238,21 @@ String quemFez(AutorAnotacao? quem, String? meuId) {
   if (meuId != null && quem.id == meuId) return 'você';
   if (meuId == null && quem.id.isEmpty) return 'você';
   return quem.nome.trim().split(RegExp(r'\s+')).first;
+}
+
+/// Quem definiu e quem confirmou o prazo, e quando (aparece ao passar o mouse
+/// ou segurar o dedo). Vazio se ninguém mexeu.
+String historicoDoPrazo(PrazoPublicacao pr, String? meuId) {
+  String nome(AutorAnotacao? q) {
+    final curto = quemFez(q, meuId);
+    return curto == 'você' ? 'você' : q!.nome.trim();
+  }
+
+  String quando(DateTime? d) => d == null ? '' : ' em ${dataHora(d)}';
+  return [
+    if (pr.editada)
+      'Prazo definido por ${nome(pr.definidoPor)}${quando(pr.definidoEm)}',
+    if (pr.confirmado)
+      'Confirmado por ${nome(pr.confirmadoPor)}${quando(pr.confirmadoEm)}',
+  ].join('\n');
 }

@@ -23,6 +23,7 @@ class _Vinculo {
   String nota = '';
   DateTime? prazoData;
   AutorAnotacao? prazoDefinidoPor;
+  DateTime? prazoDefinidoEm;
   DateTime? prazoConfirmadoData;
   AutorAnotacao? prazoConfirmadoPor;
   DateTime? prazoConfirmadoEm;
@@ -343,6 +344,7 @@ class FakePjeRepository implements PjeRepository {
           regra: pr.regra,
           emDobro: pr.emDobro,
           definidoPor: v.prazoData == null ? null : v.prazoDefinidoPor,
+          definidoEm: v.prazoData == null ? null : v.prazoDefinidoEm,
           confirmado: confirmado,
           confirmadoPor: confirmado ? v.prazoConfirmadoPor : null,
           confirmadoEm: confirmado ? v.prazoConfirmadoEm : null,
@@ -681,6 +683,7 @@ class FakePjeRepository implements PjeRepository {
     }
     v.prazoData = data;
     v.prazoDefinidoPor = data == null ? null : autor;
+    v.prazoDefinidoEm = data == null ? null : DateTime.now();
     v.prazoConfirmadoData = null; // data nova: a confirmação não vale mais
     return _comVinculo(pub, p);
   });

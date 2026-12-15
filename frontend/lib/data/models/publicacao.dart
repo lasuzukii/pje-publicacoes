@@ -178,6 +178,7 @@ class PrazoPublicacao {
     this.regra = '',
     this.emDobro = false,
     this.definidoPor,
+    this.definidoEm,
     this.confirmado = false,
     this.confirmadoPor,
     this.confirmadoEm,
@@ -204,6 +205,7 @@ class PrazoPublicacao {
   /// Quem definiu a data final no calendário (com [editada]). Nulo com
   /// [editada] = foi a própria pessoa sem login (ou servidor antigo).
   final AutorAnotacao? definidoPor;
+  final DateTime? definidoEm;
 
   /// Alguém conferiu e marcou que esta data está certa (bolinha verde).
   final bool confirmado;
@@ -226,6 +228,7 @@ class PrazoPublicacao {
     definidoPor: j['definido_por'] is Map<String, dynamic>
         ? AutorAnotacao.fromJson(j['definido_por'] as Map<String, dynamic>)
         : null,
+    definidoEm: lerDataHora(j['definido_em']),
     confirmado: j['confirmado'] as bool? ?? false,
     confirmadoPor: j['confirmado_por'] is Map<String, dynamic>
         ? AutorAnotacao.fromJson(j['confirmado_por'] as Map<String, dynamic>)
@@ -243,6 +246,7 @@ class PrazoPublicacao {
     if (!audiencia) 'regra': regra,
     if (!audiencia) 'em_dobro': emDobro,
     if (definidoPor case final q?) 'definido_por': q.toJson(),
+    if (definidoEm case final d?) 'definido_em': d.toIso8601String(),
     'confirmado': confirmado,
     if (confirmadoPor case final q?) 'confirmado_por': q.toJson(),
     if (confirmadoEm case final d?) 'confirmado_em': d.toIso8601String(),

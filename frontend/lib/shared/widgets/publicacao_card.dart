@@ -192,6 +192,15 @@ class PublicacaoCard extends StatelessWidget {
                           confirmado:
                               destaque.tipo != TipoDestaque.audiencia &&
                               (prazoDe(p)?.confirmado ?? false),
+                          historico: switch (prazoDe(p)) {
+                            final pr? => historicoDoPrazo(
+                              pr,
+                              context.select<SessaoController, String?>(
+                                (s) => s.conta?.eu.id,
+                              ),
+                            ),
+                            null => '',
+                          },
                         ),
                         if (paraInfo != null && paraQuem.isNotEmpty) ...[
                           const SizedBox(height: 4),
@@ -281,12 +290,16 @@ class SeloDestaque extends StatelessWidget {
     this.grande = false,
     this.texto,
     this.confirmado = false,
+    this.historico = '',
   });
   final Destaque destaque;
   final bool grande;
 
   /// Prazo conferido por alguém: mostra a bolinha verde.
   final bool confirmado;
+
+  /// Quem definiu/confirmou e quando (dica da bolinha).
+  final String historico;
 
   /// Troca o texto (ex.: "Prazo até 28/12 (aprox.)" nas listas).
   final String? texto;
@@ -319,7 +332,10 @@ class SeloDestaque extends StatelessWidget {
           Flexible(child: Text(texto ?? destaque.rotulo, style: estilo)),
           if (confirmado) ...[
             const SizedBox(width: 6),
-            BolinhaConfirmado(tamanho: grande ? 12 : 10),
+            BolinhaConfirmado(
+              tamanho: grande ? 12 : 10,
+              mensagem: historico.isEmpty ? null : historico,
+            ),
           ],
         ],
       ),
@@ -333,15 +349,23 @@ const corConfirmado = Color(0xFF1E9E4A);
 
 /// Bolinha verde: o prazo foi conferido e marcado como certo.
 class BolinhaConfirmado extends StatelessWidget {
-  const BolinhaConfirmado({super.key, this.tamanho = 10, this.contorno});
+  const BolinhaConfirmado({
+    super.key,
+    this.tamanho = 10,
+    this.contorno,
+    this.mensagem,
+  });
   final double tamanho;
+
+  /// Dica ao passar o mouse ou segurar o dedo (quem confirmou e quando).
+  final String? mensagem;
 
   /// Contorno (para aparecer sobre fundo colorido).
   final Color? contorno;
 
   @override
   Widget build(BuildContext context) => Tooltip(
-    message: 'Prazo confirmado',
+    message: mensagem ?? 'Prazo confirmado',
     child: Semantics(
       label: 'Prazo confirmado',
       child: Container(

@@ -142,7 +142,7 @@ publicacoes(id [id do PJe], data_disponibilizacao, tribunal, tipo_comunicacao, o
             texto_html, texto, destinatarios_json, advogados_json, criado_em)
 publicacoes_fts(texto, numero_processo, orgao, classe, tribunal)   -- índice de busca
 perfil_publicacao(perfil_id, publicacao_id, lida, favorita, nota, encontrada_em, prazo_data_editada,
-                  prazo_definido_por/nome, prazo_confirmado_data/por/nome/em)
+                  prazo_definido_por/nome/em, prazo_confirmado_data/por/nome/em)  -- prazo: igual no escritório
 escritorios(id, nome, tipo ['individual'|'escritorio'], criado_em)       -- perfis.escritorio_id aponta para cá
 usuarios(id, sub [Cognito], email, nome, foto_url, escritorio_id, papel ['dono'|'membro'], perfil_id, ...)
 convites(id, escritorio_id, email, codigo, criado_por, criado_em, aceito_em)
