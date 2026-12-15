@@ -22,17 +22,9 @@ void main() {
 
   setUp(() {
     offline = false;
-    servidor = FakePjeRepository(
-      hoje: hoje,
-      simularErro: (_) => offline ? semRede : null,
-    );
+    servidor = FakePjeRepository(hoje: hoje, simularErro: (_) => offline ? semRede : null);
     disco = ArmazenamentoMemoria();
-    cache = CachePjeRepository(
-      servidor,
-      disco,
-      espaco: 'http://srv',
-      agora: () => hoje,
-    );
+    cache = CachePjeRepository(servidor, disco, espaco: 'http://srv', agora: () => hoje);
   });
 
   test('sem rede usa perfis, resumo e publicações guardados', () async {
@@ -49,37 +41,20 @@ void main() {
     expect((await cache.resumo(1)).total, resumo.total);
 
     // Busca local com as mesmas regras (sem acento, todas as palavras).
-    final tutela = await cache.listarPublicacoes(
-      1,
-      const FiltroPublicacoes(q: 'TUTELA URGENCIA'),
-    );
+    final tutela = await cache.listarPublicacoes(1, const FiltroPublicacoes(q: 'TUTELA URGENCIA'));
     expect(tutela.itens, isNotEmpty);
-    expect(
-      tutela.itens.every((p) => p.texto.contains('tutela de urgência')),
-      isTrue,
-    );
+    expect(tutela.itens.every((p) => p.texto.contains('tutela de urgência')), isTrue);
   });
 
-  test(
-    'dados sobrevivem a reabrir o app (novo repositório, mesmo disco)',
-    () async {
-      await cache.listarPerfis();
-      await cache.preCarregar(1);
-      offline = true;
-      final reaberto = CachePjeRepository(
-        servidor,
-        disco,
-        espaco: 'http://srv',
-        agora: () => hoje,
-      );
-      expect((await reaberto.listarPerfis()).single.id, 1);
-      expect(
-        (await reaberto.listarPublicacoes(1, const FiltroPublicacoes())).itens,
-        isNotEmpty,
-      );
-      expect(reaberto.salvoEm, hoje);
-    },
-  );
+  test('dados sobrevivem a reabrir o app (novo repositório, mesmo disco)', () async {
+    await cache.listarPerfis();
+    await cache.preCarregar(1);
+    offline = true;
+    final reaberto = CachePjeRepository(servidor, disco, espaco: 'http://srv', agora: () => hoje);
+    expect((await reaberto.listarPerfis()).single.id, 1);
+    expect((await reaberto.listarPublicacoes(1, const FiltroPublicacoes())).itens, isNotEmpty);
+    expect(reaberto.salvoEm, hoje);
+  });
 
   test('outro servidor não enxerga o cache', () async {
     await cache.listarPerfis();
@@ -88,117 +63,61 @@ void main() {
     await expectLater(outro.listarPerfis(), throwsA(isA<ApiException>()));
   });
 
-  test(
-    'lida, salva e nota offline vão para a fila e são enviadas na volta',
-    () async {
-      await servidor.criarPasta(1, 'Cliente Silva');
-      await cache.preCarregar(1);
-      final alvo = (await cache.listarPublicacoes(
-        1,
-        const FiltroPublicacoes(somenteNaoLidas: true),
-      )).itens.first;
-      final pastas = await cache.listarPastas(1);
+  test('lida, salva e nota offline vão para a fila e são enviadas na volta', () async {
+    await servidor.criarPasta(1, 'Cliente Silva');
+    await cache.preCarregar(1);
+    final alvo = (await cache.listarPublicacoes(1, const FiltroPublicacoes(somenteNaoLidas: true))).itens.first;
+    final pastas = await cache.listarPastas(1);
 
-      offline = true;
-      final lida = await cache.atualizarPublicacao(
-        1,
-        alvo.id,
-        lida: true,
-        nota: 'ligar pro cliente',
-      );
-      expect(lida.lida, isTrue);
-      final salva = await cache.definirPastas(1, alvo.id, [pastas.first.id]);
-      expect(salva.favorita, isTrue);
-      expect(
-        cache.pendentes,
-        1,
-        reason: 'alterações da mesma publicação se juntam',
-      );
-      // No servidor ainda não mudou.
-      offline = false;
-      servidor.simularErro = (_) => semRede;
-      offline = true;
+    offline = true;
+    final lida = await cache.atualizarPublicacao(1, alvo.id, lida: true, nota: 'ligar pro cliente');
+    expect(lida.lida, isTrue);
+    final salva = await cache.definirPastas(1, alvo.id, [pastas.first.id]);
+    expect(salva.favorita, isTrue);
+    expect(cache.pendentes, 1, reason: 'alterações da mesma publicação se juntam');
+    // No servidor ainda não mudou.
+    offline = false;
+    servidor.simularErro = (_) => semRede;
+    offline = true;
 
-      offline = false;
-      servidor.simularErro = null;
-      expect(await cache.tentarReconectar(), isTrue);
-      expect(cache.pendentes, 0);
-      final noServidor = await servidor.obterPublicacao(1, alvo.id);
-      expect(noServidor.lida, isTrue);
-      expect(noServidor.nota, 'ligar pro cliente');
-      expect(noServidor.pastas, [pastas.first.id]);
-      expect(noServidor.favorita, isTrue);
-    },
-  );
+    offline = false;
+    servidor.simularErro = null;
+    expect(await cache.tentarReconectar(), isTrue);
+    expect(cache.pendentes, 0);
+    final noServidor = await servidor.obterPublicacao(1, alvo.id);
+    expect(noServidor.lida, isTrue);
+    expect(noServidor.nota, 'ligar pro cliente');
+    expect(noServidor.pastas, [pastas.first.id]);
+    expect(noServidor.favorita, isTrue);
+  });
 
-  test(
-    'busca ao vivo, sincronizar e criar pasta precisam de internet',
-    () async {
-      offline = true;
-      for (final f in [
-        () => cache.buscarNoPje(const FiltroBusca(nome: 'x')),
-        () => cache.sincronizar(1),
-        () => cache.criarPasta(1, 'Nova'),
-      ]) {
-        await expectLater(
-          f(),
-          throwsA(
-            isA<ApiException>().having(
-              (e) => e.codigo,
-              'codigo',
-              CodigosErro.semInternet,
-            ),
-          ),
-        );
-      }
-    },
-  );
+  test('busca ao vivo, sincronizar e criar pasta precisam de internet', () async {
+    offline = true;
+    for (final f in [
+      () => cache.buscarNoPje(const FiltroBusca(nome: 'x')),
+      () => cache.sincronizar(1),
+      () => cache.criarPasta(1, 'Nova'),
+    ]) {
+      await expectLater(f(), throwsA(isA<ApiException>()
+          .having((e) => e.codigo, 'codigo', CodigosErro.semInternet)));
+    }
+  });
 
   test('guarda só 60 dias, mais as salvas de qualquer data', () async {
     await salvarExemplos(servidor);
     await cache.preCarregar(1);
-    final todas = (await cache.listarPublicacoes(
-      1,
-      const FiltroPublicacoes(),
-      itensPorPagina: 100,
-    )).itens;
-    final salvasAntigas = todas
-        .where(
-          (p) =>
-              p.favorita &&
-              p.dataDisponibilizacao.isBefore(
-                hoje.subtract(const Duration(days: 20)),
-              ),
-        )
-        .toList();
+    final todas = (await cache.listarPublicacoes(1, const FiltroPublicacoes(), itensPorPagina: 100)).itens;
+    final salvasAntigas = todas.where((p) => p.favorita && p.dataDisponibilizacao.isBefore(hoje.subtract(const Duration(days: 20)))).toList();
     expect(salvasAntigas, isNotEmpty);
 
     // 70 dias depois: o que tem mais de 60 dias sai, menos as salvas.
     final depois = hoje.add(const Duration(days: 70));
-    final futuro = CachePjeRepository(
-      servidor,
-      disco,
-      espaco: 'http://srv',
-      agora: () => depois,
-    );
-    await futuro.atualizarPublicacao(
-      1,
-      todas.first.id,
-      lida: true,
-    ); // força regravar
+    final futuro = CachePjeRepository(servidor, disco, espaco: 'http://srv', agora: () => depois);
+    await futuro.atualizarPublicacao(1, todas.first.id, lida: true); // força regravar
     offline = true;
-    final restantes = (await futuro.listarPublicacoes(
-      1,
-      const FiltroPublicacoes(),
-      itensPorPagina: 100,
-    )).itens;
+    final restantes = (await futuro.listarPublicacoes(1, const FiltroPublicacoes(), itensPorPagina: 100)).itens;
     final limite = soData(depois).subtract(const Duration(days: 59));
-    expect(
-      restantes.every(
-        (p) => p.favorita || !p.dataDisponibilizacao.isBefore(limite),
-      ),
-      isTrue,
-    );
+    expect(restantes.every((p) => p.favorita || !p.dataDisponibilizacao.isBefore(limite)), isTrue);
     for (final s in salvasAntigas) {
       expect(restantes.map((p) => p.id), contains(s.id));
     }
