@@ -104,6 +104,7 @@ lib/
     shell/                      # navegação (barra inferior no celular, lateral no PC) + faixa offline
   shared/
     lista_paginada.dart         # estado de lista com "Carregar mais"
+    widgets/lista_com_busca.dart  # listas longas: 10 por vez, rolagem própria e busca a cada letra
     recarregar_ao_mudar.dart    # recarrega telas quando os dados mudam (sincronizar, trocar perfil)
     widgets/                    # cartão de publicação, estados vazio/erro/carregando, seletores, salvar em pastas
 test/

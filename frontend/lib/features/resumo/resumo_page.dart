@@ -17,6 +17,7 @@ import '../../data/models/respostas.dart';
 import '../../shared/painel_detalhe.dart';
 import '../../shared/recarregar_ao_mudar.dart';
 import '../../shared/widgets/estados.dart';
+import '../../shared/widgets/lista_com_busca.dart';
 import '../../shared/widgets/fala_estagiario.dart';
 import '../../shared/widgets/publicacao_card.dart';
 import '../../shared/widgets/salvar.dart';
@@ -295,27 +296,28 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
       return EstadoErro(erro: _erro!, aoTentarDeNovo: recarregar);
     }
     if (r == null) return const SizedBox.shrink();
-    final lista = RefreshIndicator(
-      key: const Key('resumo-atualizar'),
-      onRefresh: _atualizar,
-      child: LarguraLimitada(
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: 24),
-          children: [
-            _Cabecalho(
-              resumo: r,
-              outroDia: _data != null,
-              aoEscolherDia: _escolherDia,
-              lendoDiario: _lendoDiario,
-              aoAtualizar: _sessao.offline ? null : _sincronizar,
-              aoVoltarParaHoje: () {
-                _data = null;
-                recarregar();
-              },
-            ),
-            if (_carregando) const LinearProgressIndicator(),
-            if (r.publicacoes.isEmpty)
+    final cabecalho = _Cabecalho(
+      resumo: r,
+      outroDia: _data != null,
+      aoEscolherDia: _escolherDia,
+      lendoDiario: _lendoDiario,
+      aoAtualizar: _sessao.offline ? null : _sincronizar,
+      aoVoltarParaHoje: () {
+        _data = null;
+        recarregar();
+      },
+    );
+    if (r.publicacoes.isEmpty) {
+      return RefreshIndicator(
+        key: const Key('resumo-atualizar'),
+        onRefresh: _atualizar,
+        child: LarguraLimitada(
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: 24),
+            children: [
+              cabecalho,
+              if (_carregando) const LinearProgressIndicator(),
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: EstadoVazio(
@@ -331,9 +333,34 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
                       : 'Quando sair algo com seu nome ou OAB, eu separo '
                             'aqui. O resumo fica pronto toda manhã.',
                 ),
-              )
-            else
-              for (final p in r.publicacoes)
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    // O cabeçalho fica parado; a lista rola sozinha, 10 por vez, com a
+    // busca no topo. Em tela baixa (celular pequeno) o cabeçalho ocuparia
+    // quase tudo: aí ele rola junto com a lista e só a busca fica parada.
+    final topo = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [cabecalho, if (_carregando) const LinearProgressIndicator()],
+    );
+    return LayoutBuilder(
+      builder: (context, c) {
+        final baixa = c.maxHeight < 620;
+        return LarguraLimitada(
+          child: ListaComBusca<Publicacao>(
+            cabecalho: baixa ? topo : null,
+            chaveLista: const Key('resumo-lista'),
+            chaveCampo: const Key('busca-resumo'),
+            chaveAtualizar: const Key('resumo-atualizar'),
+            aoAtualizar: _atualizar,
+            dica: 'Buscar por processo, parte ou palavra',
+            topo: baixa ? null : topo,
+            itens: r.publicacoes,
+            textos: textosDaPublicacao,
+            construir: (_, p) =>
                 // Builder: o contexto do cartão fica dentro do painel ao lado,
                 // para o cartão aberto aparecer destacado no computador.
                 Builder(
@@ -354,11 +381,10 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
                     ),
                   ),
                 ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
-    return lista;
   }
 }
 

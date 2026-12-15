@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -8,6 +10,7 @@ import '../../data/models/respostas.dart';
 import '../../shared/lista_paginada.dart';
 import '../../shared/painel_detalhe.dart';
 import '../../shared/widgets/estados.dart';
+import '../../shared/widgets/lista_com_busca.dart';
 import '../../shared/widgets/lista_publicacoes.dart';
 import '../../shared/selecao.dart';
 import '../exportar/acoes_selecao.dart';
@@ -43,8 +46,34 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
 
   Future<Pagina> _buscar(int pagina) => _sessao.repo.listarPublicacoes(
     widget.perfilId ?? _sessao.perfil.id,
-    widget.filtro,
+    _filtro,
     pagina: pagina,
+  );
+
+  /// Campo do topo: pesquisa nesta lista (no servidor, em todas as
+  /// páginas) a cada letra, depois de uma pausa curta.
+  final _busca = TextEditingController();
+  String _q = '';
+  Timer? _espera;
+
+  FiltroPublicacoes get _filtro =>
+      _q.isEmpty ? widget.filtro : widget.filtro.copyWith(q: _q);
+
+  void _digitou(String texto) {
+    _espera?.cancel();
+    _espera = Timer(const Duration(milliseconds: 300), () {
+      final q = texto.trim();
+      if (!mounted || q == _q) return;
+      setState(() => _q = q);
+      _lista.carregar();
+    });
+  }
+
+  Widget _campo() => CampoBuscaLista(
+    key: const Key('busca-na-lista'),
+    controller: _busca,
+    dica: 'Buscar nesta lista: processo, parte ou palavra',
+    aoMudar: _digitou,
   );
 
   @override
@@ -55,6 +84,8 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
 
   @override
   void dispose() {
+    _espera?.cancel();
+    _busca.dispose();
     _lista.dispose();
     _selecao.dispose();
     super.dispose();
@@ -126,6 +157,24 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
             if (l.erro != null) {
               return EstadoErro(erro: l.erro!, aoTentarDeNovo: l.carregar);
             }
+            if (l.itens.isEmpty && _q.isNotEmpty) {
+              return LarguraLimitada(
+                child: Column(
+                  children: [
+                    _campo(),
+                    if (l.carregando) const LinearProgressIndicator(),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 32, 24, 16),
+                      child: Text(
+                        'Nada com "$_q" nesta lista, chefe.',
+                        key: const Key('lista-nada-na-busca'),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
             if (l.itens.isEmpty) {
               return const EstadoVazio(
                 icone: Icons.bookmark_border,
@@ -135,13 +184,24 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
                     'escolher a pasta.',
               );
             }
+            final campo = _q.isNotEmpty || l.total > itensParaBusca;
             return LarguraLimitada(
-              child: ListaPublicacoes(
-                selecao: _selecao,
-                lista: l,
-                aoTocar: (p) =>
-                    abrirDetalhe(context, p, aoAlterar: l.substituir),
-                aoSalvar: _mudou,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (campo) _campo(),
+                  if (l.carregando) const LinearProgressIndicator(),
+                  Expanded(
+                    child: ListaPublicacoes(
+                      reiniciar: _q,
+                      selecao: _selecao,
+                      lista: l,
+                      aoTocar: (p) =>
+                          abrirDetalhe(context, p, aoAlterar: l.substituir),
+                      aoSalvar: _mudou,
+                    ),
+                  ),
+                ],
               ),
             );
           },

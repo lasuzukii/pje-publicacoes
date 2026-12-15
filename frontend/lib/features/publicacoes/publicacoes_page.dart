@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -72,6 +74,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
 
   @override
   void dispose() {
+    _espera?.cancel();
     _busca.dispose();
     _lista.dispose();
     _selecao.dispose();
@@ -83,7 +86,20 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     _lista.carregar();
   }
 
-  void _pesquisar() => _aplicar(_filtro.copyWith(q: _busca.text.trim()));
+  void _pesquisar() {
+    _espera?.cancel();
+    _aplicar(_filtro.copyWith(q: _busca.text.trim()));
+  }
+
+  /// A cada letra digitada, pesquisa de novo (depois de uma pausa curta,
+  /// para não pedir ao servidor a cada tecla).
+  Timer? _espera;
+  void _digitou(String _) {
+    _espera?.cancel();
+    _espera = Timer(const Duration(milliseconds: 300), () {
+      if (mounted && _busca.text.trim() != _filtro.q) _pesquisar();
+    });
+  }
 
   Future<void> _abrirFiltrar() async {
     final s = _sessao;
@@ -256,6 +272,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
                   controller: _busca,
                   textInputAction: TextInputAction.search,
                   onSubmitted: (_) => _pesquisar(),
+                  onChanged: _digitou,
                   decoration: InputDecoration(
                     hintText: 'Texto, processo, parte ou anotação',
                     prefixIcon: const Icon(Icons.search),
@@ -359,6 +376,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
             child: ListaPublicacoes(
               selecao: _selecao,
               lista: l,
+              reiniciar: _filtro,
               // Garante a ordem mesmo com servidor antigo (que ignora `ordem`).
               ordenar: _filtro.ordem == OrdemPublicacoes.dataDesc
                   ? null
