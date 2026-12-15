@@ -510,7 +510,7 @@ class _BuscaPageState extends State<BuscaPage> {
         titulo: 'Pesquisa ao vivo no Diário oficial',
         texto:
             'Procuro por advogado, OAB, parte ou processo, mesmo o que não '
-            'é seu. O que você salvar fica guardado; o resto sai em 60 dias.',
+            'é seu. O que você salvar fica guardado; o resto sai depois de 60 dias.',
       );
     } else if (l.itens.isEmpty) {
       estado = const EstadoVazio(

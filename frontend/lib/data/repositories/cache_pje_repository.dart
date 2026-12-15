@@ -63,7 +63,7 @@ class CachePjeRepository extends ChangeNotifier
   final String _prefixo;
   final DateTime Function() _agora;
 
-  static const diasGuardados = 90;
+  static const diasGuardados = 60; // igual à limpeza do servidor
 
   bool _offline = false;
   DateTime? _salvoEm;

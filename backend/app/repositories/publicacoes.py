@@ -491,19 +491,39 @@ def publicacoes_por_ids(conn: sqlite3.Connection, perfil_id: int, ids: list[int]
     return _com_anexos(conn, perfil_id, [_pub(r) for r in conn.execute(sql, args)])
 
 
-def limpar_buscas_antigas(conn: sqlite3.Connection, antes_de: str) -> int:
-    """Apaga publicações que vieram só da busca ao vivo (não salvas em nenhum perfil) e já são antigas.
-    Ficam as de processos e clientes acompanhados por alguém.
+def soltar_antigas_do_perfil(conn: sqlite3.Connection, antes_de: str) -> int:
+    """Tira do perfil as publicações com `data_disponibilizacao` anterior a `antes_de` (AAAA-MM-DD) que o advogado
+    não guardou: fora de Salvas (favorita), sem nota, anotação nem anexo. Pastas só têm salvas, então não contam.
+    Devolve quantos vínculos saíram; a publicação em si sai depois em `limpar_buscas_antigas`."""
+    cur = conn.execute(
+        """DELETE FROM perfil_publicacao
+           WHERE favorita = 0 AND nota = ''
+             AND publicacao_id IN (SELECT id FROM publicacoes WHERE data_disponibilizacao < ?)
+             AND NOT EXISTS (SELECT 1 FROM anotacoes a WHERE a.perfil_id = perfil_publicacao.perfil_id
+                             AND a.publicacao_id = perfil_publicacao.publicacao_id)
+             AND NOT EXISTS (SELECT 1 FROM anexos x WHERE x.perfil_id = perfil_publicacao.perfil_id
+                             AND x.publicacao_id = perfil_publicacao.publicacao_id)
+             AND NOT EXISTS (SELECT 1 FROM pasta_publicacao pp WHERE pp.perfil_id = perfil_publicacao.perfil_id
+                             AND pp.publicacao_id = perfil_publicacao.publicacao_id)""",
+        (antes_de,),
+    )
+    conn.commit()
+    return cur.rowcount
 
-    `antes_de` é uma data/hora ISO comparada com `criado_em` (quando entrou no servidor)."""
+
+def limpar_buscas_antigas(conn: sqlite3.Connection, antes_de: str) -> int:
+    """Apaga publicações que não estão em nenhum perfil e já são antigas: entraram no servidor (`criado_em`) antes
+    de `antes_de` (data/hora ISO). Ficam as de processos e clientes acompanhados por alguém e as de resumos
+    gerados a partir da data de `antes_de` (resumo mais antigo mostra só o que sobrou)."""
     linhas = conn.execute(
         """SELECT id, texto, numero_processo, orgao, classe, tribunal FROM publicacoes
            WHERE criado_em < ? AND id NOT IN (SELECT publicacao_id FROM perfil_publicacao)
-             AND id NOT IN (SELECT value FROM resumos, json_each(resumos.ids_json))
+             AND id NOT IN (SELECT value FROM resumos, json_each(resumos.ids_json)
+                            WHERE resumos.data >= substr(?, 1, 10))
              AND numero_processo NOT IN (SELECT numero_processo FROM processos_acompanhados)
              AND NOT EXISTS (SELECT 1 FROM clientes c
                              WHERE sem_acento(publicacoes.destinatarios_json) LIKE '%' || c.nome_busca || '%')""",
-        (antes_de,),
+        (antes_de, antes_de),
     ).fetchall()
     for r in linhas:
         conn.execute(
