@@ -36,15 +36,32 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Digníssimo Estagiário">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
   <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="icon" type="image/svg+xml" href="logo.svg"/>
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon.png"/>
 
   <title>Digníssimo Estagiário</title>
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
+  <!-- Abertura: o logo no centro até o app desenhar a primeira tela. -->
+  <style>
+    #abertura{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#F5F0EA;font-family:'Nunito','Segoe UI',Arial,sans-serif;color:#363A45;transition:opacity .25s}
+    #abertura img{width:96px;height:96px}
+    #abertura.sumindo{opacity:0}
+    @media (prefers-color-scheme: dark){#abertura{background:#16181D;color:#E6E1DA}}
+  </style>
+  <div id="abertura" aria-hidden="true"><img src="logo.svg" alt=""><div>Digníssimo Estagiário</div></div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var a = document.getElementById('abertura');
+      if (!a) return;
+      a.classList.add('sumindo');
+      setTimeout(function () { a.remove(); }, 300);
+    });
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

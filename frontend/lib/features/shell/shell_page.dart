@@ -8,7 +8,7 @@ import '../../core/erros.dart';
 import '../../core/link_app.dart';
 import '../../shared/widgets/estados.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
-import '../../shared/widgets/escolha_estagiario.dart';
+import '../../shared/widgets/logo_app.dart';
 import '../busca/busca_page.dart';
 import '../escritorio/escritorio_page.dart';
 import '../perfil/perfil_page.dart';
@@ -231,7 +231,7 @@ class MenuLateral extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(6, 0, 4, 12),
                 child: Row(
                   children: [
-                    const FotoEstagiario(tamanho: 32),
+                    const LogoApp(tamanho: 34),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(

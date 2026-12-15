@@ -280,8 +280,13 @@ def corpo_email_conta(itens: list[tuple[dict[str, Any], dict[str, Any]]], app_ur
 
 
 def imagens_email(perfil: dict[str, Any]) -> dict[str, bytes]:
+    imagens: dict[str, bytes] = {}
     foto = estagiarios.do_perfil(perfil).foto_png()
-    return {estagiarios.CID_FOTO: foto} if foto else {}
+    if foto:
+        imagens[estagiarios.CID_FOTO] = foto
+    if estagiarios.LOGO.exists():
+        imagens[estagiarios.CID_LOGO] = estagiarios.LOGO.read_bytes()
+    return imagens
 
 
 def enviar_resumo(

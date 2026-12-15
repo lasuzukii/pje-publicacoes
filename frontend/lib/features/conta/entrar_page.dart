@@ -7,6 +7,7 @@ import '../../core/estagiarios.dart';
 import '../../core/login.dart';
 import '../sessao/sessao_controller.dart';
 import 'conta_page.dart';
+import '../../shared/widgets/logo_app.dart';
 
 /// Tela de entrada: Google ou e-mail e senha (tela do Cognito, em português).
 /// Os dados ficam no servidor, ligados à conta: entrando de qualquer
@@ -59,10 +60,19 @@ class _EntrarPageState extends State<EntrarPage> {
                     children: [
                       Center(child: RostoEstagiario(e, tamanho: 104)),
                       const SizedBox(height: 16),
-                      Text(
-                        Constantes.nomeApp,
-                        textAlign: TextAlign.center,
-                        style: tema.textTheme.headlineSmall,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const LogoApp(tamanho: 36),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              Constantes.nomeApp,
+                              textAlign: TextAlign.center,
+                              style: tema.textTheme.headlineSmall,
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Text(

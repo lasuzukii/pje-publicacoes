@@ -5,6 +5,7 @@ import '../../core/constantes.dart';
 import '../../core/erros.dart';
 import '../../shared/widgets/estados.dart';
 import '../sessao/sessao_controller.dart';
+import '../../shared/widgets/logo_app.dart';
 
 /// Endereço do servidor + chave de acesso, ou modo demonstração.
 class ConfiguracaoPage extends StatefulWidget {
@@ -88,11 +89,7 @@ class _ConfiguracaoPageState extends State<ConfiguracaoPage> {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              Icon(
-                Icons.gavel_rounded,
-                size: 48,
-                color: tema.colorScheme.primary,
-              ),
+              const Center(child: LogoApp(tamanho: 64)),
               const SizedBox(height: 8),
               Text(
                 Constantes.nomeApp,

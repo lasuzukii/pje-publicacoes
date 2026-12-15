@@ -22,6 +22,7 @@ import '../exportar/exportador_pdf.dart';
 import '../../shared/selecao.dart';
 import 'publicacao_detalhe_page.dart';
 import '../../shared/widgets/acao_topo.dart';
+import '../../shared/widgets/logo_app.dart';
 
 /// Histórico salvo do perfil, com busca por texto e filtros.
 class PublicacoesPage extends StatefulWidget {
@@ -203,6 +204,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     return ListaComDetalhe(
       lista: Scaffold(
         appBar: AppBar(
+          leading: logoNaBarra(context),
           title: const Text('Buscar'),
           actions: [
             const BotaoAjuda(falas: Ajudas.buscar),

@@ -23,6 +23,7 @@ import '../exportar/exportador_pdf.dart';
 import '../../shared/widgets/acao_topo.dart';
 import '../../shared/widgets/divisao_arrastavel.dart';
 import '../sessao/sessao_controller.dart';
+import '../../shared/widgets/logo_app.dart';
 
 /// Aba "Geral": busca ao vivo no Comunica PJe, feita pelo servidor.
 class BuscaPage extends StatefulWidget {
@@ -272,6 +273,7 @@ class _BuscaPageState extends State<BuscaPage> {
   }) {
     return Scaffold(
       appBar: AppBar(
+        leading: logoNaBarra(context),
         title: const Text('Geral'),
         actions: [
           const BotaoAjuda(falas: Ajudas.geral),

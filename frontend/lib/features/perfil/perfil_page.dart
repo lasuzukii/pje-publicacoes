@@ -15,6 +15,7 @@ import '../sessao/sessao_controller.dart';
 import 'perfil_form_page.dart';
 import '../conta/conta_page.dart';
 import '../conta/troca_de_conta.dart';
+import '../../shared/widgets/logo_app.dart';
 
 /// Aba "Configurações" (engrenagem), com três abas: "Advogados" (os que a
 /// conta monitora: ver, editar, reler, parar de monitorar, monitorar mais um),
@@ -401,6 +402,7 @@ class _PerfilPageState extends State<PerfilPage>
 
     return Scaffold(
       appBar: AppBar(
+        leading: logoNaBarra(context),
         title: const Text('Configurações'),
         actions: const [BotaoAjuda(falas: Ajudas.perfil)],
         bottom: TabBar(

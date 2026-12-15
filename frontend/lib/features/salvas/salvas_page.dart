@@ -16,6 +16,7 @@ import '../sessao/sessao_controller.dart';
 import 'acompanhamento.dart';
 import 'lista_filtrada_page.dart';
 import '../../data/models/perfil.dart';
+import '../../shared/widgets/logo_app.dart';
 
 /// A partir desta largura (computador, site), Pastas, Processos e Clientes
 /// aparecem lado a lado em três colunas em vez de abas.
@@ -820,6 +821,7 @@ class _SalvasPageState extends State<SalvasPage>
     };
     return Scaffold(
       appBar: AppBar(
+        leading: logoNaBarra(context),
         title: const Text('Salvas'),
         actions: const [BotaoAjuda(falas: Ajudas.salvas)],
         bottom: _emColunas

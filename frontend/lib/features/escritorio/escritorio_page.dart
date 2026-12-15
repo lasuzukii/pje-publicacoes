@@ -12,6 +12,7 @@ import '../perfil/perfil_form_page.dart';
 import '../publicacoes/encaminhar.dart';
 import '../../shared/widgets/foto_advogado.dart';
 import '../sessao/sessao_controller.dart';
+import '../../shared/widgets/logo_app.dart';
 
 /// A partir desta largura, o escritório e as notificações ficam lado a lado.
 const _larguraLadoALado = 900.0;
@@ -114,6 +115,7 @@ class _EscritorioPageState extends State<EscritorioPage> {
     if (escritorios.isEmpty || !aberto || (varios && _escolhendo)) {
       return Scaffold(
         appBar: AppBar(
+          leading: logoNaBarra(context),
           title: const Text('Escritório'),
           actions: [_SeloNotificacoes(aoAbrir: () => _abrirNotificacoes())],
         ),

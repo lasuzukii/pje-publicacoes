@@ -26,6 +26,7 @@ import '../../shared/selecao.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
 import '../sessao/sessao_controller.dart';
 import '../../shared/widgets/seletor_advogado.dart';
+import '../../shared/widgets/logo_app.dart';
 
 /// Tela inicial: "Últimas 24h" (ou o resumo de outro dia).
 class ResumoPage extends StatefulWidget {
@@ -226,6 +227,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
     return ListaComDetalhe(
       lista: Scaffold(
         appBar: AppBar(
+          leading: logoNaBarra(context),
           title: Text(_data == null ? 'Novidades' : 'Resumo do dia'),
           bottom: const BarraAdvogado(),
           actions: [

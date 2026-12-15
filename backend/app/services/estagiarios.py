@@ -12,6 +12,8 @@ from .prazos import em_recesso, feriados_nacionais  # noqa: F401 (usados por out
 
 FOTOS = Path(__file__).resolve().parent.parent / "static" / "estagiarios"
 CID_FOTO = "foto-estagiario"
+CID_LOGO = "logo-app"
+LOGO = FOTOS.parent / "logo.png"  # gerado por design/logo/gerar.py
 
 
 @dataclass(frozen=True)

@@ -75,6 +75,7 @@ flutter:
   assets:
     - assets/fontes/
     - assets/estagiarios/
+    - assets/logo/
 
   # Fonte única do app (sem serifa, levemente arredondada).
   fonts:

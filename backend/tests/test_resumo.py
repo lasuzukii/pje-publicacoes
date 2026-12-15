@@ -54,6 +54,7 @@ def test_envio_email_e_validacoes(app_factory, emails):
     assert para == "m@ex.com" and assunto == "Chefe, 2 publicações hoje (1 com prazo ou audiência)"
     assert kw["remetente"] == "Seu Digníssimo Estagiário" and "Respeitosamente, seu Digníssimo Estagiário" in texto
     assert kw["imagens"]["foto-estagiario"][:4] == b"\x89PNG" and "cid:foto-estagiario" in html
+    assert kw["imagens"]["logo-app"][:4] == b"\x89PNG" and "cid:logo-app" in html  # logo no rodapé
     assert "quinta-feira, 10 de dezembro" in html
     assert "tutela" not in texto.lower() and "tutela" not in html.lower() and "#1E3A6E" in html  # sem trecho
     assert "Prazo: 15 dias · até 03/02/2027 (aprox.)" in texto and "Abrir no site:" in texto
