@@ -5,7 +5,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSAO = "1.4.0"
+VERSAO = "1.5.0"
 CHAVE_PADRAO = "dev-chave"  # só para desenvolvimento; o instalar.sh gera uma chave aleatória
 
 
