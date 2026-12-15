@@ -8,7 +8,8 @@ import '../../core/formatos.dart';
   var t = texto.trim().toUpperCase();
   if (t.isEmpty) return ('', '');
   t = t.replaceFirst(RegExp(r'^OAB\s*[/\-:]?\s*'), '').replaceAll('.', '');
-  final m = RegExp(r'^(\d+)\s*[/\-\s]?\s*([A-Z]{2})?$').firstMatch(t) ??
+  final m =
+      RegExp(r'^(\d+)\s*[/\-\s]?\s*([A-Z]{2})?$').firstMatch(t) ??
       RegExp(r'^([A-Z]{2})\s*[/\-\s]?\s*(\d+)$').firstMatch(t);
   if (m == null) return ('', '');
   final ufPrimeiro = RegExp(r'^[A-Z]').hasMatch(t);

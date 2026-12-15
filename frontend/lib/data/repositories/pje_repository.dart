@@ -27,11 +27,15 @@ abstract interface class PjeRepository {
 
   /// Foto do advogado (data: URL ou https); nula tira a foto.
   Future<Perfil> mudarFotoDoPerfil(int id, String? foto);
+
   /// Lê o Diário dos últimos `dias`. Com `desdeAviso`, o servidor ignora
   /// `dias` e lê tudo o que saiu desde o último aviso diário até agora
   /// (botão de atualizar das Últimas 24h).
-  Future<Sincronizacao> sincronizar(int perfilId,
-      {int dias = 30, bool desdeAviso = false});
+  Future<Sincronizacao> sincronizar(
+    int perfilId, {
+    int dias = 30,
+    bool desdeAviso = false,
+  });
 
   Future<Pagina> listarPublicacoes(
     int perfilId,
@@ -52,23 +56,36 @@ abstract interface class PjeRepository {
   /// Corrige a data final do prazo (feriado etc.); nulo volta para a
   /// calculada a partir do texto.
   Future<Publicacao> editarDataDoPrazo(
-      int perfilId, int publicacaoId, DateTime? data);
+    int perfilId,
+    int publicacaoId,
+    DateTime? data,
+  );
 
   /// Marca que o prazo (a data que está valendo) foi conferido e está certo;
   /// `false` desfaz. Mudar a data tira a confirmação.
   Future<Publicacao> confirmarPrazo(
-      int perfilId, int publicacaoId, bool confirmado);
+    int perfilId,
+    int publicacaoId,
+    bool confirmado,
+  );
   Future<int> marcarTodasLidas(int perfilId, {DateTime? data});
 
   /// Define a lista completa de pastas da publicação (qualquer pasta já a
   /// deixa salva; funciona com item da busca ao vivo).
   Future<Publicacao> definirPastas(
-      int perfilId, int publicacaoId, List<int> pastas);
+    int perfilId,
+    int publicacaoId,
+    List<int> pastas,
+  );
 
   Future<List<Pasta>> listarPastas(int perfilId);
   Future<Pasta> criarPasta(int perfilId, String nome, {String cor = ''});
-  Future<Pasta> atualizarPasta(int perfilId, int pastaId,
-      {required String nome, String cor = ''});
+  Future<Pasta> atualizarPasta(
+    int perfilId,
+    int pastaId, {
+    required String nome,
+    String cor = '',
+  });
   Future<void> excluirPasta(int perfilId, int pastaId);
 
   /// Salvas > Processos. Acompanhar faz o servidor ler o Diário daquele
@@ -86,31 +103,51 @@ abstract interface class PjeRepository {
   Future<Resumo> enviarResumo(int perfilId, {DateTime? data});
 
   /// Busca ao vivo no PJe, feita pelo servidor no Brasil.
-  Future<Pagina> buscarNoPje(FiltroBusca filtro, {int? perfilId, int pagina = 1});
+  Future<Pagina> buscarNoPje(
+    FiltroBusca filtro, {
+    int? perfilId,
+    int pagina = 1,
+  });
 
   /// Encaminha a publicação por e-mail, na voz do estagiário (texto completo,
   /// anotação e, se [incluirAnexos], os anexos).
-  Future<void> encaminharPorEmail(int perfilId, int publicacaoId,
-      {required String para, String mensagem = '', bool incluirAnexos = true});
+  Future<void> encaminharPorEmail(
+    int perfilId,
+    int publicacaoId, {
+    required String para,
+    String mensagem = '',
+    bool incluirAnexos = true,
+  });
 
   /// Anexa foto ou documento (até 10 MB) à anotação [anotacaoId] (ou à
   /// publicação, em servidor antigo). Guarda a publicação no perfil.
-  Future<Anexo> anexar(int perfilId, int publicacaoId,
-      {required String nome,
-      required List<int> bytes,
-      required String tipo,
-      int? anotacaoId});
+  Future<Anexo> anexar(
+    int perfilId,
+    int publicacaoId, {
+    required String nome,
+    required List<int> bytes,
+    required String tipo,
+    int? anotacaoId,
+  });
 
   /// Nova anotação (com data e autor, a conta logada). Guarda a publicação
   /// no perfil. Servidor antigo: 404/405 (use `nota` em [atualizarPublicacao]).
   /// [mencoes]: ids de conta (ex. "u_12") dos colegas do escritório citados
   /// com @; cada um recebe uma notificação. Publicação que é só de um colega
   /// recebe a anotação no perfil dele (o servidor decide).
-  Future<Anotacao> criarAnotacao(int perfilId, int publicacaoId, String texto,
-      {List<String> mencoes = const []});
+  Future<Anotacao> criarAnotacao(
+    int perfilId,
+    int publicacaoId,
+    String texto, {
+    List<String> mencoes = const [],
+  });
   Future<Anotacao> editarAnotacao(
-      int perfilId, int publicacaoId, int anotacaoId, String texto,
-      {List<String> mencoes = const []});
+    int perfilId,
+    int publicacaoId,
+    int anotacaoId,
+    String texto, {
+    List<String> mencoes = const [],
+  });
 
   /// Apaga a anotação e os anexos dela.
   Future<void> excluirAnotacao(int perfilId, int publicacaoId, int anotacaoId);

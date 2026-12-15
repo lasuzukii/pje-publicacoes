@@ -181,10 +181,14 @@ class LoginCognito implements ServicoLogin {
       throw const LoginCancelado();
     }
     final volta2 = Uri.parse(resultado);
-    final erro = volta2.queryParameters['error_description'] ??
+    final erro =
+        volta2.queryParameters['error_description'] ??
         volta2.queryParameters['error'];
     if (erro != null) {
-      throw ApiException(CodigosErro.sessaoExpirada, 'Não foi possível entrar: $erro');
+      throw ApiException(
+        CodigosErro.sessaoExpirada,
+        'Não foi possível entrar: $erro',
+      );
     }
     final codigo = volta2.queryParameters['code'];
     if (codigo == null || volta2.queryParameters['state'] != estado) {
@@ -200,15 +204,11 @@ class LoginCognito implements ServicoLogin {
   }
 
   @override
-  Future<Tokens> renovar(ConfigLogin cfg, Tokens tokens) => _token(
-    cfg,
-    {
-      'grant_type': 'refresh_token',
-      'client_id': cfg.clienteId,
-      'refresh_token': tokens.refreshToken,
-    },
-    refreshAnterior: tokens.refreshToken,
-  );
+  Future<Tokens> renovar(ConfigLogin cfg, Tokens tokens) => _token(cfg, {
+    'grant_type': 'refresh_token',
+    'client_id': cfg.clienteId,
+    'refresh_token': tokens.refreshToken,
+  }, refreshAnterior: tokens.refreshToken);
 
   Future<Tokens> _token(
     ConfigLogin cfg,

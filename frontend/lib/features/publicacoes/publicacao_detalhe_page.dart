@@ -116,6 +116,11 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
   Map<String, ProcessoAcompanhado>? _processos;
   List<ClienteAcompanhado>? _clientes;
 
+  /// Cliente sendo acompanhado agora. Na primeira vez o servidor procura os
+  /// processos dele no Diário, o que leva alguns segundos: o botão mostra
+  /// que está trabalhando e não aceita um segundo toque.
+  String? _acompanhandoCliente;
+
   Future<void> _carregarAcompanhamento() async {
     final id = _perfilId;
     if (id == null) return;
@@ -173,14 +178,21 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
 
   Future<void> _acompanharCliente(String nome) async {
     final id = _perfilId;
-    if (id == null) return;
-    final c = await acompanharCliente(context, id, nome);
+    if (id == null || _acompanhandoCliente != null) return;
+    setState(() => _acompanhandoCliente = nome);
+    ClienteAcompanhado? c;
+    try {
+      c = await acompanharCliente(context, id, nome);
+    } finally {
+      if (mounted) setState(() => _acompanhandoCliente = null);
+    }
     if (c != null && mounted) {
+      final novo = c;
       setState(
         () => _clientes = [
           for (final x in _clientes ?? const <ClienteAcompanhado>[])
-            if (x.id != c.id) x,
-          c,
+            if (x.id != novo.id) x,
+          novo,
         ],
       );
     }
@@ -258,11 +270,21 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                 ),
                 TextButton.icon(
                   key: ValueKey('acompanhar-cliente-${d.nome}'),
-                  onPressed: offline || id == null
+                  onPressed:
+                      offline || id == null || _acompanhandoCliente != null
                       ? null
                       : () => _acompanharCliente(nomeProprio(d.nome)),
-                  icon: const Icon(Icons.person_add_alt_outlined, size: 18),
-                  label: const Text('Acompanhar'),
+                  icon: _acompanhandoCliente == nomeProprio(d.nome)
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.person_add_alt_outlined, size: 18),
+                  label: Text(
+                    _acompanhandoCliente == nomeProprio(d.nome)
+                        ? 'Buscando…'
+                        : 'Acompanhar',
+                  ),
                 ),
               ],
             ),
@@ -271,8 +293,19 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
           key: const Key('acompanhar-outro-cliente'),
-          onPressed: offline || id == null ? null : _outroCliente,
-          icon: const Icon(Icons.edit_outlined, size: 18),
+          onPressed: offline || id == null || _acompanhandoCliente != null
+              ? null
+              : _outroCliente,
+          icon:
+              _acompanhandoCliente != null &&
+                  !p.destinatarios.any(
+                    (d) => nomeProprio(d.nome) == _acompanhandoCliente,
+                  )
+              ? const SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.edit_outlined, size: 18),
           label: const Text('Outro nome'),
         ),
       ),

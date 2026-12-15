@@ -55,9 +55,7 @@ class _NotificacoesPageState extends State<NotificacoesPage> {
           for (final x in _itens) x.id == n.id ? x.copyWith(lida: true) : x,
         ],
       );
-      sessao.definirNotificacoesNaoLidas(
-        _itens.where((x) => !x.lida).length,
-      );
+      sessao.definirNotificacoesNaoLidas(_itens.where((x) => !x.lida).length);
       try {
         await sessao.contaRepo.marcarNotificacaoLida(n.id);
       } on ApiException {
@@ -81,9 +79,7 @@ class _NotificacoesPageState extends State<NotificacoesPage> {
     try {
       await _sessao.contaRepo.marcarTodasNotificacoesLidas();
       if (!mounted) return;
-      setState(
-        () => _itens = [for (final x in _itens) x.copyWith(lida: true)],
-      );
+      setState(() => _itens = [for (final x in _itens) x.copyWith(lida: true)]);
       _sessao.definirNotificacoesNaoLidas(0);
     } on ApiException catch (e) {
       if (mounted) mostrarAviso(context, e.mensagem, erro: true);

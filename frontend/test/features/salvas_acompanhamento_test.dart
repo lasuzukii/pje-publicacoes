@@ -1,6 +1,9 @@
 // Salvas em três abas: Pastas, Processos e Clientes acompanhados.
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pje_publicacoes/data/models/acompanhamento.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
 import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
 import 'package:pje_publicacoes/features/salvas/lista_filtrada_page.dart';
@@ -8,11 +11,31 @@ import 'package:pje_publicacoes/shared/widgets/publicacao_card.dart';
 
 import '../helpers.dart';
 
+/// Segura o "acompanhar cliente" até o teste liberar, como o servidor faz
+/// enquanto procura os processos do cliente no Diário.
+class _RepoLento extends FakePjeRepository {
+  final liberar = Completer<void>();
+  int pedidos = 0;
+
+  @override
+  Future<ClienteAcompanhado> acompanharCliente(
+    int perfilId,
+    String nome,
+  ) async {
+    pedidos++;
+    await liberar.future;
+    return super.acompanharCliente(perfilId, nome);
+  }
+}
+
 void main() {
   setUpAll(prepararFormatos);
 
-  Future<FakePjeRepository> abrirSalvas(WidgetTester tester) async {
-    final repo = FakePjeRepository();
+  Future<FakePjeRepository> abrirSalvas(
+    WidgetTester tester, {
+    FakePjeRepository? repositorio,
+  }) async {
+    final repo = repositorio ?? FakePjeRepository();
     await salvarExemplos(repo);
     await montarApp(tester, repo: repo);
     await irPara(tester, 'Salvas');
@@ -165,6 +188,44 @@ void main() {
     expect(await repo.listarProcessos(1), hasLength(1));
     // O cliente continua aberto na aba.
     expect(find.text('Todas as publicações do cliente'), findsOneWidget);
+  });
+
+  testWidgets('acompanhar cliente: um toque basta e o botão mostra a busca', (
+    tester,
+  ) async {
+    final repo = _RepoLento();
+    await abrirSalvas(tester, repositorio: repo);
+    await tester.tap(find.text('Todas as salvas'));
+    await tester.pumpAndSettle();
+    final parte = cartoes(tester).first.destinatarios.first.nome;
+    await tester.tap(find.byType(PublicacaoCard).first);
+    await tester.pumpAndSettle();
+    final secao = find.byKey(const Key('secao-cliente'));
+    await tester.scrollUntilVisible(
+      secao,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('detalhe-dados')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tocarVisivel(tester, secao);
+    final botao = find.byKey(ValueKey('acompanhar-cliente-$parte'));
+    await tester.ensureVisible(botao);
+    await tester.tap(botao);
+    await tester.pump();
+    // Enquanto o servidor procura, o botão avisa e não aceita outro toque.
+    expect(find.text('Buscando…'), findsOneWidget);
+    await tester.tap(botao, warnIfMissed: false);
+    await tester.pump();
+    expect(repo.pedidos, 1);
+    repo.liberar.complete();
+    await tester.pumpAndSettle();
+    expect(await repo.listarClientes(1), hasLength(1));
+    expect(find.textContaining('Cliente: '), findsOneWidget);
+    expect(find.text('Buscando…'), findsNothing);
   });
 
   testWidgets('número de processo inválido mostra o erro', (tester) async {

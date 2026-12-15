@@ -36,8 +36,11 @@ class _LoginFalso implements ServicoLogin {
   ProvedorLogin? ultimo;
 
   @override
-  Future<Tokens> entrar(ConfigLogin cfg, ProvedorLogin provedor,
-      {bool outraConta = false}) async {
+  Future<Tokens> entrar(
+    ConfigLogin cfg,
+    ProvedorLogin provedor, {
+    bool outraConta = false,
+  }) async {
     entradas++;
     ultimo = provedor;
     return Tokens(
@@ -86,36 +89,41 @@ Future<(SessaoController, SharedPreferences)> _montar(
 void main() {
   setUpAll(prepararFormatos);
 
-  testWidgets('servidor com login: 1º acesso entra com Google e cria o perfil', (
-    tester,
-  ) async {
-    final login = _LoginFalso();
-    final conta = FakeContaRepository(
-      recebidos: [
-        const Convite(id: 9, email: 'maria@exemplo.com', codigo: 'XY23ZW45',
-            escritorio: 'Souza & Lima'),
-      ],
-    );
-    final (sessao, prefs) = await _montar(
-      tester,
-      repo: _RepoComLogin(comPerfil: false),
-      login: login,
-      conta: conta,
-    );
-    expect(sessao.etapa, EtapaSessao.entrar);
-    expect(find.byKey(const Key('entrar-google')), findsOneWidget);
-    expect(find.byKey(const Key('entrar-email')), findsOneWidget);
+  testWidgets(
+    'servidor com login: 1º acesso entra com Google e cria o perfil',
+    (tester) async {
+      final login = _LoginFalso();
+      final conta = FakeContaRepository(
+        recebidos: [
+          const Convite(
+            id: 9,
+            email: 'maria@exemplo.com',
+            codigo: 'XY23ZW45',
+            escritorio: 'Souza & Lima',
+          ),
+        ],
+      );
+      final (sessao, prefs) = await _montar(
+        tester,
+        repo: _RepoComLogin(comPerfil: false),
+        login: login,
+        conta: conta,
+      );
+      expect(sessao.etapa, EtapaSessao.entrar);
+      expect(find.byKey(const Key('entrar-google')), findsOneWidget);
+      expect(find.byKey(const Key('entrar-email')), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('entrar-google')));
-    await tester.pumpAndSettle();
-    expect(login.ultimo, ProvedorLogin.google);
-    expect(sessao.logado, isTrue);
-    expect(sessao.etapa, EtapaSessao.novoPerfil);
-    expect(prefs.getString('login_tokens'), contains('id-1'));
-    // o convite recebido aparece logo no 1º acesso
-    expect(find.text('Convite do escritório Souza & Lima'), findsOneWidget);
-    expect(find.text('Sair'), findsOneWidget);
-  });
+      await tester.tap(find.byKey(const Key('entrar-google')));
+      await tester.pumpAndSettle();
+      expect(login.ultimo, ProvedorLogin.google);
+      expect(sessao.logado, isTrue);
+      expect(sessao.etapa, EtapaSessao.novoPerfil);
+      expect(prefs.getString('login_tokens'), contains('id-1'));
+      // o convite recebido aparece logo no 1º acesso
+      expect(find.text('Convite do escritório Souza & Lima'), findsOneWidget);
+      expect(find.text('Sair'), findsOneWidget);
+    },
+  );
 
   testWidgets('quem usava a chave entra e os perfis antigos vêm junto', (
     tester,
@@ -194,9 +202,7 @@ void main() {
     await cfg.salvarServidor('http://servidor-teste');
     await cfg.salvarLogin(_cfg, tokens);
     final prefs = await SharedPreferences.getInstance();
-    final valores = {
-      for (final k in prefs.getKeys()) k: prefs.get(k)!,
-    };
+    final valores = {for (final k in prefs.getKeys()) k: prefs.get(k)!};
     final (sessao, _) = await _montar(
       tester,
       repo: _RepoComLogin(),
@@ -232,7 +238,10 @@ void main() {
 
   test('401 de sessão vencida vira sessaoExpirada', () {
     final e = ApiClient.erroDaResposta(401, {
-      'detail': {'codigo': 'sessao_expirada', 'mensagem': 'Sua sessão expirou.'},
+      'detail': {
+        'codigo': 'sessao_expirada',
+        'mensagem': 'Sua sessão expirou.',
+      },
     });
     expect(e.sessaoExpirada, isTrue);
     expect(ApiClient.erroDaResposta(401, null).chaveInvalida, isTrue);
@@ -251,8 +260,13 @@ void main() {
         'nome': 'Souza & Lima',
         'tipo': 'escritorio',
         'membros': [
-          {'id': 'u_1', 'nome': 'Maria', 'email': 'm@x.com', 'papel': 'dono',
-           'perfil_id': 1},
+          {
+            'id': 'u_1',
+            'nome': 'Maria',
+            'email': 'm@x.com',
+            'papel': 'dono',
+            'perfil_id': 1,
+          },
         ],
       },
       'convites_recebidos': <Object>[],
