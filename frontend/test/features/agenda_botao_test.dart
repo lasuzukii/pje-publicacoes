@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pje_publicacoes/core/formatos.dart';
 import 'package:pje_publicacoes/core/prazos.dart';
 import 'package:pje_publicacoes/shared/widgets/publicacao_card.dart';
 
@@ -46,5 +47,95 @@ void main() {
     await tester.tap(find.byKey(const Key('calendario-prazo-fechar')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('calendario-prazo')), findsNothing);
+  });
+
+  testWidgets(
+    'no calendário toca numa data, define como prazo, confirma e desfaz',
+    (tester) async {
+      await montarApp(tester);
+      await irPara(tester, 'Publicações');
+      final comPrazo = find.byWidgetPredicate(
+        (w) =>
+            w is PublicacaoCard &&
+            w.publicacao.salva &&
+            prazoDe(w.publicacao) != null &&
+            !prazoDe(w.publicacao)!.audiencia &&
+            contagemDoPrazo(w.publicacao, prazoDe(w.publicacao)!) != null &&
+            !prazoDe(w.publicacao)!.editada,
+      );
+      expect(comPrazo, findsWidgets);
+      final pub = tester.widget<PublicacaoCard>(comPrazo.first).publicacao;
+      await tocarVisivel(tester, comPrazo.first);
+      // não existe mais "Editar data final": tudo é no calendário
+      expect(find.byKey(const Key('detalhe-prazo-editar')), findsNothing);
+      expect(find.byKey(const Key('bolinha-confirmado')), findsNothing);
+
+      await tocarVisivel(tester, find.byKey(const Key('detalhe-prazo-regra')));
+      final calculada = contagemDoPrazo(pub, prazoDe(pub)!)!.vencimento;
+      final nova = calculada.add(const Duration(days: 1));
+      await tocarVisivel(
+        tester,
+        find.byKey(Key('calendario-dia-${dataApi(nova)}')),
+      );
+      expect(find.byKey(const Key('calendario-dia-escolhido')), findsOneWidget);
+      await tocarVisivel(
+        tester,
+        find.byKey(const Key('calendario-definir-prazo')),
+      );
+      expect(find.textContaining('definido por você'), findsWidgets);
+      await tester.tap(find.byKey(const Key('calendario-prazo-fechar')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('detalhe-prazo-data'))).data,
+        contains('definido por você'),
+      );
+
+      // confirmar: bolinha verde no detalhe e no cartão da lista
+      await tocarVisivel(tester, find.byKey(const Key('prazo-confirmar')));
+      expect(find.byKey(const Key('detalhe-prazo-confirmado')), findsOneWidget);
+      expect(find.byKey(const Key('bolinha-confirmado')), findsWidgets);
+
+      // desfazer
+      await tocarVisivel(tester, find.byKey(const Key('prazo-desconfirmar')));
+      expect(find.byKey(const Key('detalhe-prazo-confirmado')), findsNothing);
+      expect(find.byKey(const Key('prazo-confirmar')), findsOneWidget);
+
+      // voltar para a calculada pelo calendário
+      await tocarVisivel(tester, find.byKey(const Key('detalhe-prazo-regra')));
+      await tocarVisivel(
+        tester,
+        find.byKey(const Key('calendario-voltar-calculada')),
+      );
+      expect(find.textContaining('definido por você'), findsNothing);
+    },
+  );
+
+  testWidgets('prazo confirmado mostra a bolinha verde no cartão', (
+    tester,
+  ) async {
+    await montarApp(tester);
+    await irPara(tester, 'Publicações');
+    final comPrazo = find.byWidgetPredicate(
+      (w) =>
+          w is PublicacaoCard &&
+          w.publicacao.salva &&
+          prazoDe(w.publicacao) != null &&
+          !prazoDe(w.publicacao)!.audiencia,
+    );
+    await tocarVisivel(tester, comPrazo.first);
+    await tocarVisivel(tester, find.byKey(const Key('prazo-confirmar')));
+    // celular: volta para a lista
+    final voltar = find.byTooltip('Voltar');
+    if (voltar.evaluate().isNotEmpty) {
+      await tester.tap(voltar.first);
+      await tester.pumpAndSettle();
+    }
+    expect(
+      find.descendant(
+        of: find.byType(PublicacaoCard),
+        matching: find.byKey(const Key('bolinha-confirmado')),
+      ),
+      findsOneWidget,
+    );
   });
 }

@@ -229,3 +229,12 @@ List<Publicacao> ordenarLista(
       return [for (final (p, _) in comPrazo) p];
   }
 }
+
+/// "você" quando [quem] é a pessoa da conta aberta ([meuId]) ou quando não
+/// há login; senão o primeiro nome de quem fez.
+String quemFez(AutorAnotacao? quem, String? meuId) {
+  if (quem == null || quem.nome.trim().isEmpty) return 'você';
+  if (meuId != null && quem.id == meuId) return 'você';
+  if (meuId == null && quem.id.isEmpty) return 'você';
+  return quem.nome.trim().split(RegExp(r'\s+')).first;
+}

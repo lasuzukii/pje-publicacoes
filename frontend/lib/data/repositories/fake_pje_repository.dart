@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import '../../core/erros.dart';
 import '../../core/formatos.dart';
 import '../../core/texto.dart';
+import '../../core/prazos.dart';
 import '../filtro_local.dart';
 import '../models/filtros.dart';
 import '../models/acompanhamento.dart';
@@ -21,6 +22,10 @@ class _Vinculo {
   bool favorita = false;
   String nota = '';
   DateTime? prazoData;
+  AutorAnotacao? prazoDefinidoPor;
+  DateTime? prazoConfirmadoData;
+  AutorAnotacao? prazoConfirmadoPor;
+  DateTime? prazoConfirmadoEm;
   final Set<int> pastas = {};
   final List<(Anexo, Uint8List)> anexos = [];
   final List<_AnotacaoFake> anotacoes = [];
@@ -322,18 +327,25 @@ class FakePjeRepository implements PjeRepository {
   Publicacao _comVinculo(Publicacao pub, _PerfilFake? p) {
     final v = p?.vinculos[pub.id];
     if (v == null) return pub.copyWith(salva: false);
-    if (v.prazoData case final d? when pub.prazo != null) {
-      final pr = pub.prazo!;
+    // sem prazo do servidor, o da estimativa do app (como `prazoDe`)
+    if (prazoDe(pub) case final pr?
+        when v.prazoData != null || v.prazoConfirmadoData != null) {
+      final data = v.prazoData ?? pr.data;
+      final confirmado = v.prazoConfirmadoData == data;
       pub = pub.copyWith(
         prazo: () => PrazoPublicacao(
           tipo: pr.tipo,
           rotulo: pr.rotulo,
-          data: d,
-          estimada: false,
-          editada: true,
+          data: data,
+          estimada: v.prazoData == null && pr.estimada,
+          editada: v.prazoData != null,
           dataCalculada: pr.data,
           regra: pr.regra,
           emDobro: pr.emDobro,
+          definidoPor: v.prazoData == null ? null : v.prazoDefinidoPor,
+          confirmado: confirmado,
+          confirmadoPor: confirmado ? v.prazoConfirmadoPor : null,
+          confirmadoEm: confirmado ? v.prazoConfirmadoEm : null,
         ),
       );
     }
@@ -668,6 +680,31 @@ class FakePjeRepository implements PjeRepository {
       );
     }
     v.prazoData = data;
+    v.prazoDefinidoPor = data == null ? null : autor;
+    v.prazoConfirmadoData = null; // data nova: a confirmação não vale mais
+    return _comVinculo(pub, p);
+  });
+
+  @override
+  Future<Publicacao> confirmarPrazo(
+    int perfilId,
+    int publicacaoId,
+    bool confirmado,
+  ) => _executar('confirmarPrazo', () {
+    final p = _perfil(perfilId);
+    final v = p.vinculos[publicacaoId];
+    final pub = _universo[publicacaoId];
+    if (v == null || pub == null) {
+      throw const ApiException(
+        CodigosErro.naoEncontrado,
+        MensagensErro.naoEncontrado,
+        status: 404,
+      );
+    }
+    final data = v.prazoData ?? prazoDe(pub)?.data;
+    v.prazoConfirmadoData = confirmado ? data : null;
+    v.prazoConfirmadoPor = confirmado ? autor : null;
+    v.prazoConfirmadoEm = confirmado ? DateTime.now() : null;
     return _comVinculo(pub, p);
   });
 

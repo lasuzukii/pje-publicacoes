@@ -130,7 +130,37 @@ class PdfPublicacoes {
                 color: PdfColors.deepOrange900,
               ),
             ),
-            if (pr != null && pr.estimada)
+            if (pr != null && !pr.audiencia && pr.editada)
+              pw.Text(
+                'Prazo definido no app: ${dataCurta(pr.data)}.',
+                style: const pw.TextStyle(
+                  fontSize: 9,
+                  color: PdfColors.deepOrange900,
+                ),
+              ),
+            if (pr != null && !pr.audiencia && pr.confirmado)
+              pw.Row(
+                children: [
+                  pw.Container(
+                    width: 7,
+                    height: 7,
+                    decoration: const pw.BoxDecoration(
+                      color: PdfColor.fromInt(0xFF1E9E4A),
+                      shape: pw.BoxShape.circle,
+                    ),
+                  ),
+                  pw.SizedBox(width: 4),
+                  pw.Text(
+                    'Prazo confirmado',
+                    style: pw.TextStyle(
+                      fontSize: 9,
+                      fontWeight: pw.FontWeight.bold,
+                      color: const PdfColor.fromInt(0xFF1E9E4A),
+                    ),
+                  ),
+                ],
+              ),
+            if (pr != null && pr.estimada && !pr.confirmado)
               pw.Text(
                 'Vence por volta de ${dataCurta(pr.data)}'
                 '${pr.regra.isEmpty ? '' : ' (${pr.regra})'}.',

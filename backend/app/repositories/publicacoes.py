@@ -83,7 +83,8 @@ def vincular(conn: sqlite3.Connection, perfil_id: int, ids: Iterable[int], agora
 _PUB_SQL = """
 SELECT pub.*, COALESCE(pp.lida, 0) AS lida, COALESCE(pp.favorita, 0) AS favorita, COALESCE(pp.nota, '') AS nota,
        CASE WHEN pp.perfil_id IS NULL THEN 0 ELSE 1 END AS salva, pp.encontrada_em,
-       pp.prazo_data_editada,
+       pp.prazo_data_editada, pp.prazo_definido_por, pp.prazo_definido_nome, pp.prazo_confirmado_data,
+       pp.prazo_confirmado_por, pp.prazo_confirmado_nome, pp.prazo_confirmado_em,
        (SELECT group_concat(pasta_id) FROM (SELECT pasta_id FROM pasta_publicacao x
           WHERE x.publicacao_id = pub.id AND x.perfil_id = :perfil ORDER BY pasta_id)) AS pastas_csv
 FROM publicacoes pub
@@ -126,9 +127,28 @@ def _pub(row: sqlite3.Row) -> dict[str, Any]:
             "data": d.get("prazo_data_editada") or d["prazo_data"],
             "estimada": bool(d["prazo_estimada"]) and not d.get("prazo_data_editada"),
             "data_calculada": d["prazo_data"], "editada": bool(d.get("prazo_data_editada")),
+            **_quem_definiu_e_confirmou(d),
             **({"regra": d.get("prazo_regra") or "", "em_dobro": bool(d.get("prazo_em_dobro"))}
                if d["prazo_tipo"] == "prazo" else {}),
         },
+    }
+
+
+def _pessoa(pid: str | None, nome: str | None) -> dict[str, str] | None:
+    return {"id": pid or "", "nome": nome or ""} if (pid or nome) else None
+
+
+def _quem_definiu_e_confirmou(d: dict[str, Any]) -> dict[str, Any]:
+    """Quem definiu a data final e se o prazo foi confirmado (vale só para a data confirmada)."""
+    data = d.get("prazo_data_editada") or d["prazo_data"]
+    editada = bool(d.get("prazo_data_editada"))
+    confirmado = bool(data) and d.get("prazo_confirmado_data") == data
+    return {
+        "definido_por": _pessoa(d.get("prazo_definido_por"), d.get("prazo_definido_nome")) if editada else None,
+        "confirmado": confirmado,
+        "confirmado_por": _pessoa(d.get("prazo_confirmado_por"), d.get("prazo_confirmado_nome"))
+        if confirmado else None,
+        "confirmado_em": d.get("prazo_confirmado_em") if confirmado else None,
     }
 
 
@@ -357,8 +377,30 @@ def buscar_publicacoes(
 
 def atualizar_marcas(conn: sqlite3.Connection, perfil_id: int, pub_id: int, mudancas: dict[str, Any]) -> bool:
     campos = {k: v for k, v in mudancas.items() if k in ("lida", "favorita", "nota") and v is not None}
+    quem = mudancas.get("quem") or {}
     if "prazo_data" in mudancas:  # "" ou None volta para a data calculada
-        campos["prazo_data_editada"] = mudancas["prazo_data"] or None
+        nova = mudancas["prazo_data"] or None
+        campos["prazo_data_editada"] = nova
+        campos["prazo_definido_por"] = quem.get("id") if nova else None
+        campos["prazo_definido_nome"] = quem.get("nome") if nova else None
+        if "prazo_confirmado" not in mudancas:  # data nova: a confirmação anterior não vale mais
+            mudancas = {**mudancas, "prazo_confirmado": False}
+    if "prazo_confirmado" in mudancas:
+        data = None
+        if mudancas["prazo_confirmado"]:
+            if "prazo_data_editada" in campos:
+                data = campos["prazo_data_editada"]
+            else:
+                row = conn.execute("SELECT prazo_data_editada FROM perfil_publicacao WHERE perfil_id=? "
+                                   "AND publicacao_id=?", (perfil_id, pub_id)).fetchone()
+                data = row["prazo_data_editada"] if row else None
+            if not data:
+                row = conn.execute("SELECT prazo_data FROM publicacoes WHERE id=?", (pub_id,)).fetchone()
+                data = row["prazo_data"] if row else None
+        campos["prazo_confirmado_data"] = data
+        campos["prazo_confirmado_por"] = quem.get("id") if data else None
+        campos["prazo_confirmado_nome"] = quem.get("nome") if data else None
+        campos["prazo_confirmado_em"] = mudancas.get("agora") if data else None
     if not campos:
         return conn.execute(
             "SELECT 1 FROM perfil_publicacao WHERE perfil_id=? AND publicacao_id=?", (perfil_id, pub_id)

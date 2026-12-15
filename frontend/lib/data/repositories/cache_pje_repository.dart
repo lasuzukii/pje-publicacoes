@@ -547,6 +547,17 @@ class CachePjeRepository extends ChangeNotifier
   }, precisaInternet: true);
 
   @override
+  Future<Publicacao> confirmarPrazo(
+    int perfilId,
+    int publicacaoId,
+    bool confirmado,
+  ) => _executar(() async {
+    final p = await _remoto.confirmarPrazo(perfilId, publicacaoId, confirmado);
+    await _guardarPubs(perfilId, [p]);
+    return p;
+  }, precisaInternet: true);
+
+  @override
   Future<int> marcarTodasLidas(int perfilId, {DateTime? data}) => _executar(
     () async {
       final n = await _remoto.marcarTodasLidas(perfilId, data: data);

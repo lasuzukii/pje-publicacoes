@@ -113,6 +113,13 @@ class HttpPjeRepository implements PjeRepository {
           corpo: {'prazo_data': data == null ? null : dataApi(data)})));
 
   @override
+  Future<Publicacao> confirmarPrazo(
+          int perfilId, int publicacaoId, bool confirmado) async =>
+      Publicacao.fromJson(_mapa(await _api.patch(
+          '/perfis/$perfilId/publicacoes/$publicacaoId',
+          corpo: {'prazo_confirmado': confirmado})));
+
+  @override
   Future<int> marcarTodasLidas(int perfilId, {DateTime? data}) async {
     final r = _mapa(await _api.post(
         '/perfis/$perfilId/publicacoes/marcar-todas-lidas',
