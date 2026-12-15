@@ -71,7 +71,8 @@ class PublicacaoCard extends StatelessWidget {
     final perfis = context.select<SessaoController, List<Perfil>>(
       (s) => s.perfis,
     );
-    final paraQuem = destaque == null ? '' : paraQuemEhOPrazo(p, perfis).resumo;
+    final paraInfo = destaque == null ? null : paraQuemEhOPrazo(p, perfis);
+    final paraQuem = paraInfo?.resumo ?? '';
     final advogados = context.select<SessaoController, (String, String)>((s) {
       // "Todos os advogados": o nome do advogado de quem é o item
       final dono = s.advogadoDoItem(p);
@@ -184,17 +185,9 @@ class PublicacaoCard extends StatelessWidget {
                       if (destaque != null) ...[
                         const SizedBox(height: 8),
                         SeloDestaque(destaque, texto: textoSelo),
-                        if (paraQuem.isNotEmpty) ...[
+                        if (paraInfo != null && paraQuem.isNotEmpty) ...[
                           const SizedBox(height: 4),
-                          Text(
-                            'Para: $paraQuem',
-                            key: const Key('cartao-prazo-para'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: tema.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                          ParaQuemCartao(paraInfo),
                         ],
                       ],
                       const SizedBox(height: 6),
@@ -395,4 +388,71 @@ String textoDoSelo(Publicacao p, Destaque d) {
       ? '${pr.data.day.toString().padLeft(2, '0')}/${pr.data.month.toString().padLeft(2, '0')}'
       : dataCurta(pr.data);
   return 'Prazo até $data${pr.estimada ? ' (aprox.)' : ''}';
+}
+
+/// "Para: ..." no cartão: até 3 partes e um "+N" que abre a lista toda
+/// (e "ver menos" para fechar), sem abrir o detalhe.
+class ParaQuemCartao extends StatefulWidget {
+  const ParaQuemCartao(this.info, {super.key});
+  final PrazoPara info;
+
+  @override
+  State<ParaQuemCartao> createState() => _ParaQuemCartaoState();
+}
+
+class _ParaQuemCartaoState extends State<ParaQuemCartao> {
+  bool _aberto = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final info = widget.info;
+    final estilo = tema.textTheme.bodyMedium?.copyWith(
+      fontWeight: FontWeight.w600,
+    );
+    final escondidas = info.escondidas;
+    if (escondidas == 0) {
+      return Text(
+        'Para: ${info.resumo}',
+        key: const Key('cartao-prazo-para'),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: estilo,
+      );
+    }
+    final curto = info.primeiras.map((x) => x.descricao).join(', ');
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 6,
+      children: [
+        Text(
+          _aberto ? 'Para: ${info.todas}' : 'Para: $curto',
+          key: const Key('cartao-prazo-para'),
+          style: estilo,
+        ),
+        Semantics(
+          button: true,
+          label: _aberto
+              ? 'Ver menos'
+              : 'Ver todas as ${info.partes.length} partes',
+          excludeSemantics: true,
+          child: InkWell(
+            key: const Key('cartao-prazo-para-mais'),
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => setState(() => _aberto = !_aberto),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              child: Text(
+                _aberto ? 'ver menos' : '+$escondidas',
+                style: tema.textTheme.labelLarge?.copyWith(
+                  color: tema.colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

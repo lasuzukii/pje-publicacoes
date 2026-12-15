@@ -110,7 +110,8 @@ void main() {
     );
     expect(r.provaveisClientes, isEmpty);
     expect(r.ladosMisturados, isTrue);
-    expect(r.resumo, 'João da Silva (autor) e +1');
+    expect(r.resumo, 'João da Silva (autor), Banco X S.A. (réu)');
+    expect(r.escondidas, 0);
   });
 
   test('sem advogado monitorado: mostra as partes, sem provável cliente', () {
@@ -130,5 +131,25 @@ void main() {
     final r = paraQuemEhOPrazo(_pub(advogados: const [_maria]), [_perfilMaria]);
     expect(r.resumo, '');
     expect(r.partes, isEmpty);
+  });
+
+  test('mais de 3 partes: mostra 3 e "+N"; todas fica para expandir', () {
+    final r = paraQuemEhOPrazo(
+      _pub(
+        partes: const [
+          Destinatario(nome: 'Ana', polo: 'P'),
+          Destinatario(nome: 'Bia', polo: 'P'),
+          Destinatario(nome: 'Caio', polo: 'P'),
+          Destinatario(nome: 'Davi', polo: 'P'),
+          Destinatario(nome: 'Eva', polo: 'P'),
+        ],
+        advogados: const [_outro],
+      ),
+      [_perfilMaria],
+    );
+    expect(r.primeiras.length, 3);
+    expect(r.escondidas, 2);
+    expect(r.resumo, 'Ana (réu), Bia (réu), Caio (réu) e +2');
+    expect(r.todas, 'Ana (réu), Bia (réu), Caio (réu), Davi (réu), Eva (réu)');
   });
 }

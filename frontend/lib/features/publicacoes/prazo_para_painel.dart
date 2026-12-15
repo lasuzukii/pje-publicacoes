@@ -1,25 +1,32 @@
-// "Para quem é": as partes intimadas, o papel de cada uma, o provável
-// cliente e os advogados intimados (só com os dados do Diário).
+// "Para quem é": as partes intimadas, o papel de cada uma e o provável
+// cliente (só com os dados do Diário). Os advogados intimados ficam só na
+// seção "Advogados" do detalhe, para não repetir.
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/prazo_para.dart';
 import '../../core/tema.dart';
 import 'detalhe_widgets.dart';
 
-class PrazoParaPainel extends StatelessWidget {
+class PrazoParaPainel extends StatefulWidget {
   const PrazoParaPainel(this.info, {super.key});
   final PrazoPara info;
 
   @override
+  State<PrazoParaPainel> createState() => _PrazoParaPainelState();
+}
+
+class _PrazoParaPainelState extends State<PrazoParaPainel> {
+  /// Mais de [PrazoPara.limite] partes: mostra as primeiras e um botão
+  /// para ver todas.
+  bool _todas = false;
+
+  @override
   Widget build(BuildContext context) {
+    final info = widget.info;
+    final partes = _todas ? info.ordenadas : info.primeiras;
     final tema = Theme.of(context);
     final cores = tema.colorScheme;
     final fixas = CoresFixas.de(context);
-    final monitorados = [
-      for (final a in info.advogados)
-        if (a.monitorado) a.advogado,
-    ];
-    final outros = info.advogados.length - monitorados.length;
     final aviso = info.ladosMisturados
         ? 'A intimação é para os dois lados. Confira qual é o seu cliente.'
         : info.provaveisClientes.isNotEmpty
@@ -46,7 +53,7 @@ class PrazoParaPainel extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          for (final parte in info.partes)
+          for (final parte in partes)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: Wrap(
@@ -71,21 +78,18 @@ class PrazoParaPainel extends StatelessWidget {
                 ],
               ),
             ),
-          if (info.advogados.isNotEmpty)
-            Text(
-              [
-                'Advogados intimados: ',
-                if (monitorados.isEmpty)
-                  info.advogados.first.advogado.nome
-                else
-                  monitorados.map((a) => a.nome).join(', '),
-                if (monitorados.isEmpty && info.advogados.length > 1)
-                  ' e +${info.advogados.length - 1}'
-                else if (monitorados.isNotEmpty && outros > 0)
-                  ' e +$outros',
-              ].join(),
-              key: const Key('detalhe-advogados-intimados'),
-              style: tema.textTheme.bodyMedium,
+          if (info.escondidas > 0)
+            TextButton(
+              key: const Key('detalhe-prazo-para-mais'),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                minimumSize: const Size(0, 36),
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: () => setState(() => _todas = !_todas),
+              child: Text(
+                _todas ? 'Ver menos' : 'Ver todas (+${info.escondidas})',
+              ),
             ),
           if (aviso.isNotEmpty) ...[
             const SizedBox(height: 4),

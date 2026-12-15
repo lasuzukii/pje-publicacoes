@@ -62,16 +62,33 @@ class PrazoPara {
       if (x.provavelCliente) x,
   ];
 
-  /// Linha curta para o cartão: "João da Silva (autor)" ou
-  /// "João da Silva (autor) e +2". Vazio sem partes.
+  /// Quantas partes aparecem antes do "+N" (o resto fica para expandir).
+  static const limite = 3;
+
+  /// Partes com os prováveis clientes primeiro (mesma ordem do Diário
+  /// dentro de cada grupo).
+  List<ParteIntimada> get ordenadas => [
+    ...provaveisClientes,
+    for (final x in partes)
+      if (!x.provavelCliente) x,
+  ];
+
+  /// As partes que aparecem sem expandir (até [limite]).
+  List<ParteIntimada> get primeiras => ordenadas.take(limite).toList();
+
+  /// Quantas partes ficam escondidas atrás do "+N".
+  int get escondidas => partes.length > limite ? partes.length - limite : 0;
+
+  /// Linha curta para o cartão: até [limite] partes, separadas por vírgula,
+  /// e "e +N" quando há mais. Vazio sem partes.
   String get resumo {
     if (partes.isEmpty) return '';
-    final primeiro = provaveisClientes.isNotEmpty
-        ? provaveisClientes.first
-        : partes.first;
-    final resto = partes.length - 1;
-    return resto == 0 ? primeiro.descricao : '${primeiro.descricao} e +$resto';
+    final texto = primeiras.map((x) => x.descricao).join(', ');
+    return escondidas == 0 ? texto : '$texto e +$escondidas';
   }
+
+  /// Todas as partes, separadas por vírgula (cartão expandido).
+  String get todas => ordenadas.map((x) => x.descricao).join(', ');
 }
 
 /// Nome do papel pelo polo e pela classe do processo (como os tribunais
