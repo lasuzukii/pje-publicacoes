@@ -369,7 +369,7 @@ def enviar_desde_aviso(
     r = itens[0][1]
     if len(itens) > 1:
         vistos: dict[int, dict[str, Any]] = {}
-        for pid, (_, ri) in zip(perfis, itens):
+        for pid, (_, ri) in zip(perfis, itens, strict=True):
             for p in ri["publicacoes"]:
                 vistos.setdefault(p["id"], {**p, "perfil_id": pid})
         pubs = sorted(vistos.values(), key=lambda p: (p["data_disponibilizacao"], p["id"]), reverse=True)
