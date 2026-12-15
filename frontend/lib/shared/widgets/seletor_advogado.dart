@@ -131,7 +131,9 @@ Future<void> escolherAdvogado(BuildContext context) async {
                         : null,
                   ),
                   title: const Text('Todos os advogados'),
-                  subtitle: const Text('Novidades e Publicações de todos juntos'),
+                  subtitle: const Text(
+                    'Novidades e Publicações de todos juntos',
+                  ),
                   selected: sessao.todosOsAdvogados,
                   onTap: () => Navigator.pop(ctx, 'todos'),
                 ),

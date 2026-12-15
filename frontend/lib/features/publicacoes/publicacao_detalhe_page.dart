@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/agenda.dart';
 import '../../core/ajudas.dart';
+import '../../core/consulta_processo.dart';
 import '../../shared/widgets/ajuda.dart';
 import '../../core/erros.dart';
 import '../../core/estagiarios.dart';
@@ -539,6 +540,36 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
     }
   }
 
+  /// Abre a consulta do processo no site do tribunal e copia o número
+  /// (core/consulta_processo.dart). A cópia começa antes de abrir a aba:
+  /// no navegador, a página perde o foco e a cópia falharia depois.
+  Future<void> _abrirNoTribunal(ConsultaProcesso c) async {
+    final copia = Clipboard.setData(ClipboardData(text: _p.processo));
+    final ok = await launchUrl(
+      c.endereco,
+      mode: LaunchMode.externalApplication,
+    );
+    try {
+      await copia;
+    } catch (_) {}
+    if (!mounted) return;
+    if (!ok) {
+      mostrarAviso(
+        context,
+        'Não consegui abrir o site do tribunal, chefe. O número foi copiado.',
+        erro: true,
+      );
+      return;
+    }
+    mostrarAviso(context, switch (c.modo) {
+      ModoConsulta.direta => 'Abrindo o processo no site do tribunal, chefe.',
+      ModoConsulta.preenchida =>
+        'Número já preenchido no site. Só falta clicar em Consultar, chefe.',
+      ModoConsulta.colar =>
+        'Número copiado. No site, cole no campo do processo e pesquise, chefe.',
+    });
+  }
+
   Future<void> _abrirNoPje() async {
     final uri = Uri.tryParse(_p.link);
     final ok =
@@ -557,6 +588,11 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
     final p = _p;
     final temPerfil = _perfilId != null;
     final destaque = encontrarDestaque(p.texto);
+    final consulta = consultaDoProcesso(
+      tribunal: p.tribunal,
+      numero: p.numeroProcesso.isNotEmpty ? p.numeroProcesso : p.processo,
+      link: p.link,
+    );
     final meuId = context.watch<SessaoController>().conta?.eu.id;
     final estagiario = context.watch<SessaoController>().estagiario;
 
@@ -908,6 +944,19 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                             _acompanhandoProcesso
                                 ? 'Acompanhando · em Salvas > Processos'
                                 : 'Acompanhar processo',
+                          ),
+                        ),
+                      if (consulta != null)
+                        TextButton.icon(
+                          key: const Key('detalhe-abrir-tribunal'),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () => _abrirNoTribunal(consulta),
+                          icon: const Icon(Icons.account_balance, size: 18),
+                          label: const Text(
+                            'Abrir processo no site do tribunal',
                           ),
                         ),
                     ],

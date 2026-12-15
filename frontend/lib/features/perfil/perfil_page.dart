@@ -306,9 +306,7 @@ class _PerfilPageState extends State<PerfilPage>
               key: ValueKey('perfil-monitorado-${p.id}'),
               contentPadding: EdgeInsets.zero,
               leading: FotoAdvogado(p),
-              title: Text(
-                p.nome,
-              ),
+              title: Text(p.nome),
               subtitle: Text(
                 [
                   if (p.oab.isNotEmpty) 'OAB ${p.oab}',

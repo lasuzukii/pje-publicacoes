@@ -676,7 +676,9 @@ class SessaoController extends ChangeNotifier {
   /// advogado dela usa (a cor mostra que trocou de advogado).
   Estagiario estagiarioParaNovoAdvogado() {
     final base = _perfil?.estagiario ?? Estagiario.padrao;
-    final usadas = {for (final p in perfisMonitorados) p.estagiario.corPrincipal};
+    final usadas = {
+      for (final p in perfisMonitorados) p.estagiario.corPrincipal,
+    };
     final livre = CorEstagiario.todas.where((c) => !usadas.contains(c));
     return base.copyWith(
       corPrincipal: livre.isEmpty ? base.corPrincipal : livre.first,
@@ -1033,7 +1035,6 @@ class SessaoController extends ChangeNotifier {
     ];
     notifyListeners();
   }
-
 
   /// Para de monitorar o advogado aberto e abre outro da conta; se não
   /// sobrar nenhum, vai para "Monitorar advogado".

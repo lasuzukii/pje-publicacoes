@@ -121,7 +121,9 @@ class _EntrarPageState extends State<EntrarPage> {
                         icon: _entrando == ProvedorLogin.email
                             ? const SizedBox.square(
                                 dimension: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
                             : const Icon(Icons.mail_outline),
                         label: const Text('Entrar com e-mail e senha'),
@@ -156,7 +158,9 @@ class _EntrarPageState extends State<EntrarPage> {
                         children: [
                           TextButton(
                             key: const Key('entrar-chave'),
-                            onPressed: ocupado ? null : _sessao.usarChaveDeAcesso,
+                            onPressed: ocupado
+                                ? null
+                                : _sessao.usarChaveDeAcesso,
                             child: const Text('Usar chave de acesso'),
                           ),
                           TextButton(
