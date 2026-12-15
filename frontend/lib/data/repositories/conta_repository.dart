@@ -6,6 +6,7 @@ import '../models/conta.dart';
 /// Separado de `PjeRepository` porque só existe com login.
 abstract interface class ContaRepository {
   Future<Conta> obter();
+
   /// [aparencia]: estagiário (desenho e cor) e tratamento da conta toda; o
   /// servidor copia para todos os advogados dela.
   Future<Conta> atualizar({
@@ -21,6 +22,10 @@ abstract interface class ContaRepository {
 
   /// Abre outro dos escritórios da pessoa.
   Future<Conta> abrirEscritorio(int id);
+
+  /// Exclui um escritório que a pessoa criou. Todos saem dele; os advogados
+  /// continuam de quem os monitora. Devolve a conta já com outro aberto.
+  Future<Conta> excluirEscritorio(int id);
   Future<List<Convite>> listarConvites();
   Future<Convite> convidar(String email);
   Future<void> cancelarConvite(int id);
@@ -100,6 +105,10 @@ class HttpContaRepository implements ContaRepository {
   Future<Conta> abrirEscritorio(int id) async => Conta.fromJson(
     _mapa(await _api.put('/conta/escritorio-aberto', corpo: {'id': id})),
   );
+
+  @override
+  Future<Conta> excluirEscritorio(int id) async =>
+      Conta.fromJson(_mapa(await _api.delete('/conta/escritorios/$id')));
 
   @override
   Future<List<Convite>> listarConvites() async => [
@@ -303,6 +312,30 @@ class FakeContaRepository implements ContaRepository {
     papel = alvo.papel;
     outros.clear();
     advogados.clear();
+    return _conta;
+  }
+
+  @override
+  Future<Conta> excluirEscritorio(int id) async {
+    if (id != idAberto) {
+      outrosEscritorios.removeWhere((e) => e.id == id);
+      return _conta;
+    }
+    outros.clear();
+    advogados.clear();
+    convites.clear();
+    if (outrosEscritorios.isNotEmpty) {
+      final alvo = outrosEscritorios.removeAt(0);
+      idAberto = alvo.id;
+      nomeEscritorio = alvo.nome;
+      tipo = alvo.tipo;
+      papel = alvo.papel;
+    } else {
+      idAberto = _proximoEscritorio++;
+      nomeEscritorio = nome;
+      tipo = 'individual';
+      papel = 'dono';
+    }
     return _conta;
   }
 

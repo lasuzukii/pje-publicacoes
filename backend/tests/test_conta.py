@@ -537,3 +537,50 @@ def test_advogado_novo_entra_no_escritorio_e_nome_pela_oab(app_factory):
         # Só o número (com pontos): acha o nome e diz a UF.
         sem_uf = c.get("/api/advogados/nome", params={"oab": "123.456"}, headers=MARIA).json()
         assert sem_uf["nome"] == r["nome"] and sem_uf["uf"] == "SP"
+
+
+def test_excluir_escritorio(app_factory):
+    with TestClient(app_factory()) as c:
+        pm, pj, maria, joao = _escritorio_maria_joao(c)
+        esc = maria["escritorio"]["id"]
+        pub = c.get(f"/api/perfis/{pm['id']}/publicacoes", headers=MARIA).json()["itens"][0]["id"]
+        r = c.post(f"/api/perfis/{pj['id']}/publicacoes/{pub}/anotacoes",
+                   json={"texto": "@Maria Souza olha", "mencoes": [maria["id"]]}, headers=JOAO)
+        assert r.status_code == 201
+        # só quem criou exclui; conta individual e escritório de outra pessoa não
+        assert c.delete(f"/api/conta/escritorios/{esc}", headers=JOAO).status_code == 403
+        assert c.delete(f"/api/conta/escritorios/{esc}", headers=ANA).status_code == 404
+        _perfil(c, ANA, "Ana Reis", "777777")
+        individual = c.get("/api/conta", headers=ANA).json()["escritorio"]["id"]
+        assert c.delete(f"/api/conta/escritorios/{individual}", headers=ANA).status_code == 422
+
+        r = c.delete(f"/api/conta/escritorios/{esc}", headers=MARIA)
+        assert r.status_code == 200, r.text
+        conta = r.json()
+        # a Maria fica com uma conta individual nova e continua com o advogado dela
+        assert conta["escritorio"]["id"] != esc and conta["escritorio"]["tipo"] == "individual"
+        assert esc not in [e["id"] for e in conta["escritorios"]]
+        assert conta["notificacoes_nao_lidas"] == 0
+        assert {p["id"] for p in c.get("/api/perfis", headers=MARIA).json()} == {pm["id"]}
+        assert c.get(f"/api/perfis/{pm['id']}/publicacoes", headers=MARIA).json()["total"] > 0
+        # o João também sai e não vê mais o advogado da Maria; o dele continua dele, com a anotação
+        conta_j = c.get("/api/conta", headers=JOAO).json()
+        assert esc not in [e["id"] for e in conta_j["escritorios"]]
+        assert {p["id"] for p in c.get("/api/perfis", headers=JOAO).json()} == {pj["id"]}
+        assert c.get(f"/api/perfis/{pm['id']}", headers=JOAO).status_code == 404
+        assert len(c.get(f"/api/perfis/{pj['id']}/publicacoes/{pub}/anotacoes", headers=JOAO).json()) == 1
+        # o código do escritório deixa de valer
+        assert c.post("/api/conta/convites/aceitar", json={"codigo": maria["escritorio"]["codigo"]},
+                      headers=ANA).status_code == 404
+        assert c.delete(f"/api/conta/escritorios/{esc}", headers=MARIA).status_code == 404
+
+
+def test_excluir_escritorio_que_nao_esta_aberto(app_factory):
+    with TestClient(app_factory()) as c:
+        pm, pj, maria, joao = _escritorio_maria_joao(c)
+        esc1 = maria["escritorio"]["id"]
+        esc2 = c.post("/api/conta/escritorios", json={"nome": "Segundo"}, headers=MARIA).json()["escritorio"]["id"]
+        conta = c.delete(f"/api/conta/escritorios/{esc1}", headers=MARIA).json()
+        assert conta["escritorio"]["id"] == esc2 and conta["papel"] == "dono"
+        assert [e["id"] for e in conta["escritorios"]] == [esc2]
+        assert {p["id"] for p in c.get("/api/perfis", headers=MARIA).json()} == {pm["id"]}

@@ -350,50 +350,57 @@ void main() {
     expect(find.byKey(const Key('selo-notificacoes')), findsNothing);
   });
 
-  testWidgets('Escritório: um escritório abre direto, com pessoas e advogados', (
-    tester,
-  ) async {
-    final (sessao, _, conta) = await _montar(tester);
-    conta.advogados.add(
-      const AdvogadoDoEscritorio(
-        perfilId: 2,
-        nome: 'Carlos Pereira',
-        oabNumero: '98765',
-        oabUf: 'RJ',
-        monitoradoPorId: 'u_2',
-        monitoradoPorNome: 'Carlos Pereira',
-      ),
-    );
-    await sessao.recarregarConta();
-    await irPara(tester, 'Escritório');
-    final lista = find.byKey(const Key('escritorio-detalhe'));
-    expect(lista, findsOneWidget);
-    expect(find.text('Souza & Pereira'), findsWidgets);
-    expect(find.byKey(const ValueKey('escritorio-membro-u_1')), findsOneWidget);
-    expect(find.byKey(const ValueKey('escritorio-membro-u_2')), findsOneWidget);
-    expect(find.textContaining('(você)'), findsOneWidget);
-    expect(find.byKey(const Key('escritorio-adicionar')), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('escritorio-advogado-2')),
-      200,
-      scrollable: find
-          .descendant(of: lista, matching: find.byType(Scrollable))
-          .first,
-    );
-    expect(find.textContaining('monitorado por Carlos'), findsOneWidget);
-    for (final chave in ['conta-criar-escritorio', 'escritorio-entrar']) {
+  testWidgets(
+    'Escritório: um escritório abre direto, com pessoas e advogados',
+    (tester) async {
+      final (sessao, _, conta) = await _montar(tester);
+      conta.advogados.add(
+        const AdvogadoDoEscritorio(
+          perfilId: 2,
+          nome: 'Carlos Pereira',
+          oabNumero: '98765',
+          oabUf: 'RJ',
+          monitoradoPorId: 'u_2',
+          monitoradoPorNome: 'Carlos Pereira',
+        ),
+      );
+      await sessao.recarregarConta();
+      await irPara(tester, 'Escritório');
+      final lista = find.byKey(const Key('escritorio-detalhe'));
+      expect(lista, findsOneWidget);
+      expect(find.text('Souza & Pereira'), findsWidgets);
+      expect(
+        find.byKey(const ValueKey('escritorio-membro-u_1')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('escritorio-membro-u_2')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('(você)'), findsOneWidget);
+      expect(find.byKey(const Key('escritorio-adicionar')), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.byKey(Key(chave)),
+        find.byKey(const ValueKey('escritorio-advogado-2')),
         200,
         scrollable: find
             .descendant(of: lista, matching: find.byType(Scrollable))
             .first,
       );
-      expect(find.byKey(Key(chave)), findsOneWidget, reason: chave);
-    }
-    // trocar de conta fica em Configurações
-    expect(find.byKey(const Key('entrar-outra-conta')), findsNothing);
-  });
+      expect(find.textContaining('monitorado por Carlos'), findsOneWidget);
+      for (final chave in ['conta-criar-escritorio', 'escritorio-entrar']) {
+        await tester.scrollUntilVisible(
+          find.byKey(Key(chave)),
+          200,
+          scrollable: find
+              .descendant(of: lista, matching: find.byType(Scrollable))
+              .first,
+        );
+        expect(find.byKey(Key(chave)), findsOneWidget, reason: chave);
+      }
+      // trocar de conta fica em Configurações
+      expect(find.byKey(const Key('entrar-outra-conta')), findsNothing);
+    },
+  );
 
   testWidgets('Adicionar > Convidar pessoas mostra o código para copiar', (
     tester,
@@ -494,6 +501,54 @@ void main() {
     await tester.tap(find.text('Mostrar resultados'));
     await tester.pumpAndSettle();
     expect(sessao.conta!.escritorio.id, 1);
+  });
+
+  testWidgets('quem criou exclui o escritório, depois de confirmar', (
+    tester,
+  ) async {
+    final (sessao, _, conta) = await _montar(tester);
+    await irPara(tester, 'Escritório');
+    final lista = find.byKey(const Key('escritorio-detalhe'));
+    final excluir = find.byKey(const Key('escritorio-excluir'));
+    await tester.scrollUntilVisible(
+      excluir,
+      200,
+      scrollable: find
+          .descendant(of: lista, matching: find.byType(Scrollable))
+          .first,
+    );
+    await tester.drag(lista, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    // cancelar não exclui
+    await tester.tap(excluir);
+    await tester.pumpAndSettle();
+    expect(find.text('Excluir Souza & Pereira?'), findsOneWidget);
+    expect(find.textContaining('Não dá para desfazer'), findsOneWidget);
+    expect(find.textContaining('1 pessoa além de você'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(sessao.conta!.escritorio.individual, isFalse);
+    // confirmar exclui e volta para "Criar escritório"
+    await tester.tap(excluir);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('escritorio-excluir-confirmar')));
+    await tester.pumpAndSettle();
+    expect(sessao.conta!.escritorio.individual, isTrue);
+    expect(conta.outros, isEmpty);
+    expect(find.text('Souza & Pereira foi excluído.'), findsOneWidget);
+    expect(find.byKey(const Key('conta-criar-escritorio')), findsOneWidget);
+  });
+
+  testWidgets('membro não vê "Excluir escritório"', (tester) async {
+    final (sessao, _, conta) = await _montar(tester);
+    conta.papel = 'membro';
+    await sessao.recarregarConta();
+    await irPara(tester, 'Escritório');
+    expect(find.byKey(const Key('escritorio-excluir')), findsNothing);
+    expect(
+      find.byKey(const Key('escritorio-sair'), skipOffstage: false),
+      findsOneWidget,
+    );
   });
 
   testWidgets('sem escritório: só criar e entrar', (tester) async {

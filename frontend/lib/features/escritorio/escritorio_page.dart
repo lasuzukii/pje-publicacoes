@@ -474,6 +474,57 @@ class _DetalheEscritorioState extends State<_DetalheEscritorio> {
     });
   }
 
+  /// Só quem criou. Pergunta antes, explicando o que some e o que fica.
+  Future<void> _excluir(Conta conta) async {
+    final esc = conta.escritorio;
+    final outras = esc.membros.where((m) => m.id != conta.id).length;
+    final confirmou = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final cores = Theme.of(ctx).colorScheme;
+        return AlertDialog(
+          icon: Icon(Icons.delete_forever_outlined, color: cores.error),
+          title: Text('Excluir ${esc.nome}?'),
+          content: Text(
+            [
+              if (outras > 0)
+                'Todas as pessoas saem do escritório '
+                    '(${outras == 1 ? '1 pessoa além de você' : '$outras pessoas além de você'}) '
+                    'e deixam de ver as publicações e anotações umas das '
+                    'outras.',
+              'O código de convite deixa de valer.',
+              'Os advogados não são apagados: cada um continua com quem o '
+                  'monitora, com as publicações, anotações e anexos.',
+              'Não dá para desfazer.',
+            ].join('\n\n'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              key: const Key('escritorio-excluir-confirmar'),
+              style: FilledButton.styleFrom(
+                backgroundColor: cores.error,
+                foregroundColor: cores.onError,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Excluir escritório'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmou != true) return;
+    await widget.fazer(() async {
+      await _sessao.contaMudouDeEscritorio(
+        await _sessao.contaRepo.excluirEscritorio(esc.id),
+      );
+      widget.aoSair();
+    }, ok: '${esc.nome} foi excluído.');
+  }
+
   @override
   Widget build(BuildContext context) {
     final sessao = context.watch<SessaoController>();
@@ -528,9 +579,7 @@ class _DetalheEscritorioState extends State<_DetalheEscritorio> {
                   key: ValueKey('escritorio-membro-${m.id}'),
                   leading: AvatarConta(membro: m),
                   title: Text(m.id == conta.id ? '${m.nome} (você)' : m.nome),
-                  subtitle: Text(
-                    m.email,
-                  ),
+                  subtitle: Text(m.email),
                   trailing: conta.dono && !m.dono
                       ? IconButton(
                           tooltip: 'Tirar do escritório',
@@ -609,6 +658,22 @@ class _DetalheEscritorioState extends State<_DetalheEscritorio> {
                       onPressed: () => _sair(conta),
                       icon: const Icon(Icons.logout),
                       label: Text('Sair de ${esc.nome}'),
+                    ),
+                  ),
+                ),
+              if (conta.dono && !esc.individual)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: TextButton.icon(
+                      key: const Key('escritorio-excluir'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: tema.colorScheme.error,
+                      ),
+                      onPressed: () => _excluir(conta),
+                      icon: const Icon(Icons.delete_outline),
+                      label: Text('Excluir ${esc.nome}'),
                     ),
                   ),
                 ),
@@ -787,9 +852,7 @@ Future<void> escolherMeusAdvogados(
                     () =>
                         v == true ? marcados.add(p.id) : marcados.remove(p.id),
                   ),
-                  title: Text(
-                    p.nome,
-                  ),
+                  title: Text(p.nome),
                   subtitle: p.oab.isEmpty ? null : Text('OAB ${p.oab}'),
                 ),
               TextButton.icon(

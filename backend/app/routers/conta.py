@@ -141,6 +141,24 @@ def abrir_escritorio(dados: AbrirEntrada, ator: Ator = Depends(_pessoa), conn=De
     return obter(Ator(repo.obter_usuario(conn, ator.usuario["id"])), conn)  # type: ignore[index]
 
 
+@router.delete("/escritorios/{escritorio_id}")
+def excluir_escritorio(escritorio_id: int, ator: Ator = Depends(_pessoa), conn=Depends(get_conn),
+                       estado=Depends(get_estado)):
+    """Exclui um escritório (só quem o criou). Todos saem dele; os advogados continuam de quem os monitora."""
+    uid = ator.usuario["id"]  # type: ignore[index]
+    r = conn.execute("SELECT p.papel, e.tipo FROM participacoes p JOIN escritorios e ON e.id = p.escritorio_id"
+                     " WHERE p.usuario_id=? AND p.escritorio_id=?", (uid, escritorio_id)).fetchone()
+    if r is None:
+        raise nao_encontrado("Escritório")
+    if r["papel"] != "dono":
+        raise erro(403, "somente_dono", "Só quem criou o escritório pode excluí-lo.")
+    if r["tipo"] != "escritorio":
+        raise invalido("A conta individual não é um escritório e não pode ser excluída.")
+    repo.excluir_escritorio(conn, escritorio_id, uid, estado.relogio.agora_iso())
+    log.info("escritório %s excluído pela pessoa %s", escritorio_id, uid)
+    return obter(Ator(repo.obter_usuario(conn, uid)), conn)
+
+
 @router.post("/importar")
 def importar(ator: Ator = Depends(_dono), conn=Depends(get_conn)):
     """Traz para a conta os perfis criados antes do login. Exige também a chave de acesso antiga."""

@@ -342,3 +342,24 @@ def remover_membro(conn: sqlite3.Connection, usuario_id: int, escritorio_id: int
                      (esc, usuario_id))
         _guardar_participacao(conn, usuario_id)
     conn.commit()
+
+
+def excluir_escritorio(conn: sqlite3.Connection, escritorio_id: int, dono_id: int, agora: str) -> None:
+    """Apaga o escritório. Todas as pessoas saem dele (quem estava com ele aberto abre outro dos seus ou ganha
+    uma conta individual nova); os advogados continuam de quem os monitora, com publicações, anotações e anexos.
+    Somem a ligação dos advogados com o escritório, os convites, o código e os avisos deste escritório."""
+    pessoas = [r[0] for r in conn.execute("SELECT usuario_id FROM participacoes WHERE escritorio_id=?"
+                                          " ORDER BY usuario_id = ?", (escritorio_id, dono_id))]
+    for uid in pessoas:
+        remover_membro(conn, uid, escritorio_id, agora)
+    # perfis antigos ainda presos ao escritório (coluna perfis.escritorio_id): sem dono, passam a ser de quem
+    # exclui; todos vão para o escritório que ficou aberto para quem monitora (ou para o de quem exclui)
+    conn.execute("UPDATE perfis SET usuario_id=? WHERE escritorio_id=? AND usuario_id IS NULL",
+                 (dono_id, escritorio_id))
+    conn.execute(
+        "UPDATE perfis SET escritorio_id=COALESCE((SELECT u.escritorio_id FROM usuarios u"
+        " WHERE u.id = perfis.usuario_id), (SELECT escritorio_id FROM usuarios WHERE id=?)) WHERE escritorio_id=?",
+        (dono_id, escritorio_id))
+    conn.execute("DELETE FROM notificacoes WHERE escritorio_id=?", (escritorio_id,))
+    conn.execute("DELETE FROM escritorios WHERE id=?", (escritorio_id,))  # convites, participações e ligações vão junto
+    conn.commit()

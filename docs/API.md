@@ -454,6 +454,7 @@ Com SMTP configurado, o servidor manda o convite por e-mail (link `<APP_URL>/#/c
 | PUT | `/api/conta/escritorio` | `{ "nome"?: str, "tipo"?: "individual" \| "escritorio" }` (só dono) | `Conta` |
 | POST | `/api/conta/escritorios` | `{ "nome": str }` (v1.4) — cria um escritório com a pessoa como dona e abre. Se o aberto é uma conta individual só dela, ela vira o escritório (com os perfis); senão, é um escritório novo, vazio. | `Conta` |
 | PUT | `/api/conta/escritorio-aberto` | `{ "id": int }` (v1.4) — abre outro escritório da pessoa (`404` se não for dela) | `Conta` |
+| DELETE | `/api/conta/escritorios/{id}` | — só quem criou (`403 somente_dono`; conta individual → `422`; escritório que não é da pessoa → `404`). Todos saem dele (quem estava com ele aberto abre outro dos seus ou ganha uma conta individual nova); os advogados continuam de quem os monitora, com publicações, anotações e anexos; somem a ligação dos advogados, os convites, o código e os avisos dele. No app: "Excluir escritório", com confirmação. | `Conta` |
 | GET | `/api/conta/convites` | — (só dono) | `[Convite]` pendentes |
 | POST | `/api/conta/convites` | `{ "email": "..." }` (só dono; repetir devolve o mesmo convite) | `201 Convite` |
 | DELETE | `/api/conta/convites/{id}` | — (só dono) | `204` |
