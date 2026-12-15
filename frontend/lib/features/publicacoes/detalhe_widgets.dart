@@ -326,8 +326,9 @@ class SecaoExpansivel extends StatelessWidget {
         side: BorderSide(color: CoresFixas.de(context).borda),
       ),
       clipBehavior: Clip.antiAlias,
+      // Sem chave pelo título: o título muda ao acompanhar um cliente
+      // ("Cliente" vira "Cliente: Fulano") e a seção fecharia sozinha.
       child: ExpansionTile(
-        key: ValueKey('secao-$titulo'),
         leading: icone == null
             ? null
             : Icon(icone, color: tema.colorScheme.primary),

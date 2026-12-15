@@ -144,6 +144,11 @@ void main() {
     expect(clientes, hasLength(1));
     expect(clientes.single.processos, isNotEmpty);
     expect(find.textContaining('Cliente: '), findsOneWidget);
+    // A seção continua aberta depois de acompanhar.
+    expect(
+      find.byKey(ValueKey('cliente-acompanhado-${clientes.single.id}')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byTooltip('Voltar'));
     await tester.pumpAndSettle();
@@ -158,6 +163,8 @@ void main() {
     await tester.tap(find.byTooltip('Acompanhar processo').first);
     await tester.pumpAndSettle();
     expect(await repo.listarProcessos(1), hasLength(1));
+    // O cliente continua aberto na aba.
+    expect(find.text('Todas as publicações do cliente'), findsOneWidget);
   });
 
   testWidgets('número de processo inválido mostra o erro', (tester) async {
