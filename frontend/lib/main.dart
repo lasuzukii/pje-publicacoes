@@ -16,6 +16,6 @@ Future<void> main() async {
     config: ConfigStore(prefs),
     armazenamento: armazenamento,
   );
-  runApp(PjeApp(sessao: sessao));
+  runApp(PjeApp(sessao: sessao, abertura: true));
   sessao.iniciar();
 }

@@ -3,7 +3,7 @@
     "short_name": "Digníssimo",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#F5F0EA",
+    "background_color": "#F7F5F0",
     "theme_color": "#1F3A68",
     "description": "Publicações do PJe para advogados",
     "orientation": "any",

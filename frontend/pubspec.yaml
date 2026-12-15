@@ -54,6 +54,7 @@ dependencies:
   html: ^0.15.8
   flutter_web_auth_2: ^6.1.0
   crypto: ^3.0.8
+  lottie: ^3.8.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -76,6 +77,7 @@ flutter:
     - assets/fontes/
     - assets/estagiarios/
     - assets/logo/
+    - assets/abertura/
 
   # Fonte única do app (sem serifa, levemente arredondada).
   fonts:
