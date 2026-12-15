@@ -559,6 +559,18 @@ anotações abertas e rola até o comentário, que aparece destacado; marca como
   WhatsApp Web), e-mail (`mailto:?subject=...&body=...`) e "Copiar texto" (1 toque). O convite do escritório usa as
   mesmas opções.
 - Link do convite na versão web (`<APP_URL>/#/convite/<codigo>`) abre o "Código de convite" já preenchido.
+- **Abrir processo no site do tribunal** (detalhe, abaixo do número; `core/consulta_processo.dart`, sem rota nova):
+  copia o número e abre a consulta pública. O sistema sai da sigla do tribunal ou do host do `link` (testado em
+  dez/2026, IP brasileiro):
+  - Abre já no processo: TRTs (`pje.trtN.jus.br/consultaprocessual/detalhe-processo/<número>`), TST
+    (`consultaTstNumUnica.do`), STJ (`processo/pesquisa/?termo=`), e-SAJ 1º grau (`/cpopg/search.do`, host do link:
+    TJSP, TJAL, TJCE, TJMS, TJAC) e o sistema antigo do TJMG (o próprio `link`).
+  - Número já preenchido, falta clicar em Consultar (captcha): TJSP eproc ou sem link (consulta unificada eproc+SAJ,
+    `num_processo=`) e TRF4 (`consulta.trf4.jus.br`, `txtValor=`).
+  - Só a página, para colar o número: eproc dos demais (`externo_controlador.php?acao=processo_consulta_publica`),
+    PJe (`.../ConsultaPublica/listView.seam`) e e-SAJ 2º grau (`/cposg/open.do`). O PJe e o eproc ignoram o número
+    no endereço.
+  - Sem botão: Projudi, link ausente (fora TJSP) ou endereço interno.
 
 ## v1.5: advogados da conta, código do escritório e Configurações
 

@@ -135,7 +135,8 @@ def sincronizar(perfil_id: int, dias: int = Query(30, ge=1, le=90), desde_aviso:
     aviso = resumo_srv.ultimo_aviso(perfil, estado.relogio)
     r = sincronizar_perfil(conn, estado.cliente, estado.relogio, perfil,
                            resumo_srv.dias_desde_aviso(aviso, estado.relogio))
-    return {**r, "desde_aviso": aviso.isoformat(), "atualizado_em": perfil_ou_404(conn, perfil_id)["ultima_sincronizacao"]}
+    atualizado = perfil_ou_404(conn, perfil_id)["ultima_sincronizacao"]
+    return {**r, "desde_aviso": aviso.isoformat(), "atualizado_em": atualizado}
 
 
 @router.get("/{perfil_id}/resumo")
