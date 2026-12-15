@@ -188,3 +188,16 @@ ThemeData _tema(Estagiario e, Brightness b) {
     ),
   );
 }
+
+/// "#RRGGBB" (sem transparência), como o `web/index.html` lê.
+String hexDeCor(Color c) {
+  String dois(double v) =>
+      (v * 255).round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
+  return '#${dois(c.r)}${dois(c.g)}${dois(c.b)}'.toUpperCase();
+}
+
+/// Lê "#RRGGBB"; nulo se vier vazio ou fora do formato.
+Color? corDeHex(String? hex) {
+  if (hex == null || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(hex)) return null;
+  return Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
+}
