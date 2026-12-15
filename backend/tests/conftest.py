@@ -34,13 +34,16 @@ def emails():
 
 
 def verificador_teste(token: str) -> dict:
-    """Token falso dos testes: "ok|<sub>|<email>|<nome>"."""
+    """Token falso dos testes: "ok|<sub>|<email>|<nome>" (com "|nao" no fim: e-mail não confirmado)."""
     from app.auth import TokenInvalido
 
     partes = token.split("|")
-    if len(partes) != 4 or partes[0] != "ok":
+    if len(partes) not in (4, 5) or partes[0] != "ok":
         raise TokenInvalido("token de teste inválido")
-    return {"sub": partes[1], "email": partes[2], "name": partes[3], "token_use": "id"}
+    claims = {"sub": partes[1], "email": partes[2], "name": partes[3], "token_use": "id"}
+    if len(partes) == 5:
+        claims["email_verified"] = "false"
+    return claims
 
 
 def token(sub: str, email: str, nome: str) -> dict:

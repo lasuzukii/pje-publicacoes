@@ -173,6 +173,15 @@ class PrazoPublicacao {
     required this.rotulo,
     required this.data,
     this.estimada = true,
+    this.editada = false,
+    this.dataCalculada,
+    this.regra = '',
+    this.emDobro = false,
+    this.definidoPor,
+    this.definidoEm,
+    this.confirmado = false,
+    this.confirmadoPor,
+    this.confirmadoEm,
   });
 
   /// "audiencia" ou "prazo".
@@ -181,6 +190,28 @@ class PrazoPublicacao {
   final DateTime data;
   final bool estimada;
 
+  /// A pessoa corrigiu a data final (feriado etc.). O prazo em dias continua
+  /// o do texto; [dataCalculada] é a que o app tinha estimado.
+  final bool editada;
+  final DateTime? dataCalculada;
+
+  /// Como a data foi contada (tipo de processo, dias úteis ou corridos,
+  /// recesso, feriados). Vazio em audiência.
+  final String regra;
+
+  /// Prazo contado em dobro (Fazenda Pública, MP, Defensoria ou o texto diz).
+  final bool emDobro;
+
+  /// Quem definiu a data final no calendário (com [editada]). Nulo com
+  /// [editada] = foi a própria pessoa sem login (ou servidor antigo).
+  final AutorAnotacao? definidoPor;
+  final DateTime? definidoEm;
+
+  /// Alguém conferiu e marcou que esta data está certa (bolinha verde).
+  final bool confirmado;
+  final AutorAnotacao? confirmadoPor;
+  final DateTime? confirmadoEm;
+
   bool get audiencia => tipo == 'audiencia';
 
   factory PrazoPublicacao.fromJson(Map<String, dynamic> j) => PrazoPublicacao(
@@ -188,6 +219,21 @@ class PrazoPublicacao {
     rotulo: j['rotulo'] as String? ?? '',
     data: lerDataApi(j['data'] as String),
     estimada: j['estimada'] as bool? ?? true,
+    editada: j['editada'] as bool? ?? false,
+    dataCalculada: j['data_calculada'] is String
+        ? lerDataApi(j['data_calculada'] as String)
+        : null,
+    regra: j['regra'] as String? ?? '',
+    emDobro: j['em_dobro'] as bool? ?? false,
+    definidoPor: j['definido_por'] is Map<String, dynamic>
+        ? AutorAnotacao.fromJson(j['definido_por'] as Map<String, dynamic>)
+        : null,
+    definidoEm: lerDataHora(j['definido_em']),
+    confirmado: j['confirmado'] as bool? ?? false,
+    confirmadoPor: j['confirmado_por'] is Map<String, dynamic>
+        ? AutorAnotacao.fromJson(j['confirmado_por'] as Map<String, dynamic>)
+        : null,
+    confirmadoEm: lerDataHora(j['confirmado_em']),
   );
 
   Map<String, dynamic> toJson() => {
@@ -195,6 +241,15 @@ class PrazoPublicacao {
     'rotulo': rotulo,
     'data': dataApi(data),
     'estimada': estimada,
+    'editada': editada,
+    if (dataCalculada case final d?) 'data_calculada': dataApi(d),
+    if (!audiencia) 'regra': regra,
+    if (!audiencia) 'em_dobro': emDobro,
+    if (definidoPor case final q?) 'definido_por': q.toJson(),
+    if (definidoEm case final d?) 'definido_em': d.toIso8601String(),
+    'confirmado': confirmado,
+    if (confirmadoPor case final q?) 'confirmado_por': q.toJson(),
+    if (confirmadoEm case final d?) 'confirmado_em': d.toIso8601String(),
   };
 }
 
@@ -223,6 +278,7 @@ class Publicacao {
     this.anexos = const [],
     this.codigoCategoria = '',
     this.perfisEscritorio = const [],
+    this.perfilId,
     List<Anotacao>? anotacoes,
     // Parâmetro nomeado não pode ser privado.
     // ignore: prefer_initializing_formals
@@ -264,6 +320,10 @@ class Publicacao {
   /// Perfis do escritório (ids) que têm esta publicação: mostra de qual
   /// advogado ela é na pesquisa do escritório.
   final List<int> perfisEscritorio;
+
+  /// Advogado (perfil) da conta a que o item pertence, na lista "Todos os
+  /// advogados" (`todos_meus`). Nas outras listas vem nulo.
+  final int? perfilId;
 
   final List<Anotacao>? _anotacoes;
 
@@ -332,6 +392,7 @@ class Publicacao {
       for (final x in (j['perfis_escritorio'] as List? ?? const []))
         (x as num).toInt(),
     ],
+    perfilId: (j['perfil_id'] as num?)?.toInt(),
     anotacoes: j['anotacoes'] is List
         ? [
             for (final a in j['anotacoes'] as List)
@@ -364,6 +425,7 @@ class Publicacao {
     'anexos': [for (final a in anexos) a.toJson()],
     'categoria': categoria.id,
     'perfis_escritorio': perfisEscritorio,
+    'perfil_id': ?perfilId,
     if (_anotacoes case final l?) 'anotacoes': [for (final a in l) a.toJson()],
   };
 
@@ -401,6 +463,7 @@ class Publicacao {
     anexos: anexos ?? this.anexos,
     codigoCategoria: codigoCategoria,
     perfisEscritorio: perfisEscritorio ?? this.perfisEscritorio,
+    perfilId: perfilId,
     anotacoes: anotacoes ?? _anotacoes,
   );
 }

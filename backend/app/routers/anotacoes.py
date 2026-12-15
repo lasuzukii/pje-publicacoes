@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Response
 
 from .. import repositories as repo
 from ..auth import Ator, ator_atual
-from ..deps import get_conn, get_estado, nao_encontrado, publicacao_ou_404
+from ..deps import erro, get_conn, get_estado, nao_encontrado, publicacao_ou_404
 from ..schemas import AnotacaoEntrada
 from .anexos import caminho_anexo
 
@@ -23,6 +23,13 @@ def _anotacao_ou_404(conn, perfil_id: int, pub_id: int, anot_id: int) -> dict:
     if a is None:
         raise nao_encontrado("Anotação")
     return a
+
+
+def _so_quem_escreveu(ator: Ator, a: dict) -> None:
+    """Com login, só quem escreveu muda ou apaga a anotação (anotação antiga, sem autor: qualquer um)."""
+    autor = (a.get("autor") or {}).get("id")
+    if ator.usuario is not None and autor and autor != f"u_{ator.usuario['id']}":
+        raise erro(403, "somente_autor", "Só quem escreveu pode mudar ou apagar esta anotação.")
 
 
 def perfil_para_anotar(conn, perfil_id: int, pub: dict, agora: str) -> int:
@@ -62,6 +69,7 @@ def criar(perfil_id: int, pub_id: int, dados: AnotacaoEntrada, conn=Depends(get_
 def editar(perfil_id: int, pub_id: int, anot_id: int, dados: AnotacaoEntrada, conn=Depends(get_conn),
            estado=Depends(get_estado), ator: Ator = Depends(ator_atual)):
     a = _anotacao_ou_404(conn, perfil_id, pub_id, anot_id)
+    _so_quem_escreveu(ator, a)
     agora = estado.relogio.agora_iso()
     repo.editar_anotacao(conn, anot_id, dados.texto, agora)
     repo.sincronizar_nota(conn, a["perfil_id"], pub_id)
@@ -71,8 +79,10 @@ def editar(perfil_id: int, pub_id: int, anot_id: int, dados: AnotacaoEntrada, co
 
 
 @router.delete("/{perfil_id}/publicacoes/{pub_id}/anotacoes/{anot_id}", status_code=204)
-def apagar(perfil_id: int, pub_id: int, anot_id: int, conn=Depends(get_conn), estado=Depends(get_estado)):
+def apagar(perfil_id: int, pub_id: int, anot_id: int, conn=Depends(get_conn), estado=Depends(get_estado),
+           ator: Ator = Depends(ator_atual)):
     a = _anotacao_ou_404(conn, perfil_id, pub_id, anot_id)
+    _so_quem_escreveu(ator, a)
     for anexo in repo.apagar_anotacao(conn, anot_id):
         caminho_anexo(estado, anexo).unlink(missing_ok=True)
     repo.sincronizar_nota(conn, a["perfil_id"], pub_id)

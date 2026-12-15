@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../data/models/publicacao.dart';
 import '../features/publicacoes/publicacao_detalhe_page.dart';
+import '../features/sessao/sessao_controller.dart';
 import 'widgets/acao_topo.dart';
 import 'widgets/divisao_arrastavel.dart';
 import 'widgets/estados.dart';
@@ -96,8 +98,20 @@ class _ListaComDetalheState extends State<ListaComDetalhe> {
     super.dispose();
   }
 
+  /// Advogado que a lista mostra; trocou, o painel fecha (era de outro).
+  String? _deQuem;
+
   @override
   Widget build(BuildContext context) {
+    final deQuem = context.select<SessaoController, String>(
+      (s) => '${s.perfilOuNulo?.id}:${s.todosOsAdvogados}',
+    );
+    if (_deQuem != null && _deQuem != deQuem && _painel.aberta != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _painel.fechar();
+      });
+    }
+    _deQuem = deQuem;
     return LayoutBuilder(
       builder: (context, c) {
         if (c.maxWidth < larguraListaDetalhe) return widget.lista;
@@ -121,7 +135,7 @@ class _ListaComDetalheState extends State<ListaComDetalhe> {
                   return widget.vazio ??
                       const EstadoVazio(
                         icone: Icons.article_outlined,
-                        titulo: 'Escolha uma publicação, patrão',
+                        titulo: 'Escolha uma publicação, chefe',
                         texto: 'Ela abre aqui ao lado, com o texto completo.',
                       );
                 }

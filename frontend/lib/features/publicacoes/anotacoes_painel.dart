@@ -87,7 +87,7 @@ class _PainelAnotacoesState extends State<PainelAnotacoes> {
     Future<void> Function(int perfilId) acao, {
     String? aviso,
   }) async {
-    final id = _sessao.perfilOuNulo?.id;
+    final id = _p.perfilId ?? _sessao.perfilOuNulo?.id;
     if (id == null || _ocupado) return false;
     setState(() => _ocupado = true);
     try {
@@ -112,7 +112,7 @@ class _PainelAnotacoesState extends State<PainelAnotacoes> {
       if (mounted) {
         mostrarAviso(
           context,
-          'Não consegui abrir o arquivo, patrão.',
+          'Não consegui abrir o arquivo, chefe.',
           erro: true,
         );
       }
@@ -122,7 +122,7 @@ class _PainelAnotacoesState extends State<PainelAnotacoes> {
     if (f.bytes.length > _maxAnexo) {
       mostrarAviso(
         context,
-        'Esse arquivo passa de 10 MB, doutor. Escolha um menor.',
+        'Esse arquivo passa de 10 MB, chefe. Escolha um menor.',
         erro: true,
       );
       return null;

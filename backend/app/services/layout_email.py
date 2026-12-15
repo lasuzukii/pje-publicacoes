@@ -19,6 +19,17 @@ _FOTO = (
 )
 
 
+# Rodapé com o logo do app, centralizado e discreto.
+_ASSINATURA = (
+    "<table role='presentation' width='100%' cellpadding='0' cellspacing='0'><tr>"
+    "<td align='center' style='padding:6px 16px 16px'>"
+    f"<img src='cid:{estagiarios.CID_LOGO}' width='24' height='24' alt='' "
+    "style='display:inline-block;width:24px;height:24px;vertical-align:middle;border:0'>"
+    "<span style='font-size:12px;color:#777;vertical-align:middle;padding-left:6px'>Digníssimo Estagiário</span>"
+    "</td></tr></table>"
+)
+
+
 def cabecalho(e: Estagiario, titulo: str, legenda: str) -> str:
     """Faixa compacta: foto de 40px à esquerda, nome e título à direita."""
     return (
@@ -39,7 +50,7 @@ def moldura(e: Estagiario, conteudo: str) -> str:
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
         f"<link rel='stylesheet' href='{FONTE_URL}'></head><body style='margin:0;padding:0'>"
         f"<div style='font-family:{FONTE};max-width:640px;margin:0 auto;"
-        f"background:{e.fundo};border-radius:12px;overflow:hidden'>{conteudo}</div></body></html>"
+        f"background:{e.fundo};border-radius:12px;overflow:hidden'>{conteudo}{_ASSINATURA}</div></body></html>"
     )
 
 

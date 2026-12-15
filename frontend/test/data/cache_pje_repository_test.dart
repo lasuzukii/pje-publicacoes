@@ -103,20 +103,20 @@ void main() {
     }
   });
 
-  test('guarda só 90 dias, mais as salvas de qualquer data', () async {
+  test('guarda só 60 dias, mais as salvas de qualquer data', () async {
     await salvarExemplos(servidor);
     await cache.preCarregar(1);
     final todas = (await cache.listarPublicacoes(1, const FiltroPublicacoes(), itensPorPagina: 100)).itens;
     final salvasAntigas = todas.where((p) => p.favorita && p.dataDisponibilizacao.isBefore(hoje.subtract(const Duration(days: 20)))).toList();
     expect(salvasAntigas, isNotEmpty);
 
-    // 70 dias depois: o que tem mais de 90 dias sai, menos as salvas.
+    // 70 dias depois: o que tem mais de 60 dias sai, menos as salvas.
     final depois = hoje.add(const Duration(days: 70));
     final futuro = CachePjeRepository(servidor, disco, espaco: 'http://srv', agora: () => depois);
     await futuro.atualizarPublicacao(1, todas.first.id, lida: true); // força regravar
     offline = true;
     final restantes = (await futuro.listarPublicacoes(1, const FiltroPublicacoes(), itensPorPagina: 100)).itens;
-    final limite = soData(depois).subtract(const Duration(days: 89));
+    final limite = soData(depois).subtract(const Duration(days: 59));
     expect(restantes.every((p) => p.favorita || !p.dataDisponibilizacao.isBefore(limite)), isTrue);
     for (final s in salvasAntigas) {
       expect(restantes.map((p) => p.id), contains(s.id));

@@ -20,7 +20,7 @@ class FalaEstagiario extends StatelessWidget {
     this.grande = false,
   });
 
-  /// Primeira linha em destaque (ex.: "Olá, doutor Paulo.").
+  /// Primeira linha em destaque (ex.: "Olá, chefe Paulo.").
   final String? titulo;
   final String texto;
   final Key? chaveTexto;

@@ -6,6 +6,8 @@ import '../../core/erros.dart';
 import '../../core/estagiarios.dart';
 import '../../core/login.dart';
 import '../sessao/sessao_controller.dart';
+import 'conta_page.dart';
+import '../../shared/widgets/logo_app.dart';
 
 /// Tela de entrada: Google ou e-mail e senha (tela do Cognito, em português).
 /// Os dados ficam no servidor, ligados à conta: entrando de qualquer
@@ -58,10 +60,19 @@ class _EntrarPageState extends State<EntrarPage> {
                     children: [
                       Center(child: RostoEstagiario(e, tamanho: 104)),
                       const SizedBox(height: 16),
-                      Text(
-                        Constantes.nomeApp,
-                        textAlign: TextAlign.center,
-                        style: tema.textTheme.headlineSmall,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const LogoApp(tamanho: 36),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              Constantes.nomeApp,
+                              textAlign: TextAlign.center,
+                              style: tema.textTheme.headlineSmall,
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       Text(
@@ -72,6 +83,36 @@ class _EntrarPageState extends State<EntrarPage> {
                         style: tema.textTheme.bodyLarge,
                       ),
                       const SizedBox(height: 24),
+                      if (context
+                          .watch<SessaoController>()
+                          .outrasContas
+                          .isNotEmpty) ...[
+                        Text(
+                          'Quem está usando?',
+                          key: const Key('entrar-quem'),
+                          style: tema.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 4),
+                        for (final c
+                            in context.watch<SessaoController>().outrasContas)
+                          ListTile(
+                            key: ValueKey('entrar-conta-${c.id}'),
+                            contentPadding: EdgeInsets.zero,
+                            leading: AvatarConta(membro: c.eu),
+                            title: Text(c.nome),
+                            subtitle: Text(c.eu.email),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: ocupado
+                                ? null
+                                : () => _sessao.trocarConta(c.id),
+                          ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Ou entre com outra conta:',
+                          style: tema.textTheme.bodyMedium,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       _BotaoGoogle(
                         carregando: _entrando == ProvedorLogin.google,
                         aoTocar: ocupado
@@ -90,7 +131,9 @@ class _EntrarPageState extends State<EntrarPage> {
                         icon: _entrando == ProvedorLogin.email
                             ? const SizedBox.square(
                                 dimension: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
                             : const Icon(Icons.mail_outline),
                         label: const Text('Entrar com e-mail e senha'),
@@ -125,7 +168,9 @@ class _EntrarPageState extends State<EntrarPage> {
                         children: [
                           TextButton(
                             key: const Key('entrar-chave'),
-                            onPressed: ocupado ? null : _sessao.usarChaveDeAcesso,
+                            onPressed: ocupado
+                                ? null
+                                : _sessao.usarChaveDeAcesso,
                             child: const Text('Usar chave de acesso'),
                           ),
                           TextButton(

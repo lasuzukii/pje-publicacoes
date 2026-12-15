@@ -188,9 +188,9 @@ void main() {
     testWidgets('horário do e-mail diário no perfil', (tester) async {
       final repo = FakePjeRepository();
       final sessao = await montarApp(tester, repo: repo);
-      await irPara(tester, 'Perfil');
+      await irPara(tester, 'Configurações');
       expect(find.textContaining('todo dia às 07:00'), findsOneWidget);
-      await tester.tap(find.byTooltip('Editar perfil'));
+      await tester.tap(find.byTooltip('Editar advogado'));
       await tester.pumpAndSettle();
       expect(find.text('Horário do e-mail: 07:00'), findsOneWidget);
       expect(sessao.perfil.resumoHora, '07:00');
@@ -282,7 +282,7 @@ void main() {
 
     testWidgets('ordenar publicações por prazo e por data', (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Publicações');
       await tester.tap(find.byKey(const Key('botao-ordenar')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('ordem-prazo')));
@@ -379,7 +379,7 @@ void main() {
       );
       expect(salvas.total, 0);
 
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Publicações');
       final antes = cartoes(tester);
       expect(antes, isNotEmpty);
       // Cada cartão tem a etiqueta da sua categoria.
@@ -406,7 +406,7 @@ void main() {
 
   group('saudação', () {
     test('saudação sem horário', () {
-      expect(Voz.saudacao('MARIA'), 'Olá, doutor Maria.');
+      expect(Voz.saudacao('MARIA'), 'Olá, chefe.');
     });
 
     test('ordem por prazo segue a data final, não o número de dias', () {

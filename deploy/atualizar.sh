@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # Baixa a versão mais nova do GitHub e reinstala. Uso: sudo bash /opt/pje-app/src/deploy/atualizar.sh
+# Para testar um branch (PR) no servidor antes de juntar: sudo bash .../atualizar.sh <branch>
+# (volta para o main rodando de novo sem o branch)
 set -euo pipefail
 SRC=/opt/pje-app/src
-git -C "$SRC" fetch -q origin main
-git -C "$SRC" reset -q --hard origin/main
+RAMO=${1:-main}
+git -C "$SRC" fetch -q origin "$RAMO"
+git -C "$SRC" reset -q --hard FETCH_HEAD
+echo "Código do servidor: $RAMO ($(git -C "$SRC" log -1 --format=%h FETCH_HEAD))"
 # versão web do app (gerada pelo GitHub Actions no branch web-build)
 if git -C "$SRC" ls-remote --exit-code -q origin web-build >/dev/null 2>&1; then
   rm -rf /tmp/pje-web && git -C "$SRC" worktree prune

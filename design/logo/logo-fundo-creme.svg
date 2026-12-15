@@ -1,0 +1,12 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0.0 0.0 1024.0 1024.0'>
+  <rect x='0.0' y='0.0' width='1024.0' height='1024.0' rx='0.0' fill='#F5F0EA'/>
+  <path d='M328.7,272.2 A40,40 0 0 1 357,260.5 H520 A187,187 0 0 1 700.9,400.0' stroke='#701C39' fill='none' stroke-width='42' stroke-linejoin='round'/>
+  <path d='M587,260.5 V352 A22,22 0 0 0 609,374 H691.9' stroke='#701C39' fill='none' stroke-width='42' stroke-linejoin='round'/>
+  <path d='M328.7,272.2 A40,40 0 0 0 317,300.5 V600' stroke='#444C19' fill='none' stroke-width='42' stroke-linejoin='round'/>
+  <path d='M317,600 V723.5 A40,40 0 0 0 357,763.5 H512' stroke='#1D375C' fill='none' stroke-width='42' stroke-linejoin='round'/>
+  <path d='M512,763.5 A195,195 0 0 0 704.4,600.0' stroke='#97331B' fill='none' stroke-width='42' stroke-linejoin='round'/>
+  <path d='M704.4,600.0 A195,195 0 0 0 707,568.5 V447.5 A187,187 0 0 0 700.9,400.0' stroke='#532E7C' fill='none' stroke-width='42' stroke-linejoin='round'/>
+  <path d='M413,436 H611' stroke='#01545C' stroke-width='42' stroke-linecap='round'/>
+  <path d='M413,528 H611' stroke='#363A45' stroke-width='42' stroke-linecap='round'/>
+  <path d='M413,620 H611' stroke='#184F32' stroke-width='42' stroke-linecap='round'/>
+</svg>

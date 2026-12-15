@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .texto import email_valido
 
-IconeEstagiario = Literal["penteado", "coque", "cachos", "chanel", "careca"]
+IconeEstagiario = Literal["penteado", "coque", "cachos", "chanel", "careca", "trancas", "grisalha", "veu", "barbudo",
+                          "topete"]
 CorEstagiario = Literal["marinho", "vinho", "verde", "petroleo", "ameixa", "grafite", "terracota", "oliva"]
 
 
@@ -76,6 +78,10 @@ class MarcasEntrada(BaseModel):
     lida: bool | None = None
     favorita: bool | None = None
     nota: str | None = Field(default=None, max_length=5000)
+    # data final do prazo corrigida (AAAA-MM-DD); null volta para a calculada. Ausente = mantém.
+    prazo_data: date | None = None
+    # true confirma que o prazo (data atual) está certo; false desfaz. Ausente = mantém.
+    prazo_confirmado: bool | None = None
 
 
 class PastaEntrada(BaseModel):
@@ -136,3 +142,27 @@ class AnotacaoEntrada(BaseModel):
     @classmethod
     def _texto(cls, v: str) -> str:
         return v.strip()
+
+
+class ProcessoEntrada(BaseModel):
+    numero_processo: str = Field(min_length=1, max_length=40)
+
+    @field_validator("numero_processo")
+    @classmethod
+    def _numero(cls, v: str) -> str:
+        d = re.sub(r"\D", "", v)
+        if len(d) != 20:
+            raise ValueError("Número do processo inválido (são 20 dígitos, ex.: 0001234-56.2026.8.26.0100).")
+        return d
+
+
+class ClienteEntrada(BaseModel):
+    nome: str = Field(min_length=1, max_length=150)
+
+    @field_validator("nome")
+    @classmethod
+    def _nome(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(re.sub(r"\W", "", v)) < 3:
+            raise ValueError("Escreva o nome do cliente (pelo menos 3 letras).")
+        return v

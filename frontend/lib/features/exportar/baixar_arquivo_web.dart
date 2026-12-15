@@ -12,10 +12,7 @@ Future<ArquivoBaixado?> baixarArquivo(
   String tipo,
 ) async {
   final dados = bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
-  final blob = web.Blob(
-    [dados.toJS].toJS,
-    web.BlobPropertyBag(type: tipo),
-  );
+  final blob = web.Blob([dados.toJS].toJS, web.BlobPropertyBag(type: tipo));
   final url = web.URL.createObjectURL(blob);
   final a = web.HTMLAnchorElement()
     ..href = url

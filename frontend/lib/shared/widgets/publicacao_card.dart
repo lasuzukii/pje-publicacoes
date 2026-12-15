@@ -3,8 +3,10 @@ import '../../core/categorias.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatos.dart';
+import '../../core/prazo_para.dart';
 import '../../core/prazos.dart';
 import '../../data/models/pasta.dart';
+import '../../data/models/perfil.dart';
 import '../../features/sessao/sessao_controller.dart';
 
 import 'package:provider/provider.dart';
@@ -65,9 +67,20 @@ class PublicacaoCard extends StatelessWidget {
               if (p.pastas.contains(x.id)) x,
           ];
     final textoSelo = destaque == null ? null : textoDoSelo(p, destaque);
-    final deQuem = context.select<SessaoController, String>(
-      (s) => s.rotuloAdvogados(p),
+    // Para quem é o prazo (só com prazo/audiência no texto).
+    final perfis = context.select<SessaoController, List<Perfil>>(
+      (s) => s.perfis,
     );
+    final paraInfo = destaque == null ? null : paraQuemEhOPrazo(p, perfis);
+    final paraQuem = paraInfo?.resumo ?? '';
+    final advogados = context.select<SessaoController, (String, String)>((s) {
+      // "Todos os advogados": o nome do advogado de quem é o item
+      final dono = s.advogadoDoItem(p);
+      if (dono != null) return (dono, dono);
+      final a = s.advogadosDaPublicacao(p);
+      return (a.rotulo, a.nomes.join('\n'));
+    });
+    final deQuem = advogados.$1;
     final data = dataAmigavel(p.dataDisponibilizacao);
     final emSelecao = marcada != null;
     final realce = selecionado || marcada == true;
@@ -93,9 +106,12 @@ class PublicacaoCard extends StatelessWidget {
           if (p.tipoDocumento.isNotEmpty) p.tipoDocumento,
           if (etiquetas.isNotEmpty) etiquetas.map((x) => x.nome).join(', '),
           ?textoSelo,
+          if (destaque != null && (prazoDe(p)?.confirmado ?? false))
+            'Prazo confirmado',
+          if (paraQuem.isNotEmpty) 'Para $paraQuem',
           if (p.classe.isNotEmpty) p.classe,
           '${p.tribunal}, processo ${p.processo}',
-          if (deQuem.isNotEmpty) deQuem,
+          if (deQuem.isNotEmpty) advogados.$2.replaceAll('\n', ', '),
           data,
         ].join('. '),
         excludeSemantics: false,
@@ -170,7 +186,26 @@ class PublicacaoCard extends StatelessWidget {
                       ],
                       if (destaque != null) ...[
                         const SizedBox(height: 8),
-                        SeloDestaque(destaque, texto: textoSelo),
+                        SeloDestaque(
+                          destaque,
+                          texto: textoSelo,
+                          confirmado:
+                              destaque.tipo != TipoDestaque.audiencia &&
+                              (prazoDe(p)?.confirmado ?? false),
+                          historico: switch (prazoDe(p)) {
+                            final pr? => historicoDoPrazo(
+                              pr,
+                              context.select<SessaoController, String?>(
+                                (s) => s.conta?.eu.id,
+                              ),
+                            ),
+                            null => '',
+                          },
+                        ),
+                        if (paraInfo != null && paraQuem.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          ParaQuemCartao(paraInfo),
+                        ],
                       ],
                       const SizedBox(height: 6),
                       Text(
@@ -204,27 +239,34 @@ class PublicacaoCard extends StatelessWidget {
                       ),
                       if (deQuem.isNotEmpty) ...[
                         const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.person_outline,
-                              size: 14,
-                              color: cores.primary,
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                deQuem,
-                                key: const Key('cartao-advogado'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tema.textTheme.labelMedium?.copyWith(
-                                  color: cores.primary,
-                                  fontWeight: FontWeight.w600,
+                        // "Você e +2": ao passar o mouse (ou segurar), a
+                        // lista dos nomes, um embaixo do outro.
+                        Tooltip(
+                          message: advogados.$2,
+                          waitDuration: const Duration(milliseconds: 250),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.person_outline,
+                                size: 14,
+                                color: cores.primary,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  deQuem,
+                                  key: const Key('cartao-advogado'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tema.textTheme.labelMedium?.copyWith(
+                                    color: cores.primary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ],
                     ],
@@ -247,9 +289,17 @@ class SeloDestaque extends StatelessWidget {
     super.key,
     this.grande = false,
     this.texto,
+    this.confirmado = false,
+    this.historico = '',
   });
   final Destaque destaque;
   final bool grande;
+
+  /// Prazo conferido por alguém: mostra a bolinha verde.
+  final bool confirmado;
+
+  /// Quem definiu/confirmou e quando (dica da bolinha).
+  final String historico;
 
   /// Troca o texto (ex.: "Prazo até 28/12 (aprox.)" nas listas).
   final String? texto;
@@ -280,10 +330,59 @@ class SeloDestaque extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Flexible(child: Text(texto ?? destaque.rotulo, style: estilo)),
+          if (confirmado) ...[
+            const SizedBox(width: 6),
+            BolinhaConfirmado(
+              tamanho: grande ? 12 : 10,
+              mensagem: historico.isEmpty ? null : historico,
+            ),
+          ],
         ],
       ),
     );
   }
+}
+
+/// Verde do prazo confirmado, o mesmo em todo lugar (lista, detalhe,
+/// calendário, PDF).
+const corConfirmado = Color(0xFF1E9E4A);
+
+/// Bolinha verde: o prazo foi conferido e marcado como certo.
+class BolinhaConfirmado extends StatelessWidget {
+  const BolinhaConfirmado({
+    super.key,
+    this.tamanho = 10,
+    this.contorno,
+    this.mensagem,
+  });
+  final double tamanho;
+
+  /// Dica ao passar o mouse ou segurar o dedo (quem confirmou e quando).
+  final String? mensagem;
+
+  /// Contorno (para aparecer sobre fundo colorido).
+  final Color? contorno;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: mensagem ?? 'Prazo confirmado',
+    child: Semantics(
+      label: 'Prazo confirmado',
+      child: Container(
+        key: const Key('bolinha-confirmado'),
+        width: tamanho,
+        height: tamanho,
+        decoration: BoxDecoration(
+          color: corConfirmado,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: contorno ?? Colors.white,
+            width: tamanho >= 12 ? 2 : 1.5,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Etiqueta com o nome da pasta onde a publicação foi salva
@@ -362,5 +461,99 @@ String textoDoSelo(Publicacao p, Destaque d) {
   final data = pr.data.year == hoje.year
       ? '${pr.data.day.toString().padLeft(2, '0')}/${pr.data.month.toString().padLeft(2, '0')}'
       : dataCurta(pr.data);
-  return 'Prazo até $data${pr.estimada ? ' (aprox.)' : ''}';
+  return 'Prazo até $data${pr.estimada && !pr.confirmado ? ' (aprox.)' : ''}';
+}
+
+/// "Para: ..." no cartão: até 3 partes e um "+N" que abre a lista toda
+/// (e "ver menos" para fechar), sem abrir o detalhe.
+class ParaQuemCartao extends StatefulWidget {
+  const ParaQuemCartao(this.info, {super.key});
+  final PrazoPara info;
+
+  @override
+  State<ParaQuemCartao> createState() => _ParaQuemCartaoState();
+}
+
+class _ParaQuemCartaoState extends State<ParaQuemCartao> {
+  bool _aberto = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final info = widget.info;
+    final estilo = tema.textTheme.bodyMedium?.copyWith(
+      fontWeight: FontWeight.w600,
+    );
+    final escondidas = info.escondidas;
+    if (info.indefinido) {
+      // Sem saber de quem é: diz isso e deixa ver quem o Diário intimou.
+      return Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 6,
+        children: [
+          Text(
+            _aberto
+                ? 'Intimadas: ${info.todas}'
+                : 'Para: ${PrazoPara.textoIndefinido}',
+            key: const Key('cartao-prazo-para'),
+            style: estilo,
+          ),
+          _botao(
+            tema,
+            _aberto ? 'ver menos' : 'ver as ${info.partes.length} intimadas',
+            _aberto
+                ? 'Ver menos'
+                : 'Ver as ${info.partes.length} partes intimadas',
+          ),
+        ],
+      );
+    }
+    if (escondidas == 0) {
+      return Text(
+        'Para: ${info.resumo}',
+        key: const Key('cartao-prazo-para'),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: estilo,
+      );
+    }
+    final curto = info.primeiras.map((x) => x.descricao).join(', ');
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 6,
+      children: [
+        Text(
+          _aberto ? 'Para: ${info.todas}' : 'Para: $curto',
+          key: const Key('cartao-prazo-para'),
+          style: estilo,
+        ),
+        _botao(
+          tema,
+          _aberto ? 'ver menos' : '+$escondidas',
+          _aberto ? 'Ver menos' : 'Ver todas as ${info.partes.length} partes',
+        ),
+      ],
+    );
+  }
+
+  Widget _botao(ThemeData tema, String texto, String rotulo) => Semantics(
+    button: true,
+    label: rotulo,
+    excludeSemantics: true,
+    child: InkWell(
+      key: const Key('cartao-prazo-para-mais'),
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => setState(() => _aberto = !_aberto),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Text(
+          texto,
+          style: tema.textTheme.labelLarge?.copyWith(
+            color: tema.colorScheme.primary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    ),
+  );
 }

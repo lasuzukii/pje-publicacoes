@@ -4,8 +4,10 @@ import 'dart:typed_data';
 import '../../core/erros.dart';
 import '../../core/formatos.dart';
 import '../../core/texto.dart';
+import '../../core/prazos.dart';
 import '../filtro_local.dart';
 import '../models/filtros.dart';
+import '../models/acompanhamento.dart';
 import '../models/pasta.dart';
 import '../models/perfil.dart';
 import '../models/publicacao.dart';
@@ -19,6 +21,12 @@ class _Vinculo {
   bool lida = false;
   bool favorita = false;
   String nota = '';
+  DateTime? prazoData;
+  AutorAnotacao? prazoDefinidoPor;
+  DateTime? prazoDefinidoEm;
+  DateTime? prazoConfirmadoData;
+  AutorAnotacao? prazoConfirmadoPor;
+  DateTime? prazoConfirmadoEm;
   final Set<int> pastas = {};
   final List<(Anexo, Uint8List)> anexos = [];
   final List<_AnotacaoFake> anotacoes = [];
@@ -40,6 +48,18 @@ class _PerfilFake {
   final Map<int, _Vinculo> vinculos = {};
   final Map<String, DateTime> resumosEnviados = {};
   final Map<int, Pasta> pastas = {};
+
+  /// Processos acompanhados (só dígitos) → quando começou.
+  final Map<String, DateTime> processos = {};
+
+  /// Clientes acompanhados: id → (nome, quando começou).
+  final Map<int, (String, DateTime)> clientes = {};
+
+  bool acompanha(Publicacao pub) =>
+      processos.containsKey(pub.numeroProcesso) ||
+      clientes.values.any(
+        (c) => ClienteAcompanhado(id: 0, nome: c.$1).aparecemEm(pub),
+      );
 }
 
 /// Repositório em memória que imita o backend (mesmas regras e erros do
@@ -157,6 +177,7 @@ class FakePjeRepository implements PjeRepository {
   final Map<int, _PerfilFake> _perfis = {};
   int _proximoPerfil = 1;
   int _proximaPasta = 1;
+  int _proximoCliente = 1;
   int _proximoAnexo = 1;
 
   /// E-mails encaminhados (para os testes): (para, id da publicação).
@@ -307,6 +328,29 @@ class FakePjeRepository implements PjeRepository {
   Publicacao _comVinculo(Publicacao pub, _PerfilFake? p) {
     final v = p?.vinculos[pub.id];
     if (v == null) return pub.copyWith(salva: false);
+    // sem prazo do servidor, o da estimativa do app (como `prazoDe`)
+    if (prazoDe(pub) case final pr?
+        when v.prazoData != null || v.prazoConfirmadoData != null) {
+      final data = v.prazoData ?? pr.data;
+      final confirmado = v.prazoConfirmadoData == data;
+      pub = pub.copyWith(
+        prazo: () => PrazoPublicacao(
+          tipo: pr.tipo,
+          rotulo: pr.rotulo,
+          data: data,
+          estimada: v.prazoData == null && pr.estimada,
+          editada: v.prazoData != null,
+          dataCalculada: pr.data,
+          regra: pr.regra,
+          emDobro: pr.emDobro,
+          definidoPor: v.prazoData == null ? null : v.prazoDefinidoPor,
+          definidoEm: v.prazoData == null ? null : v.prazoDefinidoEm,
+          confirmado: confirmado,
+          confirmadoPor: confirmado ? v.prazoConfirmadoPor : null,
+          confirmadoEm: confirmado ? v.prazoConfirmadoEm : null,
+        ),
+      );
+    }
     final anexos = [for (final (a, _) in v.anexos) a];
     if (servidorAntigo) {
       return pub.copyWith(
@@ -449,7 +493,7 @@ class FakePjeRepository implements PjeRepository {
   Future<Saude> saude({bool verificarPje = false}) => _executar(
     'saude',
     () => Saude(
-      versao: '1.4.0 (demonstração)',
+      versao: '1.5.0 (demonstração)',
       horaServidor: DateTime.now(),
       fuso: 'America/Sao_Paulo',
       emailAtivo: true,
@@ -509,16 +553,23 @@ class FakePjeRepository implements PjeRepository {
   });
 
   @override
-  Future<Sincronizacao> sincronizar(int perfilId, {int dias = 30}) => _executar(
+  Future<Sincronizacao> sincronizar(
+    int perfilId, {
+    int dias = 30,
+    bool desdeAviso = false,
+  }) => _executar(
     'sincronizar',
     () {
+      // desde o aviso de ontem: a véspera dele até hoje (como o servidor)
+      if (desdeAviso) dias = 3;
       if (dias < 1 || dias > 90) {
         throw _invalido('O período deve ser de 1 a 90 dias.');
       }
       final p = _perfil(perfilId);
       final antes = p.vinculos.length;
       final novas = _vincular(p, dias: dias);
-      p.dados = p.dados.copyWith(ultimaSincronizacao: DateTime.now());
+      final agora = DateTime.now();
+      p.dados = p.dados.copyWith(ultimaSincronizacao: agora);
       final inicio = hoje.subtract(Duration(days: dias - 1));
       final encontradas = p.vinculos.keys
           .where((id) => !_universo[id]!.dataDisponibilizacao.isBefore(inicio))
@@ -529,6 +580,7 @@ class FakePjeRepository implements PjeRepository {
         novas: novas,
         inicio: inicio,
         fim: hoje,
+        atualizadoEm: desdeAviso ? agora : null,
       );
     },
   );
@@ -544,6 +596,15 @@ class FakePjeRepository implements PjeRepository {
       throw _invalido('A data inicial deve ser antes da final.');
     }
     final p = _perfil(perfilId);
+    if (f.processo.isNotEmpty || f.clienteNome.isNotEmpty) {
+      // Processo ou cliente acompanhado: tudo o que se conhece, do perfil ou não.
+      return filtrarEPaginar(
+        [for (final pub in _universo.values) _comVinculo(pub, p)],
+        f,
+        pagina: pagina,
+        itensPorPagina: itensPorPagina,
+      );
+    }
     if (f.escritorio || f.advogados.isNotEmpty) {
       final alvo = f.advogados.isEmpty ? _perfis.keys.toSet() : f.advogados;
       final ids = <int>{
@@ -570,6 +631,11 @@ class FakePjeRepository implements PjeRepository {
       _executar('obterPublicacao', () {
         final p = _perfil(perfilId);
         final pub = _universo[publicacaoId];
+        if (pub != null &&
+            !p.vinculos.containsKey(publicacaoId) &&
+            p.acompanha(pub)) {
+          return _comVinculo(pub, p);
+        }
         if (pub == null ||
             (!p.vinculos.containsKey(publicacaoId) &&
                 _colegaCom(perfilId, publicacaoId) == null)) {
@@ -581,6 +647,77 @@ class FakePjeRepository implements PjeRepository {
         }
         return _vistaDoEscritorio(pub, perfilId);
       });
+
+  @override
+  Future<OabEncontrada?> nomePelaOab(String numero, String uf) =>
+      _executar('nomePelaOab', () {
+        final achados = <OabEncontrada>[];
+        for (final pub in _universo.values) {
+          for (final a in pub.advogados) {
+            final ufA = a.ufOab.toUpperCase();
+            if (a.numeroOab == numero && (uf.isEmpty || ufA == uf)) {
+              achados.add((nome: a.nome, uf: ufA));
+            }
+          }
+        }
+        if (achados.isEmpty) return null;
+        if (achados.map((a) => a.uf).toSet().length > 1) return null;
+        return achados.first;
+      });
+
+  @override
+  Future<Perfil> mudarFotoDoPerfil(int id, String? foto) =>
+      _executar('mudarFotoDoPerfil', () {
+        final p = _perfil(id);
+        p.dados = p.dados.copyWith(foto: () => foto);
+        return _comContagem(p);
+      });
+
+  @override
+  Future<Publicacao> editarDataDoPrazo(
+    int perfilId,
+    int publicacaoId,
+    DateTime? data,
+  ) => _executar('editarDataDoPrazo', () {
+    final p = _perfil(perfilId);
+    final v = p.vinculos[publicacaoId];
+    final pub = _universo[publicacaoId];
+    if (v == null || pub == null) {
+      throw const ApiException(
+        CodigosErro.naoEncontrado,
+        MensagensErro.naoEncontrado,
+        status: 404,
+      );
+    }
+    v.prazoData = data;
+    v.prazoDefinidoPor = data == null ? null : autor;
+    v.prazoDefinidoEm = data == null ? null : DateTime.now();
+    v.prazoConfirmadoData = null; // data nova: a confirmação não vale mais
+    return _comVinculo(pub, p);
+  });
+
+  @override
+  Future<Publicacao> confirmarPrazo(
+    int perfilId,
+    int publicacaoId,
+    bool confirmado,
+  ) => _executar('confirmarPrazo', () {
+    final p = _perfil(perfilId);
+    final v = p.vinculos[publicacaoId];
+    final pub = _universo[publicacaoId];
+    if (v == null || pub == null) {
+      throw const ApiException(
+        CodigosErro.naoEncontrado,
+        MensagensErro.naoEncontrado,
+        status: 404,
+      );
+    }
+    final data = v.prazoData ?? prazoDe(pub)?.data;
+    v.prazoConfirmadoData = confirmado ? data : null;
+    v.prazoConfirmadoPor = confirmado ? autor : null;
+    v.prazoConfirmadoEm = confirmado ? DateTime.now() : null;
+    return _comVinculo(pub, p);
+  });
 
   @override
   Future<Publicacao> atualizarPublicacao(
@@ -750,6 +887,108 @@ class FakePjeRepository implements PjeRepository {
   /// E-mails "enviados" pelo teste (para os testes conferirem).
   final List<String> emailsDeTeste = [];
 
+  ClienteAcompanhado _cliente(_PerfilFake p, int id) {
+    final (nome, criado) = p.clientes[id]!;
+    return ClienteAcompanhado.dasPublicacoes(
+      id,
+      nome,
+      _universo.values,
+      criadoEm: criado,
+      acompanhados: p.processos.keys.toSet(),
+    );
+  }
+
+  @override
+  Future<List<ProcessoAcompanhado>> listarProcessos(
+    int perfilId,
+  ) => _executar('listarProcessos', () {
+    final p = _perfil(perfilId);
+    final l = [
+      for (final MapEntry(key: n, value: d) in p.processos.entries)
+        ProcessoAcompanhado.dasPublicacoes(n, _universo.values, criadoEm: d),
+    ];
+    l.sort(
+      (a, b) =>
+          (b.ultimaData ?? DateTime(0)).compareTo(a.ultimaData ?? DateTime(0)),
+    );
+    return l;
+  });
+
+  @override
+  Future<ProcessoAcompanhado> acompanharProcesso(int perfilId, String numero) =>
+      _executar('acompanharProcesso', () {
+        final p = _perfil(perfilId);
+        final n = somenteDigitos(numero);
+        if (n.length != 20) {
+          throw _invalido(
+            'Número do processo inválido (são 20 dígitos, ex.: '
+            '0001234-56.2026.8.26.0100).',
+          );
+        }
+        final d = p.processos.putIfAbsent(n, DateTime.now);
+        return ProcessoAcompanhado.dasPublicacoes(
+          n,
+          _universo.values,
+          criadoEm: d,
+        );
+      });
+
+  @override
+  Future<void> deixarDeAcompanharProcesso(int perfilId, String numero) =>
+      _executar('deixarDeAcompanharProcesso', () {
+        final p = _perfil(perfilId);
+        if (p.processos.remove(somenteDigitos(numero)) == null) {
+          throw const ApiException(
+            CodigosErro.naoEncontrado,
+            MensagensErro.naoEncontrado,
+            status: 404,
+          );
+        }
+      });
+
+  @override
+  Future<List<ClienteAcompanhado>> listarClientes(int perfilId) =>
+      _executar('listarClientes', () {
+        final p = _perfil(perfilId);
+        return [for (final id in p.clientes.keys) _cliente(p, id)]..sort(
+          (a, b) =>
+              ClienteAcompanhado.normalizarNome(a.nome)
+                  .compareTo(ClienteAcompanhado.normalizarNome(b.nome)),
+        );
+      });
+
+  @override
+  Future<ClienteAcompanhado> acompanharCliente(int perfilId, String nome) =>
+      _executar('acompanharCliente', () {
+        final p = _perfil(perfilId);
+        final limpo = nome.trim().split(RegExp(r'\s+')).join(' ');
+        if (limpo.replaceAll(RegExp(r'\W'), '').length < 3) {
+          throw _invalido('Escreva o nome do cliente (pelo menos 3 letras).');
+        }
+        final chave = ClienteAcompanhado.normalizarNome(limpo);
+        for (final MapEntry(key: id, value: (n, _)) in p.clientes.entries) {
+          if (ClienteAcompanhado.normalizarNome(n) == chave) {
+            return _cliente(p, id);
+          }
+        }
+        final id = _proximoCliente++;
+        p.clientes[id] = (limpo, DateTime.now());
+        return _cliente(p, id);
+      });
+
+  @override
+  Future<void> deixarDeAcompanharCliente(int perfilId, int clienteId) =>
+      _executar('deixarDeAcompanharCliente', () {
+        final p = _perfil(perfilId);
+        if (p.clientes.remove(clienteId) == null) {
+          throw const ApiException(
+            CodigosErro.naoEncontrado,
+            MensagensErro.naoEncontrado,
+            status: 404,
+          );
+        }
+      });
+
   @override
   Future<void> enviarEmailTeste(String para) =>
       _executar('enviarEmailTeste', () {
@@ -771,16 +1010,25 @@ class FakePjeRepository implements PjeRepository {
       novas: pubs.where((x) => !x.lida).length,
       geradoEm: dia.add(const Duration(hours: 7)),
       enviadoEmailEm: p.resumosEnviados[dataApi(dia)],
+      atualizadoEm: data == null ? p.dados.ultimaSincronizacao : null,
+      ultimoAviso: data == null ? dia.add(const Duration(hours: 7)) : null,
       publicacoes: pubs,
     );
   }
 
   @override
-  Future<Resumo> resumo(int perfilId, {DateTime? data}) =>
-      _executar('resumo', () => _montarResumo(_perfil(perfilId), data));
+  Future<Resumo> resumo(
+    int perfilId, {
+    DateTime? data,
+    bool todosMeus = false,
+  }) => _executar('resumo', () => _montarResumo(_perfil(perfilId), data));
 
   @override
-  Future<Resumo> enviarResumo(int perfilId, {DateTime? data}) => _executar(
+  Future<Resumo> enviarResumo(
+    int perfilId, {
+    DateTime? data,
+    bool todosMeus = false,
+  }) => _executar(
     'enviarResumo',
     () {
       final p = _perfil(perfilId);

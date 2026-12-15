@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
 from fastapi.responses import FileResponse
 
 from .. import repositories as repo
+from ..auth import Ator, ator_atual
 from ..deps import erro, get_conn, get_estado, invalido, nao_encontrado, publicacao_ou_404
 from ..texto import so_digitos
 
@@ -84,10 +85,15 @@ def baixar_anexo(perfil_id: int, pub_id: int, anexo_id: int, conn=Depends(get_co
 
 
 @router.delete("/{perfil_id}/publicacoes/{pub_id}/anexos/{anexo_id}", status_code=204)
-def apagar_anexo(perfil_id: int, pub_id: int, anexo_id: int, conn=Depends(get_conn), estado=Depends(get_estado)):
+def apagar_anexo(perfil_id: int, pub_id: int, anexo_id: int, conn=Depends(get_conn), estado=Depends(get_estado),
+                 ator: Ator = Depends(ator_atual)):
     a = repo.obter_anexo(conn, perfil_id, pub_id, anexo_id)
     if a is None:
         raise nao_encontrado("Anexo")
+    if a["anotacao_id"] and ator.usuario is not None:
+        anot = conn.execute("SELECT autor_id FROM anotacoes WHERE id=?", (a["anotacao_id"],)).fetchone()
+        if anot and anot[0] and anot[0] != f"u_{ator.usuario['id']}":
+            raise erro(403, "somente_autor", "Só quem escreveu a anotação pode apagar o anexo.")
     repo.apagar_anexo(conn, anexo_id)
     caminho_anexo(estado, a).unlink(missing_ok=True)
     return Response(status_code=204)

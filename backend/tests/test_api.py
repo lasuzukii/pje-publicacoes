@@ -291,7 +291,7 @@ def test_ordenacao(client, perfil):
 def test_migracao_calcula_prazo_de_publicacoes_antigas(tmp_path):
     import sqlite3
 
-    from app.db import iniciar_banco
+    from app.db import VERSAO_PRAZO, iniciar_banco
 
     db = str(tmp_path / "v.db")
     c = sqlite3.connect(db)
@@ -302,7 +302,7 @@ def test_migracao_calcula_prazo_de_publicacoes_antigas(tmp_path):
     c.close()
     iniciar_banco(db)
     c = sqlite3.connect(db)
-    assert c.execute("SELECT prazo_rotulo, prazo_calculado FROM publicacoes").fetchone() == ("Prazo: 5 dias", 2)
+    assert c.execute("SELECT prazo_rotulo, prazo_calculado FROM publicacoes").fetchone() == ("Prazo: 5 dias", VERSAO_PRAZO)
 
 
 def test_anexos(client, perfil):
@@ -480,3 +480,20 @@ def test_migracao_nota_vira_anotacao(client, perfil):
     assert [(a["texto"], a["autor"], len(a["anexos"])) for a in p1["anotacoes"]] == [("nota antiga", None, 1)]
     p3 = client.get(f"{base}/900003").json()
     assert [(a["texto"], len(a["anexos"])) for a in p3["anotacoes"]] == [("", 1)]
+
+
+def test_busca_pelo_nome_da_parte(client, perfil):
+    import json
+
+    from app.db import conectar
+
+    base = f"/api/perfis/{perfil['id']}/publicacoes"
+    item = client.get(base, params={"itens_por_pagina": 100}).json()["itens"][0]
+    # parte com nome que não está no texto da publicação
+    conn = conectar(client.app.state.config.db_path)
+    conn.execute("UPDATE publicacoes SET destinatarios_json=? WHERE id=?",
+                 (json.dumps([{"nome": "CONSTRUTORA ÁGUIA LTDA", "polo": "P"}], ensure_ascii=False), item["id"]))
+    conn.commit()
+    conn.close()
+    r = client.get(base, params={"q": "construtora aguia"}).json()
+    assert [i["id"] for i in r["itens"]] == [item["id"]]

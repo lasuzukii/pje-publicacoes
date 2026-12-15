@@ -1,6 +1,7 @@
 """Banco SQLite: conexão e criação do esquema."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -47,6 +48,8 @@ CREATE TABLE IF NOT EXISTS publicacoes (
     prazo_data TEXT,
     prazo_estimada INTEGER,
     prazo_calculado INTEGER NOT NULL DEFAULT 0,
+    prazo_regra TEXT,
+    prazo_em_dobro INTEGER NOT NULL DEFAULT 0,
     hash TEXT NOT NULL DEFAULT '',
     categoria TEXT,
     criado_em TEXT NOT NULL DEFAULT (datetime('now'))
@@ -181,6 +184,32 @@ CREATE TABLE IF NOT EXISTS notificacoes (   -- avisos para a pessoa: hoje, menç
 );
 CREATE INDEX IF NOT EXISTS idx_notificacoes_usuario ON notificacoes(usuario_id, lida_em);
 
+CREATE TABLE IF NOT EXISTS escritorio_perfis (   -- v1.5: advogados (perfis) que a pessoa pôs num escritório
+    escritorio_id INTEGER NOT NULL REFERENCES escritorios(id) ON DELETE CASCADE,
+    perfil_id INTEGER NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,
+    adicionado_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+    adicionado_em TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (escritorio_id, perfil_id)
+);
+CREATE INDEX IF NOT EXISTS idx_escritorio_perfis_perfil ON escritorio_perfis(perfil_id);
+
+CREATE TABLE IF NOT EXISTS processos_acompanhados (   -- "Acompanhar processo" (aba Salvas > Processos)
+    perfil_id INTEGER NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,
+    numero_processo TEXT NOT NULL,   -- só dígitos
+    criado_em TEXT NOT NULL,
+    PRIMARY KEY (perfil_id, numero_processo)
+);
+CREATE INDEX IF NOT EXISTS idx_processos_acompanhados_numero ON processos_acompanhados(numero_processo);
+
+CREATE TABLE IF NOT EXISTS clientes (   -- clientes acompanhados (aba Salvas > Clientes): todos os processos da parte
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    perfil_id INTEGER NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,
+    nome TEXT NOT NULL,
+    nome_busca TEXT NOT NULL,        -- sem acento, minúsculo, espaços simples: compara com os destinatários
+    criado_em TEXT NOT NULL,
+    UNIQUE (perfil_id, nome_busca)
+);
+
 CREATE TABLE IF NOT EXISTS migracoes (nome TEXT PRIMARY KEY, feita_em TEXT NOT NULL);  -- passos que rodam uma vez só
 
 CREATE TABLE IF NOT EXISTS execucoes_perfil (   -- resumo automático já rodou para o perfil neste dia
@@ -198,7 +227,7 @@ CREATE TABLE IF NOT EXISTS execucoes_resumo (   -- um registro por dia em que o 
 
 
 # sobe quando a regra do prazo muda: a migração recalcula as publicações guardadas
-VERSAO_PRAZO = 2
+VERSAO_PRAZO = 3  # 3: regra por tipo de processo (criminal, trabalhista, juizados, em dobro...)
 
 def conectar(caminho: str) -> sqlite3.Connection:
     if caminho != ":memory:":
@@ -220,6 +249,8 @@ def iniciar_banco(caminho: str) -> None:
 
 def _migrar(conn: sqlite3.Connection) -> None:
     """Ajustes em bancos criados por versões anteriores."""
+    if "numero_processo" in {r["name"] for r in conn.execute("PRAGMA table_info(publicacoes)")}:
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_publicacoes_processo ON publicacoes(numero_processo)")
     colunas = {r["name"] for r in conn.execute("PRAGMA table_info(perfis)")}
     novas = {"estagiario_nome": "'Pedro'", "estagiario_icone": "'penteado'", "estagiario_cor": "'marinho'",
              "resumo_hora": "'07:00'", "tratamento": "'doutor'"}
@@ -230,19 +261,28 @@ def _migrar(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE perfis ADD COLUMN ultimo_email_em TEXT")
     col_pub = {r["name"] for r in conn.execute("PRAGMA table_info(publicacoes)")}
     for coluna, tipo in (("prazo_tipo", "TEXT"), ("prazo_rotulo", "TEXT"), ("prazo_data", "TEXT"),
-                         ("prazo_estimada", "INTEGER"), ("prazo_calculado", "INTEGER NOT NULL DEFAULT 0")):
+                         ("prazo_estimada", "INTEGER"), ("prazo_calculado", "INTEGER NOT NULL DEFAULT 0"),
+                         ("prazo_regra", "TEXT"), ("prazo_em_dobro", "INTEGER NOT NULL DEFAULT 0")):
         if coluna not in col_pub:
             conn.execute(f"ALTER TABLE publicacoes ADD COLUMN {coluna} {tipo}")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_pub_prazo ON publicacoes(prazo_data)")
+    # dados do processo usados no tipo do prazo (bancos antigos podem não ter alguma coluna)
+    extras = ", ".join(c if c in col_pub else f"'' AS {c}" for c in (
+        "tribunal", "numero_processo", "orgao", "classe", "destinatarios_json", "advogados_json"))
     for r in conn.execute(
-        "SELECT id, texto, data_disponibilizacao FROM publicacoes WHERE prazo_calculado < ?", (VERSAO_PRAZO,)
+        f"SELECT id, texto, data_disponibilizacao, {extras} FROM publicacoes WHERE prazo_calculado < ?",
+        (VERSAO_PRAZO,),
     ).fetchall():
-        info = prazo_info(r["texto"], r["data_disponibilizacao"])
+        d = dict(r)
+        pub = {**d, "destinatarios": json.loads(d.get("destinatarios_json") or "[]"),
+               "advogados": json.loads(d.get("advogados_json") or "[]")}
+        info = prazo_info(r["texto"], r["data_disponibilizacao"], pub)
         conn.execute(
-            "UPDATE publicacoes SET prazo_tipo=?, prazo_rotulo=?, prazo_data=?, prazo_estimada=?, prazo_calculado=?"
-            " WHERE id=?",
+            "UPDATE publicacoes SET prazo_tipo=?, prazo_rotulo=?, prazo_data=?, prazo_estimada=?, prazo_calculado=?,"
+            " prazo_regra=?, prazo_em_dobro=? WHERE id=?",
             (info and info["tipo"], info and info["rotulo"], info and info["data"],
-             None if not info else int(info["estimada"]), VERSAO_PRAZO, r["id"]),
+             None if not info else int(info["estimada"]), VERSAO_PRAZO, info and info.get("regra"),
+             int(bool(info and info.get("em_dobro"))), r["id"]),
         )
     if "hash" not in col_pub:
         conn.execute("ALTER TABLE publicacoes ADD COLUMN hash TEXT NOT NULL DEFAULT ''")
@@ -274,6 +314,35 @@ def _migrar(conn: sqlite3.Connection) -> None:
     conn.execute(  # v1.4: cada pessoa passa a ter a lista dos seus escritórios
         "INSERT OR IGNORE INTO participacoes (usuario_id, escritorio_id, papel, perfil_id)"
         " SELECT id, escritorio_id, papel, perfil_id FROM usuarios")
+    # v1.5: cada advogado monitorado é de uma pessoa (perfis.usuario_id) e entra nos escritórios pela
+    # tabela escritorio_perfis; o escritório ganha um código de convite (quem tiver o código entra)
+    if "usuario_id" not in colunas:
+        conn.execute("ALTER TABLE perfis ADD COLUMN usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_perfis_usuario ON perfis(usuario_id)")
+    col_esc = {r["name"] for r in conn.execute("PRAGMA table_info(escritorios)")}
+    if "codigo" not in col_esc:
+        conn.execute("ALTER TABLE escritorios ADD COLUMN codigo TEXT")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_escritorios_codigo ON escritorios(codigo)"
+                 " WHERE codigo IS NOT NULL")
+    _uma_vez(conn, "advogados_da_conta", _advogados_da_conta)
+    # v1.6: estagiário, cor e doutor/doutora passam a ser da conta; notificações separadas por escritório
+    col_usu = {r["name"] for r in conn.execute("PRAGMA table_info(usuarios)")}
+    for coluna in ("estagiario_nome", "estagiario_icone", "estagiario_cor", "tratamento"):
+        if coluna not in col_usu:
+            conn.execute(f"ALTER TABLE usuarios ADD COLUMN {coluna} TEXT")
+    if "foto" not in {r["name"] for r in conn.execute("PRAGMA table_info(perfis)")}:
+        conn.execute("ALTER TABLE perfis ADD COLUMN foto TEXT")  # foto do advogado (data: URL ou https)
+    col_pp = {r["name"] for r in conn.execute("PRAGMA table_info(perfil_publicacao)")}
+    if "prazo_data_editada" not in col_pp:  # data final do prazo corrigida pela pessoa (feriado etc.)
+        conn.execute("ALTER TABLE perfil_publicacao ADD COLUMN prazo_data_editada TEXT")
+    # v1.9: quem definiu a data final e confirmação de que o prazo está certo
+    for coluna in ("prazo_definido_por", "prazo_definido_nome", "prazo_definido_em", "prazo_confirmado_data",
+                   "prazo_confirmado_por", "prazo_confirmado_nome", "prazo_confirmado_em"):
+        if coluna not in col_pp:
+            conn.execute(f"ALTER TABLE perfil_publicacao ADD COLUMN {coluna} TEXT")
+    col_not = {r["name"] for r in conn.execute("PRAGMA table_info(notificacoes)")}
+    if "escritorio_id" not in col_not:  # avisos antigos ficam sem escritório e aparecem em todos
+        conn.execute("ALTER TABLE notificacoes ADD COLUMN escritorio_id INTEGER")
     if "estagiario" in colunas:  # versão com personagens fixos: converte e remove o campo antigo
         for antigo, (nome, icone, cor) in MIGRACAO.items():
             conn.execute(
@@ -288,6 +357,24 @@ def _uma_vez(conn: sqlite3.Connection, nome: str, passo) -> None:
         return
     passo(conn)
     conn.execute("INSERT INTO migracoes (nome, feita_em) VALUES (?, datetime('now'))", (nome,))
+
+
+def _advogados_da_conta(conn: sqlite3.Connection) -> None:
+    """Dono de cada perfil: quem disse "sou eu" nele; senão, quem administra o escritório do perfil. Perfis de
+    escritórios de verdade (não individuais) ficam ligados a eles. Perfis sem escritório (criados com a chave)
+    continuam sem dono."""
+    conn.execute(
+        "UPDATE perfis SET usuario_id = COALESCE("
+        " (SELECT pa.usuario_id FROM participacoes pa WHERE pa.perfil_id = perfis.id ORDER BY pa.papel = 'membro'"
+        "  LIMIT 1),"
+        " (SELECT u.id FROM usuarios u WHERE u.perfil_id = perfis.id LIMIT 1),"
+        " (SELECT pa.usuario_id FROM participacoes pa WHERE pa.escritorio_id = perfis.escritorio_id"
+        "  AND pa.papel = 'dono' ORDER BY pa.usuario_id LIMIT 1))"
+        " WHERE usuario_id IS NULL AND escritorio_id IS NOT NULL")
+    conn.execute(
+        "INSERT OR IGNORE INTO escritorio_perfis (escritorio_id, perfil_id, adicionado_por)"
+        " SELECT p.escritorio_id, p.id, p.usuario_id FROM perfis p JOIN escritorios e ON e.id = p.escritorio_id"
+        " WHERE e.tipo = 'escritorio'")
 
 
 def _nota_vira_anotacao(conn: sqlite3.Connection) -> None:

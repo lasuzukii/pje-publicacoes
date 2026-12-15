@@ -45,16 +45,17 @@ igual em qualquer lugar e em qualquer aparelho.
 | `app/texto.py` | Funções de texto comuns: `sem_acento`, `so_digitos`, `email_valido`. |
 | `app/db.py` | Conexão SQLite, criação das tabelas e do índice de busca FTS5. |
 | `app/pje_client.py` | Único ponto que fala com a API do PJe: paginação, re-tentativa em erro 429/5xx, normalização dos itens. |
-| `app/repositories/` | SQL separado por assunto: `perfis`, `publicacoes` (e índice de busca), `pastas`, `anexos`, `resumos`. |
-| `app/services/sync.py` | Sincroniza um perfil: busca por OAB **e** por nome, junta sem duplicar, grava. |
+| `app/repositories/` | SQL separado por assunto: `perfis`, `publicacoes` (e índice de busca), `pastas`, `acompanhamento` (processos e clientes acompanhados), `anexos`, `resumos`. |
+| `app/services/sync.py` | Sincroniza um perfil: busca por OAB **e** por nome, junta sem duplicar, grava; depois lê os processos e clientes acompanhados (guardados no servidor, fora da lista do perfil). |
 | `app/services/busca.py` | Busca ao vivo no PJe (filtros + filtro de texto) e busca no histórico salvo. |
 | `app/services/resumo.py` | Monta o resumo do dia e envia por e-mail. |
 | `app/services/email.py` | Envio SMTP (desligado se não configurado). |
 | `app/services/encaminhar.py` | Monta o e-mail de uma publicação encaminhada, na voz do estagiário. |
 | `app/services/layout_email.py` | HTML comum aos e-mails (cabeçalho com a foto do estagiário, moldura, selo de prazo). |
-| `app/services/estagiarios.py` | Nome, ícone e cor do estagiário; destaque e cálculo de prazos no texto. |
+| `app/services/estagiarios.py` | Nome, ícone e cor do estagiário; destaque de prazo/audiência no texto. |
+| `app/services/prazos.py` | Data final do prazo pelo tipo de processo (cível, trabalhista, criminal, juizados, eleitoral, em dobro, recesso, feriados). |
 | `app/scheduler.py` | Tarefa em segundo plano que dispara o resumo todo dia na hora configurada (fuso America/Sao_Paulo). |
-| `app/routers/*` | Endpoints REST, um arquivo por assunto: `perfis`, `publicacoes`, `pastas`, `anexos`, `busca`, `email`, `sistema`. |
+| `app/routers/*` | Endpoints REST, um arquivo por assunto: `perfis`, `publicacoes`, `pastas`, `acompanhamento`, `anexos`, `busca`, `email`, `sistema`. |
 | `app/deps.py` | Conexão por requisição, erros padronizados e `perfil_ou_404`/`publicacao_ou_404`. |
 | `app/auth.py` | Quem chama: token do Cognito (`Authorization: Bearer`, confere com as chaves públicas do Cognito) ou a chave de administração; bloqueia perfil de outro escritório. |
 | `app/repositories/contas.py` + `app/routers/conta.py` | Pessoas, escritórios (ou conta individual; a pessoa pode estar em vários, tabela `participacoes`, um aberto por vez), convites e importação dos perfis antigos. |
@@ -76,6 +77,8 @@ lib/
     constantes.dart             # nome do app, servidor padrão, UFs, tribunais, larguras de layout
     armazenamento_local.dart    # chave/valor no aparelho (Hive); em memória nos testes
     formatos.dart  texto.dart   # datas em português, acentos, máscara CNJ
+    prazo_para.dart             # para quem é o prazo: quem o texto manda agir, papel da parte, provável cliente
+    contagem_prazo.dart         # data final do prazo pelo tipo de processo (mesma regra de app/services/prazos.py)
     tema.dart                   # Material 3, claro e escuro
   data/
     models/                     # Perfil, Publicacao, Pasta, Pagina, Resumo, Sincronizacao, Saude, filtros
@@ -83,7 +86,7 @@ lib/
     repositories/
       pje_repository.dart       # interface usada pelas telas
       http_pje_repository.dart  # implementação real (docs/API.md)
-      cache_pje_repository.dart # modo offline: guarda no aparelho, fila de alterações, 90 dias + salvas
+      cache_pje_repository.dart # modo offline: guarda no aparelho, fila de alterações, 60 dias + salvas
       alteracao_pendente.dart   # item da fila offline (lida, salva, nota, pastas)
       fake_pje_repository.dart  # simulação em memória: modo demonstração e testes
       dados_demo.dart           # dados fictícios do modo demonstração
@@ -94,7 +97,7 @@ lib/
     resumo/                     # "Resumo de hoje" (tela inicial)
     publicacoes/                # histórico salvo com busca e filtros + detalhe (detalhe_widgets, anexos)
     busca/                      # aba "Geral" (busca ao vivo no Diário)
-    salvas/                     # publicações salvas organizadas em pastas
+    salvas/                     # Salvas em 3 abas: Pastas, Processos e Clientes acompanhados (acompanhamento.dart: ações comuns)
     escritorio/                 # aba Escritório: Advogados + Notificações
     notificacoes/               # lista de menções com @ (dentro do Escritório)
     exportar/                   # PDF gerado no app (fonte Nunito embutida, a mesma do app)
@@ -108,6 +111,7 @@ test/
   features/fluxos_test.dart     # widget: fluxos F1–F5 de ponta a ponta
   features/usabilidade_test.dart# widget: 4 tamanhos de tela, texto grande, estados, acessibilidade
   features/pdf_test.dart  offline_salvas_test.dart  # PDF, modo offline, fila, pastas
+  core/agenda_test.dart  core/acao_prazo_test.dart  features/agenda_botao_test.dart  # link do Google Agenda
   integracao/                   # contra o backend real (só com PJE_API_URL)
 ```
 
@@ -115,11 +119,13 @@ Regras do app:
 - Toda chamada HTTP passa por `core/api_client.dart` (põe o token do login ou a `X-API-Key`, renova o token uma vez depois de um 401, converte erros do contrato em `ApiException(codigo, mensagem)`).
 - Login: `core/login.dart` (`ServicoLogin`; `LoginCognito` usa `flutter_web_auth_2` com PKCE no navegador do sistema). Tokens e a última conta ficam no aparelho (`ConfigStore`). As rotas `/api/conta` ficam em `data/repositories/conta_repository.dart` (`ContaRepository`), separadas de `PjeRepository` porque só existem com login. Telas: `features/conta/` (entrada e Minha conta). A cópia offline é separada por pessoa (`<servidor>#<conta>`).
 - As telas só conhecem `PjeRepository` (via `SessaoController.repo`); `HttpPjeRepository` implementa, `FakePjeRepository` (em `lib/`, usado no modo demonstração e nos testes) simula com as mesmas regras e erros do servidor.
-- Layout responsivo: largura < 700 px → `NavigationBar` inferior; ≥ 700 px → `NavigationRail` lateral. Conteúdo limitado a 960 px de largura. Na busca ao vivo, ≥ 1000 px mostra formulário e resultados lado a lado; no celular o formulário recolhe depois de buscar.
+- Layout responsivo: largura < 700 px → `NavigationBar` inferior; ≥ 700 px → `MenuLateral` (lista estreita de 184 px com ícone e nome, no estilo do Claude). Conteúdo limitado a 960 px de largura. Na busca ao vivo, ≥ 1000 px mostra formulário e resultados lado a lado; no celular o formulário recolhe depois de buscar.
 - Textos da interface em português, sem jargão ("Últimas 24h", "Buscar", "Salvas", "Geral", "Escritório", "Perfil").
 - Padrão do servidor: `http://52.67.160.198` (editável na tela de Configuração; na versão web publicada no servidor, usa o próprio endereço da página). Pode ser trocado na compilação com `--dart-define=PJE_SERVIDOR=...`; `--dart-define=PJE_CHAVE=...` pré-preenche a chave.
+- Prazo: o calendário "Como contei" (`features/publicacoes/calendario_prazo.dart`) é onde a pessoa define a data do prazo (toca no dia; com mouse, o motivo de cada dia aparece ao passar por cima) e confirma que está certo; prazo confirmado mostra a bolinha verde (`BolinhaConfirmado`) em todo lugar onde o prazo aparece (ver `docs/API.md`, v1.9).
+- Google Agenda: no detalhe, o quadro do prazo/audiência tem "Adicionar ao Google Agenda" (`core/agenda.dart`). É só um link de modelo de evento (`calendar.google.com/calendar/render?action=TEMPLATE`), aberto no navegador ou no app do Google Agenda: não usa a API nem pede permissão de agenda no login, e a pessoa confere e salva o evento na conta dela. Prazo vira evento de dia inteiro na data final (a corrigida pela pessoa, se houver); audiência com horário vira 1 hora no horário de Brasília. O título é a ação e quem deve agir, ex.: "Contestar – Réu Banco Exemplo S.A. (proc. …)": a ação sai do texto do ato (`core/acao_prazo.dart`: contestar, réplica, contrarrazões, recorrer, pagar, cumprir, manifestar-se…; sem verbo, "Prazo de N dias") e quem deve agir sai do mesmo "Para quem é" do detalhe (`paraQuemEhOPrazo`; sem saber quem, fica só a ação). O evento leva processo, tipo, partes, quem deve agir e de onde o app tirou isso, tribunal e o link do PJe.
 - Abrir uma publicação a marca como lida. Lista, resumo e selo de não lidas se atualizam sozinhos.
-- Modo offline: `CachePjeRepository` envolve o repositório HTTP. Guarda perfil, último resumo e publicações (últimos 90 dias por `data_disponibilizacao` + salvas de qualquer data; o resto é apagado a cada atualização). Sem internet mostra a faixa "Sem conexão, mostrando dados salvos em <data>", busca e lê localmente, gera PDF, e põe lida/salva/nota/pastas numa fila enviada quando a conexão volta. Busca ao vivo e Atualizar ficam desligadas com explicação.
+- Modo offline: `CachePjeRepository` envolve o repositório HTTP. Guarda perfil, último resumo e publicações (últimos 60 dias por `data_disponibilizacao` + salvas de qualquer data; o resto é apagado a cada atualização). Sem internet mostra a faixa "Sem conexão, mostrando dados salvos em <data>", busca e lê localmente, gera PDF, e põe lida/salva/nota/pastas numa fila enviada quando a conexão volta. Busca ao vivo e Atualizar ficam desligadas com explicação.
 - PDF é gerado no próprio app (publicação, resumo do dia, lista filtrada ou pasta): dados de cada publicação seguidos das páginas do documento original (rasterizadas com `printing`, `exportar/rasterizar_pdf.dart`; sem original, o texto). "Compartilhar PDF" usa a aba do sistema; "Baixar" (PDF, documento original e ZIP) grava direto: Android na pasta Downloads (canal `dignissimo/downloads` em `MainActivity.kt`, MediaStore), Windows com "Salvar como", web como download.
 - Escritório (com login): cada pessoa fica sempre no próprio perfil; a janela Filtrar da aba Buscar tem "Advogado" com Todos, o próprio nome "(eu)" e o nome de cada colega, e pesquisa no escritório (`escritorio`/`advogados`); quem está em mais de um escritório escolhe também o "Escritório" (troca o aberto). Anotações são do escritório e aceitam menções com @ (`features/publicacoes/mencoes.dart`), que viram notificações.
 
@@ -135,13 +141,16 @@ publicacoes(id [id do PJe], data_disponibilizacao, tribunal, tipo_comunicacao, o
             numero_processo, numero_processo_mascara, classe, tipo_documento, link,
             texto_html, texto, destinatarios_json, advogados_json, criado_em)
 publicacoes_fts(texto, numero_processo, orgao, classe, tribunal)   -- índice de busca
-perfil_publicacao(perfil_id, publicacao_id, lida, favorita, nota, encontrada_em)
+perfil_publicacao(perfil_id, publicacao_id, lida, favorita, nota, encontrada_em, prazo_data_editada,
+                  prazo_definido_por/nome/em, prazo_confirmado_data/por/nome/em)  -- prazo: igual no escritório
 escritorios(id, nome, tipo ['individual'|'escritorio'], criado_em)       -- perfis.escritorio_id aponta para cá
 usuarios(id, sub [Cognito], email, nome, foto_url, escritorio_id, papel ['dono'|'membro'], perfil_id, ...)
 convites(id, escritorio_id, email, codigo, criado_por, criado_em, aceito_em)
 notificacoes(id, usuario_id, tipo ['mencao'], autor_id, autor_nome, perfil_id, publicacao_id, anotacao_id,
              trecho, criada_em, lida_em)   -- uma por (usuario, anotacao)
 resumos(id, perfil_id, data, total, novas, enviado_email_em, criado_em)
+processos_acompanhados(perfil_id, numero_processo, criado_em)              -- Salvas > Processos
+clientes(id, perfil_id, nome, nome_busca [sem acento], criado_em)          -- Salvas > Clientes
 ```
 
 Uma publicação pode ser de vários advogados; por isso o vínculo fica em
@@ -197,8 +206,8 @@ botão de atualizar. Arrastar a lista para baixo em Últimas 24h/Buscar → `POS
 ## 6.2 Onde ficam os dados e o que funciona sem internet
 - **Servidor (fonte da verdade):** SQLite em `/var/lib/pje-app/pje.db` no EC2. Backup diário às 03:30 (Brasília) do banco e
   dos anexos (`/var/lib/pje-app/anexos`, sem o cache de PDFs originais) em `/var/lib/pje-app/backups/` (últimos 14 dias, `deploy/backup.sh`, timer `pje-backup.timer`).
-- **Aparelho:** endereço do servidor, chave e uma cópia local (cache) do perfil, do último resumo, das publicações dos últimos 90 dias (até 1.000, as mais recentes; as mais antigas saem do aparelho, mas continuam no servidor) e de todas as salvas, de qualquer data.
-- **Retenção no servidor:** publicações salvas no perfil ficam para sempre (é o histórico do advogado). Resultados da busca ao vivo que não foram salvos são apagados após 30 dias (na rotina das 07:00).
+- **Aparelho:** endereço do servidor, chave e uma cópia local (cache) do perfil, do último resumo, das publicações dos últimos 60 dias (até 1.000, as mais recentes; as mais antigas saem do aparelho, mas continuam no servidor) e de todas as salvas, de qualquer data.
+- **Retenção no servidor:** o que está em **Salvas** fica para sempre, e também o que tem nota, anotação ou anexo e as publicações de processos e clientes acompanhados. O resto sai depois de 60 dias (na rotina das 07:00): publicações do advogado com `data_disponibilizacao` de mais de 60 dias saem da lista dele, e resultados da busca ao vivo que não estão em nenhum perfil são apagados 60 dias depois de entrar no servidor.
 - **Precisa de internet:** sincronizar com o PJe, busca ao vivo, receber resumo/e-mail (o servidor faz sozinho às 07:00).
 - **Funciona offline:** ver e buscar nas publicações já baixadas, ler, gerar PDF, marcar lida/favorita/nota (fila enviada quando a conexão volta; depois o app relê contadores e listas). Se o servidor recusar uma alteração da fila (publicação apagada, dado inválido), ela sai da fila e o app avisa; erro do servidor (5xx) fica na fila para a próxima tentativa. Anexar arquivo precisa de internet.
 - **E-mail:** configurado no servidor com `sudo bash /opt/pje-app/src/deploy/configurar_email.sh` (SMTP; Gmail com senha de app).

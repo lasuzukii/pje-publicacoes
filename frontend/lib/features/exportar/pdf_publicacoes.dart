@@ -28,16 +28,29 @@ class PdfPublicacoes {
     return _cache = PdfPublicacoes._(pw.Font.ttf(normal), pw.Font.ttf(negrito));
   }
 
+  /// Nome legível: "Intimação - 0001234-56.2026.8.26.0100 - 11-12-2026.pdf".
   static String nomeArquivoPublicacao(Publicacao p) {
-    final n = somenteDigitos(p.numeroProcesso);
-    return 'publicacao-${n.isEmpty ? p.id : n}-${dataApi(p.dataDisponibilizacao)}.pdf';
+    final titulo = p.titulo.isEmpty ? 'Publicação' : p.titulo;
+    final processo = p.processo.isNotEmpty ? p.processo : 'id ${p.id}';
+    final d = p.dataDisponibilizacao;
+    final data =
+        '${d.day.toString().padLeft(2, '0')}-${d.month.toString().padLeft(2, '0')}-${d.year}';
+    return _limpo('$titulo - $processo - $data', 'Publicação');
   }
 
-  static String nomeArquivo(String base) {
-    final limpo = normalizar(base)
-        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
-        .replaceAll(RegExp(r'^-+|-+$'), '');
-    return '${limpo.isEmpty ? 'publicacoes' : limpo}.pdf';
+  /// "Publicações de Maria Souza.pdf" (sem os caracteres que o Windows
+  /// não aceita).
+  static String nomeArquivo(String base) => _limpo(base, 'Publicações');
+
+  static String _limpo(String nome, String padrao) {
+    var t = nome
+        .replaceAll(' · ', ' - ')
+        .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '-')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (t.isEmpty) t = padrao;
+    if (t.length > 150) t = t.substring(0, 150).trim();
+    return '$t.pdf';
   }
 
   pw.ThemeData get _tema => pw.ThemeData.withFont(
@@ -117,10 +130,40 @@ class PdfPublicacoes {
                 color: PdfColors.deepOrange900,
               ),
             ),
-            if (pr != null && pr.estimada)
+            if (pr != null && !pr.audiencia && pr.editada)
               pw.Text(
-                'Vence por volta de ${dataCurta(pr.data)} '
-                '(dias úteis, sem feriados locais).',
+                'Prazo definido no app: ${dataCurta(pr.data)}.',
+                style: const pw.TextStyle(
+                  fontSize: 9,
+                  color: PdfColors.deepOrange900,
+                ),
+              ),
+            if (pr != null && !pr.audiencia && pr.confirmado)
+              pw.Row(
+                children: [
+                  pw.Container(
+                    width: 7,
+                    height: 7,
+                    decoration: const pw.BoxDecoration(
+                      color: PdfColor.fromInt(0xFF1E9E4A),
+                      shape: pw.BoxShape.circle,
+                    ),
+                  ),
+                  pw.SizedBox(width: 4),
+                  pw.Text(
+                    'Prazo confirmado',
+                    style: pw.TextStyle(
+                      fontSize: 9,
+                      fontWeight: pw.FontWeight.bold,
+                      color: const PdfColor.fromInt(0xFF1E9E4A),
+                    ),
+                  ),
+                ],
+              ),
+            if (pr != null && pr.estimada && !pr.confirmado)
+              pw.Text(
+                'Vence por volta de ${dataCurta(pr.data)}'
+                '${pr.regra.isEmpty ? '' : ' (${pr.regra})'}.',
                 style: const pw.TextStyle(
                   fontSize: 9,
                   color: PdfColors.deepOrange900,

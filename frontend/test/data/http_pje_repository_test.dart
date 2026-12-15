@@ -94,6 +94,8 @@ void main() {
     expect(rota(), 'GET /api/perfis/1/resumo?data=2026-12-09');
     await repo.enviarResumo(1, data: DateTime(2026, 12, 9));
     expect(rota(), 'POST /api/perfis/1/resumo/enviar?data=2026-12-09');
+    await repo.enviarResumo(1);
+    expect(rota(), 'POST /api/perfis/1/resumo/enviar?desde_aviso=true');
   });
 
   test('busca ao vivo no PJe', () async {

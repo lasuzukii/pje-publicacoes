@@ -8,6 +8,7 @@ import '../../core/erros.dart';
 import '../../core/formatos.dart';
 import '../filtro_local.dart';
 import '../models/filtros.dart';
+import '../models/acompanhamento.dart';
 import '../models/pasta.dart';
 import '../models/perfil.dart';
 import '../models/publicacao.dart';
@@ -62,7 +63,7 @@ class CachePjeRepository extends ChangeNotifier
   final String _prefixo;
   final DateTime Function() _agora;
 
-  static const diasGuardados = 90;
+  static const diasGuardados = 60; // igual à limpeza do servidor
 
   bool _offline = false;
   DateTime? _salvoEm;
@@ -384,8 +385,12 @@ class CachePjeRepository extends ChangeNotifier
   }, precisaInternet: true);
 
   @override
-  Future<Sincronizacao> sincronizar(int perfilId, {int dias = 30}) => _executar(
-    () => _remoto.sincronizar(perfilId, dias: dias),
+  Future<Sincronizacao> sincronizar(
+    int perfilId, {
+    int dias = 30,
+    bool desdeAviso = false,
+  }) => _executar(
+    () => _remoto.sincronizar(perfilId, dias: dias, desdeAviso: desdeAviso),
     precisaInternet: true,
   );
 
@@ -404,7 +409,16 @@ class CachePjeRepository extends ChangeNotifier
         itensPorPagina: itensPorPagina,
       );
       final itens = [for (final p in pag.itens) _comPendentes(perfilId, p)];
-      await _guardarPubs(perfilId, itens);
+      // "Todos os advogados": cada item é de um advogado; guarda só os deste.
+      // Processo/cliente acompanhado traz publicações de fora do perfil:
+      // essas não entram na cópia do perfil.
+      final amplo = filtro.processo.isNotEmpty || filtro.clienteId != null;
+      await _guardarPubs(perfilId, [
+        for (final p in itens)
+          if ((p.perfilId == null || p.perfilId == perfilId) &&
+              (!amplo || p.salva))
+            p,
+      ]);
       return Pagina(
         itens: itens,
         pagina: pag.pagina,
@@ -514,6 +528,38 @@ class CachePjeRepository extends ChangeNotifier
         await _guardarPubs(perfilId, [p]);
         return p;
       }, precisaInternet: true);
+
+  @override
+  Future<OabEncontrada?> nomePelaOab(String numero, String uf) =>
+      _executar(() => _remoto.nomePelaOab(numero, uf), precisaInternet: true);
+
+  @override
+  Future<Perfil> mudarFotoDoPerfil(int id, String? foto) => _executar(
+    () => _remoto.mudarFotoDoPerfil(id, foto),
+    precisaInternet: true,
+  );
+
+  @override
+  Future<Publicacao> editarDataDoPrazo(
+    int perfilId,
+    int publicacaoId,
+    DateTime? data,
+  ) => _executar(() async {
+    final p = await _remoto.editarDataDoPrazo(perfilId, publicacaoId, data);
+    await _guardarPubs(perfilId, [p]);
+    return p;
+  }, precisaInternet: true);
+
+  @override
+  Future<Publicacao> confirmarPrazo(
+    int perfilId,
+    int publicacaoId,
+    bool confirmado,
+  ) => _executar(() async {
+    final p = await _remoto.confirmarPrazo(perfilId, publicacaoId, confirmado);
+    await _guardarPubs(perfilId, [p]);
+    return p;
+  }, precisaInternet: true);
 
   @override
   Future<int> marcarTodasLidas(int perfilId, {DateTime? data}) => _executar(
@@ -633,13 +679,90 @@ class CachePjeRepository extends ChangeNotifier
     await _gravarPubs(perfilId);
   }, precisaInternet: true);
 
+  // ------------------------------------------- processos e clientes
+
+  Future<List<T>> _listaGuardada<T>(
+    String chave,
+    T Function(Map<String, dynamic>) ler,
+  ) async {
+    final texto = await _local.ler(_k(chave));
+    if (texto == null) return const [];
+    return [
+      for (final j in jsonDecode(texto) as List) ler(j as Map<String, dynamic>),
+    ];
+  }
+
+  @override
+  Future<List<ProcessoAcompanhado>> listarProcessos(int perfilId) => _executar(
+    () async {
+      final l = await _remoto.listarProcessos(perfilId);
+      await _local.gravar(
+        _k('processos:$perfilId'),
+        jsonEncode([for (final p in l) p.toJson()]),
+      );
+      return l;
+    },
+    local: () =>
+        _listaGuardada('processos:$perfilId', ProcessoAcompanhado.fromJson),
+  );
+
+  @override
+  Future<ProcessoAcompanhado> acompanharProcesso(int perfilId, String numero) =>
+      _executar(
+        () => _remoto.acompanharProcesso(perfilId, numero),
+        precisaInternet: true,
+      );
+
+  @override
+  Future<void> deixarDeAcompanharProcesso(int perfilId, String numero) =>
+      _executar(
+        () => _remoto.deixarDeAcompanharProcesso(perfilId, numero),
+        precisaInternet: true,
+      );
+
+  @override
+  Future<List<ClienteAcompanhado>> listarClientes(int perfilId) => _executar(
+    () async {
+      final l = await _remoto.listarClientes(perfilId);
+      await _local.gravar(
+        _k('clientes:$perfilId'),
+        jsonEncode([for (final c in l) c.toJson()]),
+      );
+      return l;
+    },
+    local: () =>
+        _listaGuardada('clientes:$perfilId', ClienteAcompanhado.fromJson),
+  );
+
+  @override
+  Future<ClienteAcompanhado> acompanharCliente(int perfilId, String nome) =>
+      _executar(
+        () => _remoto.acompanharCliente(perfilId, nome),
+        precisaInternet: true,
+      );
+
+  @override
+  Future<void> deixarDeAcompanharCliente(int perfilId, int clienteId) =>
+      _executar(
+        () => _remoto.deixarDeAcompanharCliente(perfilId, clienteId),
+        precisaInternet: true,
+      );
+
   @override
   Future<void> enviarEmailTeste(String para) =>
       _executar(() => _remoto.enviarEmailTeste(para), precisaInternet: true);
 
   @override
-  Future<Resumo> resumo(int perfilId, {DateTime? data}) => _executar(
+  Future<Resumo> resumo(
+    int perfilId, {
+    DateTime? data,
+    bool todosMeus = false,
+  }) => _executar(
     () async {
+      if (todosMeus && data == null) {
+        // de vários advogados: não guarda no aparelho (cada um tem o seu)
+        return _remoto.resumo(perfilId, todosMeus: true);
+      }
       final r = await _remoto.resumo(perfilId, data: data);
       final ajustado = r.copyWith(
         publicacoes: [
@@ -679,8 +802,12 @@ class CachePjeRepository extends ChangeNotifier
   );
 
   @override
-  Future<Resumo> enviarResumo(int perfilId, {DateTime? data}) => _executar(
-    () => _remoto.enviarResumo(perfilId, data: data),
+  Future<Resumo> enviarResumo(
+    int perfilId, {
+    DateTime? data,
+    bool todosMeus = false,
+  }) => _executar(
+    () => _remoto.enviarResumo(perfilId, data: data, todosMeus: todosMeus),
     precisaInternet: true,
   );
 

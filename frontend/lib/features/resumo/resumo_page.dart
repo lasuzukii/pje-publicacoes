@@ -25,6 +25,8 @@ import '../exportar/exportador_pdf.dart';
 import '../../shared/selecao.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
 import '../sessao/sessao_controller.dart';
+import '../../shared/widgets/seletor_advogado.dart';
+import '../../shared/widgets/logo_app.dart';
 
 /// Tela inicial: "Últimas 24h" (ou o resumo de outro dia).
 class ResumoPage extends StatefulWidget {
@@ -52,7 +54,11 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
       _erro = null;
     });
     try {
-      final r = await sessao.repo.resumo(perfilId, data: _data);
+      final r = await sessao.repo.resumo(
+        perfilId,
+        data: _data,
+        todosMeus: sessao.todosOsAdvogados,
+      );
       if (!mounted || sessao.perfilOuNulo?.id != perfilId) return;
       setState(() => _resumo = r);
     } catch (e) {
@@ -82,19 +88,35 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
     super.dispose();
   }
 
-  /// Arrastar para baixo: lê o Diário de novo (sem internet, só recarrega).
-  /// Em outro dia, só recarrega aquele dia.
+  /// Botão "Atualizar" ou arrastar para baixo: lê o Diário desde o último
+  /// aviso diário até agora (sem internet, só recarrega). Em outro dia, só
+  /// recarrega aquele dia.
   Future<void> _atualizar() =>
       _sessao.offline || _data != null ? recarregar() : _sincronizar();
 
+  bool _lendoDiario = false;
+
   Future<void> _sincronizar() async {
+    if (_lendoDiario) return;
     final sessao = _sessao;
+    // "Todos": lê o Diário de cada advogado
+    final perfis = sessao.todosOsAdvogados
+        ? [for (final p in sessao.perfisMonitorados) p.id]
+        : [sessao.perfil.id];
+    setState(() => _lendoDiario = true);
     try {
-      final s = await sessao.repo.sincronizar(sessao.perfil.id, dias: 7);
-      if (mounted) mostrarAviso(context, s.descricao);
+      var novas = 0;
+      for (final id in perfis) {
+        novas += (await sessao.repo.sincronizar(id, desdeAviso: true)).novas;
+      }
+      if (mounted) {
+        mostrarAviso(context, Sincronizacao(novas: novas).descricao);
+      }
       await sessao.dadosAlterados();
     } on ApiException catch (e) {
       if (mounted) mostrarAviso(context, e.mensagem, erro: true);
+    } finally {
+      if (mounted) setState(() => _lendoDiario = false);
     }
   }
 
@@ -112,13 +134,27 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
     recarregar();
   }
 
+  /// Marca como lidas exatamente as publicações da lista na tela (em
+  /// "Novidades" elas podem ser de dias diferentes).
   Future<void> _marcarTodas() async {
     final sessao = _sessao;
+    final perfilId = sessao.perfil.id;
+    final alvo = [
+      for (final p in _resumo?.publicacoes ?? const <Publicacao>[])
+        if (p.salva && !p.lida) p,
+    ];
     try {
-      final n = await sessao.repo.marcarTodasLidas(
-        sessao.perfil.id,
-        data: _resumo?.data,
-      );
+      var n = 0;
+      for (final p in alvo) {
+        sessao.publicacaoAlterada(
+          await sessao.repo.atualizarPublicacao(
+            p.perfilId ?? perfilId,
+            p.id,
+            lida: true,
+          ),
+        );
+        n++;
+      }
       if (mounted) {
         mostrarAviso(
           context,
@@ -138,7 +174,12 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
   Future<void> _enviarEmail() async {
     final sessao = _sessao;
     try {
-      await sessao.repo.enviarResumo(sessao.perfil.id, data: _resumo?.data);
+      // Novidades (sem dia escolhido): só o que chegou desde o último aviso diário.
+      await sessao.repo.enviarResumo(
+        sessao.perfil.id,
+        data: _data,
+        todosMeus: _data == null && sessao.todosOsAdvogados,
+      );
       if (mounted) {
         mostrarAviso(context, 'Resumo enviado para ${sessao.perfil.email}.');
       }
@@ -191,7 +232,9 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
     return ListaComDetalhe(
       lista: Scaffold(
         appBar: AppBar(
-          title: Text(_data == null ? 'Últimas 24h' : 'Resumo do dia'),
+          leading: logoNaBarra(context),
+          title: Text(_data == null ? 'Novidades' : 'Resumo do dia'),
+          bottom: const BarraAdvogado(),
           actions: [
             const BotaoAjuda(falas: Ajudas.hoje),
             BotaoSelecionar(selecao: _selecao),
@@ -245,7 +288,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
   Widget _corpo(Resumo? r) {
     if (_carregando && r == null) {
       return const Carregando(
-        mensagem: 'Um instante, doutor. Separando o resumo...',
+        mensagem: 'Um instante, chefe. Separando o resumo...',
       );
     }
     if (_erro != null && r == null) {
@@ -264,6 +307,8 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
               resumo: r,
               outroDia: _data != null,
               aoEscolherDia: _escolherDia,
+              lendoDiario: _lendoDiario,
+              aoAtualizar: _sessao.offline ? null : _sincronizar,
               aoVoltarParaHoje: () {
                 _data = null;
                 recarregar();
@@ -334,17 +379,22 @@ class _Cabecalho extends StatelessWidget {
     required this.outroDia,
     required this.aoEscolherDia,
     required this.aoVoltarParaHoje,
+    this.lendoDiario = false,
+    this.aoAtualizar,
   });
 
   final Resumo resumo;
   final bool outroDia;
   final VoidCallback aoEscolherDia;
   final VoidCallback aoVoltarParaHoje;
+  final bool lendoDiario;
+
+  /// Nulo sem internet.
+  final VoidCallback? aoAtualizar;
 
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final estagiario = context.watch<SessaoController>().estagiario;
     final enviado = resumo.enviadoEmailEm;
     final comDestaque = resumo.publicacoes
         .where((p) => encontrarDestaque(p.texto) != null)
@@ -355,20 +405,10 @@ class _Cabecalho extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 64, bottom: 4),
-            child: Text(
-              '${estagiario.titulo} · ${dataLonga(resumo.data)}',
-              style: tema.textTheme.bodySmall?.copyWith(color: cinza),
-            ),
-          ),
           FalaEstagiario(
             foto: const FotoEstagiario(tamanho: 48),
             tamanhoFoto: 48,
             grande: true,
-            titulo: Voz.saudacao(
-              context.watch<SessaoController>().perfil.primeiroNome,
-            ),
             texto: Voz.resumo(
               total: resumo.total,
               novas: resumo.novas,
@@ -393,9 +433,21 @@ class _Cabecalho extends StatelessWidget {
                 label: Text(
                   outroDia
                       ? dataCurta(resumo.data)
-                      : 'Últimas 24h · ${DateFormat("d 'de' MMM", localeApp).format(resumo.data)}',
+                      : 'Chegaram nas últimas 24h · ${DateFormat("d 'de' MMM", localeApp).format(resumo.data)}',
                 ),
               ),
+              if (!outroDia)
+                TextButton.icon(
+                  key: const Key('resumo-atualizar-diario'),
+                  onPressed: lendoDiario ? null : aoAtualizar,
+                  icon: lendoDiario
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh, size: 18),
+                  label: Text(lendoDiario ? 'Lendo o Diário...' : 'Atualizar'),
+                ),
               if (outroDia)
                 TextButton.icon(
                   onPressed: aoVoltarParaHoje,
@@ -404,7 +456,15 @@ class _Cabecalho extends StatelessWidget {
                 ),
             ],
           ),
-          if (resumo.geradoEm != null || enviado != null) ...[
+          if (!outroDia) ...[
+            const SizedBox(height: 8),
+            Text(
+              '${textoAtualizado(resumo.atualizadoEm)}. '
+              '${textoDesdeAviso(resumo.ultimoAviso)}',
+              key: const Key('resumo-24h'),
+              style: tema.textTheme.bodySmall?.copyWith(color: cinza),
+            ),
+          ] else if (resumo.geradoEm != null || enviado != null) ...[
             const SizedBox(height: 8),
             Text(
               [
@@ -419,4 +479,31 @@ class _Cabecalho extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Atualizado às 10:42" (hoje), "Atualizado ontem às 22:10" ou com a data.
+String textoAtualizado(DateTime? quando, {DateTime? agora}) {
+  if (quando == null) return 'Ainda não li o Diário para você';
+  final q = quando.toLocal();
+  final hoje = soData(agora ?? DateTime.now());
+  final dia = soData(q);
+  if (dia == hoje) return 'Atualizado às ${hora(q)}';
+  if (dia == hoje.subtract(const Duration(days: 1))) {
+    return 'Atualizado ontem às ${hora(q)}';
+  }
+  return 'Atualizado em ${dataCurta(q)} às ${hora(q)}';
+}
+
+/// Explica o que entra na lista e o que o botão lê.
+String textoDesdeAviso(DateTime? aviso, {DateTime? agora}) {
+  if (aviso == null) return 'Atualizar lê o Diário desde o último aviso.';
+  final a = aviso.toLocal();
+  final hoje = soData(agora ?? DateTime.now());
+  final dia = soData(a);
+  final quando = dia == hoje
+      ? 'hoje às ${hora(a)}'
+      : dia == hoje.subtract(const Duration(days: 1))
+      ? 'ontem às ${hora(a)}'
+      : '${dataCurta(a)} às ${hora(a)}';
+  return 'Atualizar lê o Diário desde o último aviso ($quando).';
 }

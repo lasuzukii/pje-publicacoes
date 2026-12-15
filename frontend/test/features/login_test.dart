@@ -11,7 +11,6 @@ import 'package:pje_publicacoes/data/models/respostas.dart';
 import 'package:pje_publicacoes/data/repositories/conta_repository.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
 import 'package:pje_publicacoes/features/exportar/exportador_pdf.dart';
-import 'package:pje_publicacoes/features/perfil/perfil_page.dart';
 import 'package:pje_publicacoes/features/sessao/sessao_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -138,13 +137,14 @@ void main() {
     expect(prefs.getString('chave'), isNull);
 
     // Perfil: conta e "Sair da conta" antes da configuração do servidor
-    await irPara(tester, 'Perfil');
+    await irPara(tester, 'Configurações');
+    await abrirAbaDoPerfil(tester, 'perfil-aba-conta');
     await tester.scrollUntilVisible(
       find.byKey(const Key('perfil-sair')),
       200,
       scrollable: find
           .descendant(
-            of: find.byType(PerfilPage),
+            of: find.byKey(const Key('perfil-lista-conta')),
             matching: find.byType(Scrollable),
           )
           .first,

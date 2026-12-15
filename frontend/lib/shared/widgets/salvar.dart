@@ -148,7 +148,7 @@ class _FolhaSalvarState extends State<_FolhaSalvar> {
 
   void _gravarSalva(bool salva) {
     final repo = _sessao.repo;
-    final perfilId = _sessao.perfil.id;
+    final perfilId = widget.publicacao.perfilId ?? _sessao.perfil.id;
     setState(() {
       _salva = salva;
       if (!salva) _sel.clear();
@@ -171,7 +171,7 @@ class _FolhaSalvarState extends State<_FolhaSalvar> {
 
   void _gravarPastas() {
     final repo = _sessao.repo;
-    final perfilId = _sessao.perfil.id;
+    final perfilId = widget.publicacao.perfilId ?? _sessao.perfil.id;
     final ids = _sel.toList()..sort();
     _salva = true;
     _gravar((a) async {

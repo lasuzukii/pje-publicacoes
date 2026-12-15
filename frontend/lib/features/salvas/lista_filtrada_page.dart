@@ -22,9 +22,13 @@ class ListaFiltradaPage extends StatefulWidget {
     super.key,
     required this.titulo,
     required this.filtro,
+    this.perfilId,
   });
   final String titulo;
   final FiltroPublicacoes filtro;
+
+  /// Advogado dono da pasta (as pastas são de cada advogado). Nulo: o aberto.
+  final int? perfilId;
 
   @override
   State<ListaFiltradaPage> createState() => _ListaFiltradaPageState();
@@ -38,7 +42,7 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
   SessaoController get _sessao => context.read<SessaoController>();
 
   Future<Pagina> _buscar(int pagina) => _sessao.repo.listarPublicacoes(
-    _sessao.perfil.id,
+    widget.perfilId ?? _sessao.perfil.id,
     widget.filtro,
     pagina: pagina,
   );
@@ -64,7 +68,11 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
   Future<void> _pdf() async {
     final s = _sessao;
     final exportador = ExportadorPdf.de(context);
-    final todas = await carregarTodas(context, widget.filtro);
+    final todas = await carregarTodas(
+      context,
+      widget.filtro,
+      perfilId: widget.perfilId,
+    );
     if (todas == null || !mounted) return;
     await exportador.lista(
       context,
@@ -101,7 +109,12 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
               icone: Icons.folder_zip_outlined,
               rotulo: 'ZIP',
               dica: 'Baixar ZIP (PDFs e anexos)',
-              aoTocar: () => baixarZip(context, widget.titulo, widget.filtro),
+              aoTocar: () => baixarZip(
+                context,
+                widget.titulo,
+                widget.filtro,
+                perfilId: widget.perfilId,
+              ),
             ),
           ],
         ),
@@ -141,14 +154,15 @@ class _ListaFiltradaPageState extends State<ListaFiltradaPage> {
 /// Todas as publicações do filtro (até 500). Null se deu erro (já avisado).
 Future<List<Publicacao>?> carregarTodas(
   BuildContext context,
-  FiltroPublicacoes filtro,
-) async {
+  FiltroPublicacoes filtro, {
+  int? perfilId,
+}) async {
   final s = context.read<SessaoController>();
   final todas = <Publicacao>[];
   try {
     for (var pagina = 1; pagina <= 5; pagina++) {
       final pag = await s.repo.listarPublicacoes(
-        s.perfil.id,
+        perfilId ?? s.perfil.id,
         filtro,
         pagina: pagina,
         itensPorPagina: 100,
@@ -168,23 +182,24 @@ Future<List<Publicacao>?> carregarTodas(
 Future<void> baixarZip(
   BuildContext context,
   String titulo,
-  FiltroPublicacoes filtro,
-) async {
+  FiltroPublicacoes filtro, {
+  int? perfilId,
+}) async {
   final s = context.read<SessaoController>();
   final exportador = ExportadorPdf.de(context);
-  final todas = await carregarTodas(context, filtro);
+  final todas = await carregarTodas(context, filtro, perfilId: perfilId);
   if (todas == null || !context.mounted) return;
   if (todas.isEmpty) {
-    mostrarAviso(context, 'Não há publicações aqui para pôr no ZIP, doutor.');
+    mostrarAviso(context, 'Não há publicações aqui para pôr no ZIP, chefe.');
     return;
   }
-  final perfilId = s.perfil.id;
+  final base = perfilId ?? s.perfil.id;
   await exportador.zip(
     context,
     titulo: titulo,
     subtitulo: s.perfil.nome,
     publicacoes: todas,
-    baixarAnexo: (p, a) => s.repo.baixarAnexo(perfilId, p.id, a.id),
-    baixarOriginal: (p) => s.repo.baixarOriginal(perfilId, p.id),
+    baixarAnexo: (p, a) => s.repo.baixarAnexo(p.perfilId ?? base, p.id, a.id),
+    baixarOriginal: (p) => s.repo.baixarOriginal(p.perfilId ?? base, p.id),
   );
 }

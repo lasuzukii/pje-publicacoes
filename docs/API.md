@@ -109,15 +109,15 @@ Nome único por perfil (sem diferenciar maiúsculas). `cor` opcional (`""` ou `#
 ### Estagiários
 
 O usuário escolhe o desenho e a cor principal do estagiário ("Escolha seu estagiário") e pode mudar depois no
-Perfil. O nome não se edita (v1.3.1): todos são **"seu Digníssimo Estagiário"** ou **"sua Digníssima Estagiária"**,
+Perfil. O nome não se edita (v1.3.1): todos são **"Digníssimo Estagiário"** ou **"Digníssima Estagiária"**,
 conforme o desenho, para reforçar o nome do app. O estagiário fala com o usuário como "chefe" no app e no e-mail; o
-remetente do resumo é "Seu Digníssimo Estagiário" / "Sua Digníssima Estagiária" e o da publicação encaminhada é
+remetente do resumo é "Digníssimo Estagiário" / "Digníssima Estagiária" (sem "seu/sua" no e-mail) e o da publicação encaminhada é
 "Digníssimo Estagiário, assistente virtual de <nome>". Padrão: `penteado`, `marinho`. Os balões de fala do app
 (inclusive o quadro de prazo no detalhe) usam a cor principal com texto branco.
 
 Desenhos (estilo giz, fundo transparente, roupa em grafite neutro; o círculo de fundo é pintado na cor "fundo
 claro" escolhida). Arquivos `estagiario-<icone>.png` (256 px) em `/mnt/project-files/design/estagiarios/`.
-"Feminino" decide "Sua Digníssima Estagiária" em vez de "Seu Digníssimo Estagiário".
+"Feminino" decide "Digníssima Estagiária" em vez de "Digníssimo Estagiário".
 
 | `estagiario_icone` | Desenho | Feminino |
 | --- | --- | --- |
@@ -145,12 +145,12 @@ Cores (texto branco sobre a cor principal passa de 4,5:1):
 | `terracota` | Terracota | `#9A3F1F` | `#F7E5DD` |
 | `oliva` | Oliva | `#545A1C` | `#EEEFDC` |
 
-E-mail diário: remetente "`<Nome>`, seu estagiário" (ou "sua estagiária"); assunto "Chefe, N publicações hoje (M com prazo ou audiência)"
+E-mail diário: remetente "Digníssimo Estagiário" (ou "Digníssima Estagiária"), sem "seu/sua"; assunto "Chefe, N publicações hoje (M com prazo ou audiência)"
 (sem a parte entre parênteses quando M = 0; "Chefe, nada novo hoje" quando N = 0); cabeçalho na cor principal
 com o "perfil" do estagiário: foto à esquerda (PNG redondo de 40 px, anexo inline `cid:`: o desenho sobre um círculo
-no fundo claro da cor escolhida; e-mail não mostra SVG) e, à direita, numa linha só, o nome em destaque e
-"Seu estagiário" ("Sua estagiária" nos desenhos femininos); embaixo, menor, "Digníssimo Estagiário · Resumo de <data>";
-fecho "Respeitosamente, `<Nome>`". Destaques de prazo/audiência em âmbar (`#8A5A00` sobre `#FFF4DC`), sempre com
+no fundo claro da cor escolhida; e-mail não mostra SVG) e, à direita, o nome em destaque,
+"Digníssimo Estagiário" ("Digníssima Estagiária" nos desenhos femininos); embaixo, menor, "Resumo de <data>";
+fecho "Respeitosamente, Digníssimo Estagiário" (ou "Digníssima Estagiária"). Destaques de prazo/audiência em âmbar (`#8A5A00` sobre `#FFF4DC`), sempre com
 "confira no texto". Rodapé: os prazos são encontrados automaticamente no texto; confira a publicação original.
 
 ### Destaques de prazo e audiência
@@ -160,10 +160,11 @@ Regra comum ao app (`frontend/lib/core/prazos.dart`) e ao servidor (contagem do 
 
 - Audiência: `audiencia[^.;]{0,120}?(\d{1,2})/(\d{1,2})/(\d{2,4})(?:[^.;\d]{0,25}?(\d{1,2})\s*(?:h|:)\s*(\d{2})?)?`
   → "Audiência: 20/01/2027 às 14h".
-- Prazo: `(?:prazo\s+(?:legal\s+)?(?:de\s+)?|no\s+prazo\s+de\s+|em\s+|dentro\s+de\s+)(N)\s*(?:\([^)]{1,20}\)\s*)?dias?(\s+uteis)?`,
+- Prazo: `(?:prazo\s+(?:legal\s+)?(?:de\s+)?|no\s+prazo\s+de\s+|em\s+|dentro\s+de\s+)(N)\s*(?:\([^)]{1,20}\)\s*)?(?:dias?(\s+(?:uteis|corridos))?|(horas))`,
   onde N = 1 a 3 dígitos ou por extenso (um, dois, tres, quatro, cinco, seis, sete, oito, dez, doze, quinze, vinte,
-  trinta, quarenta, sessenta, noventa); vale de 1 a 365 → "Prazo: 15 dias" / "Prazo: 5 dias úteis".
-- Nunca calcular a data final do prazo.
+  trinta, quarenta, sessenta, noventa); dias de 1 a 365, horas de 1 a 240 → "Prazo: 15 dias" / "Prazo: 5 dias úteis" /
+  "Prazo: 48 horas".
+- A data final é sempre estimada (ver "v1.8: contagem do prazo por tipo de processo").
 
 ### Pagina (lista paginada)
 ```json
@@ -209,7 +210,7 @@ Regra comum ao app (`frontend/lib/core/prazos.dart`) e ao servidor (contagem do 
 | GET | `/api/perfis/{id}` | — | `Perfil` |
 | PUT | `/api/perfis/{id}` | `PerfilEntrada` | `Perfil` |
 | DELETE | `/api/perfis/{id}` | — | `204` |
-| POST | `/api/perfis/{id}/sincronizar` | `dias` (1–90, padrão 30) | `Sincronizacao` |
+| POST | `/api/perfis/{id}/sincronizar` | `dias` (1–90, padrão 30; o app oferece até 60, porque a limpeza diária tira do perfil o que tem mais de 60 dias e não está em Salvas) | `Sincronizacao` |
 | GET | `/api/perfis/{id}/publicacoes` | `q`, `inicio`, `fim`, `tribunal`, `somente_nao_lidas`, `somente_favoritas` (= "Salvas"), `pasta_id`, `sem_pasta` (salvas fora de qualquer pasta), `pagina` (1..), `itens_por_pagina` (1–100, padrão 20) | `Pagina` |
 | GET | `/api/perfis/{id}/publicacoes/{pub_id}` | — | `Publicacao` |
 | PATCH | `/api/perfis/{id}/publicacoes/{pub_id}` | `{ "lida"?: bool, "favorita"?: bool, "nota"?: str }` | `Publicacao` |
@@ -221,12 +222,12 @@ Regra comum ao app (`frontend/lib/core/prazos.dart`) e ao servidor (contagem do 
 | DELETE | `/api/perfis/{id}/pastas/{pasta_id}` | — (as publicações continuam salvas) | `204` |
 | POST | `/api/perfis/{id}/publicacoes/marcar-todas-lidas` | `data` opcional | `{ "atualizadas": n }` |
 | GET | `/api/perfis/{id}/resumo` | `data` (padrão hoje no fuso do servidor) ou `ultimas_24h=true` (v1.3.1, só sem `data`) | `Resumo` (com `ultimas_24h=true`: as publicações com data de ontem ou hoje, ou encontradas nas últimas 24 h com data dos últimos 7 dias; vem `"ultimas_24h": true`) |
-| POST | `/api/perfis/{id}/resumo/enviar` | `data` opcional | `Resumo` |
+| POST | `/api/perfis/{id}/resumo/enviar` | `data` opcional; ou `desde_aviso=true` (só sem `data`, + `todos_meus=true` opcional) | `Resumo` (com `desde_aviso=true`: só o que foi encontrado desde o último aviso diário até agora, a mesma janela do Atualizar; é uma cópia avulsa e não conta como aviso diário; vem `"desde_aviso": true` e `ultimo_aviso`) |
 | POST | `/api/email/teste` | `para` (e-mail) | `{ "enviado": true, "para": "..." }` |
 | GET | `/api/busca` | `perfil_id`, `nome`, `oab`, `uf`, `parte`, `processo`, `tribunal`, `inicio`, `fim`, `texto`, `pagina` | `Pagina` |
 
 ### Detalhes da busca no histórico (`/publicacoes`)
-- `q`: palavras (todas precisam aparecer, sem diferenciar acento/maiúscula), ou número de processo com ou sem pontuação. Aspas para frase exata: `"tutela de urgência"`.
+- `q`: palavras (todas precisam aparecer, sem diferenciar acento/maiúscula), ou número de processo com ou sem pontuação. Aspas para frase exata: `"tutela de urgência"`. Também acha o nome das partes (`destinatarios`).
 - Ordem: `data_disponibilizacao` desc, depois `id` desc.
 
 ### Detalhes da busca ao vivo (`/busca`)
@@ -238,7 +239,7 @@ Regras confirmadas na API real do PJe (10/12/2026):
 - Sem `inicio`/`fim`: últimos 30 dias.
 - `total` é aproximado: o PJe limita a contagem em 10.000 e, filtrando só por tribunal, informa o tamanho da página.
   Use `tem_mais` para decidir se mostra "Carregar mais".
-- Cada item retornado fica guardado no servidor, para que `.../salvar` funcione depois.
+- Cada item retornado fica guardado no servidor, para que `.../salvar` funcione depois. O que não for salvo em nenhum perfil é apagado 60 dias depois (rotina das 07:00).
 
 ## v1.1 (servidor já implementado; combinar no app)
 
@@ -266,7 +267,8 @@ Regras confirmadas na API real do PJe (10/12/2026):
   20/12 a 20/01** não conta (art. 220); fim em dia que não conta vai para o próximo que conta; feriados estaduais,
   municipais e suspensões locais não entram), `estimada = true`. Rótulo: "Prazo: 15 dias", "Prazo: 5 dias úteis" ou
   "Prazo: 10 dias corridos", como o texto diz. Exemplo: disponibilizado em 11/12/2026, "15 dias" → 04/02/2027.
-  O servidor recalcula as publicações guardadas quando a regra muda (`prazo_calculado` = versão da regra, hoje 2).
+  O servidor recalcula as publicações guardadas quando a regra muda (`prazo_calculado` = versão da regra, hoje 3).
+  **Desde a v1.8 a contagem depende do tipo de processo** (ver "v1.8: contagem do prazo por tipo de processo").
   O app mostra "aprox." quando `estimada` e mantém "confira no texto".
 - Na busca ao vivo, `anexos` vem sempre `[]`.
 
@@ -370,6 +372,29 @@ Erros: 422 (e-mail não configurado, destinatário inválido, anexos grandes dem
   o prazo, o número do processo (copiável), os itens que abrem (partes, advogados, mais detalhes) e o texto.
   **Documento original**: o original desenhado página por página (fica montado ao trocar de aba). Sem perfil, só a
   primeira. O app lembra a última aba aberta.
+- **Para quem é o prazo** (v1.5, revisto em v1.5.1; `frontend/lib/core/prazo_para.dart`, sem campo novo): com o
+  `texto`, os `destinatarios` e os `advogados` da publicação. O Diário costuma intimar todas as partes, mesmo quando o
+  ato manda só uma agir, então os destinatários sozinhos não dizem de quem é o prazo. Regra, nesta ordem:
+  1. o texto cita uma parte pelo nome logo depois de "intime-se", "manifeste-se", "diga", "cite-se", "providencie",
+     "fica intimado" etc. (até 12 palavras depois): o prazo é dela;
+  2. o texto cita um papel ("a ré", "a parte autora", "o exequente", "ao autor para réplica", "o réu deverá"): o prazo
+     é das partes intimadas daquele polo ("o autor e o réu" conta os dois). "Pela ré", "contra o réu" não contam.
+     Em classes de recurso (apelação, agravo, recurso, embargos, remessa), "autor"/"réu" não dizem o polo e são
+     ignorados; valem apelante/apelado etc. Um papel ou nome citado vale mais que "as partes" genérico;
+  3. o texto chama "as partes"/"ambas as partes"/"litigantes" ou termina em "Intimem-se." ou "P.R.I.": as duas partes
+     (prazo comum);
+  4. o texto não diz, mas o Diário só intimou um lado: esse lado;
+  5. senão, **não dá para saber**: o cartão diz "Para: o texto não diz qual parte deve agir" com "ver as N intimadas",
+     e o detalhe diz o mesmo e lista as intimadas.
+  Se o texto cita um lado que não está entre os intimados, vale o passo 4 ou 5. Cabeçalhos como "AUTOR: ..." não
+  contam (não têm verbo de ordem). Cada parte ganha o papel pelo `polo` e pela `classe` (Autor/Réu;
+  Reclamante/Reclamado na Justiça do Trabalho; Apelante, Agravante, Embargante, Recorrente, Exequente, Impetrante e os
+  opostos). Se um advogado acompanhado (perfis da sessão, por OAB ou, sem OAB, pelo nome) está entre os intimados e as
+  partes intimadas estão todas no mesmo polo, elas aparecem como **"Provável cliente"**; com partes dos dois polos,
+  ninguém é marcado e o app avisa. O Diário não liga advogado a parte, então é uma suposição para conferir. Detalhe:
+  quadro "Para quem é" logo depois do prazo, com uma linha dizendo de onde saiu ("Pelo texto: “manifeste-se a ré”.",
+  "o texto intima as duas partes", "o Diário intimou só esta parte" ou "não dá para saber"). Cartão com
+  prazo/audiência: linha "Para: <parte> (<papel>)" (o provável cliente primeiro, até 3 e "+N" para abrir o resto).
 - **Perfil** (v1.4): três abas. **Conta**: o advogado aberto, reler o Diário, a conta (e-mail) com "Adicionar conta"
   e a troca entre as contas deste aparelho, sair. **Monitorar advogados**: os advogados desta conta (tocar troca) e
   "Monitorar mais um advogado". **Personalização**: desenho e cor do estagiário (só aqui) e aparência.
@@ -445,6 +470,7 @@ Com SMTP configurado, o servidor manda o convite por e-mail (link `<APP_URL>/#/c
 | PUT | `/api/conta/escritorio` | `{ "nome"?: str, "tipo"?: "individual" \| "escritorio" }` (só dono) | `Conta` |
 | POST | `/api/conta/escritorios` | `{ "nome": str }` (v1.4) — cria um escritório com a pessoa como dona e abre. Se o aberto é uma conta individual só dela, ela vira o escritório (com os perfis); senão, é um escritório novo, vazio. | `Conta` |
 | PUT | `/api/conta/escritorio-aberto` | `{ "id": int }` (v1.4) — abre outro escritório da pessoa (`404` se não for dela) | `Conta` |
+| DELETE | `/api/conta/escritorios/{id}` | — só quem criou (`403 somente_dono`; conta individual → `422`; escritório que não é da pessoa → `404`). Todos saem dele (quem estava com ele aberto abre outro dos seus ou ganha uma conta individual nova); os advogados continuam de quem os monitora, com publicações, anotações e anexos; somem a ligação dos advogados, os convites, o código e os avisos dele. No app: "Excluir escritório", com confirmação. | `Conta` |
 | GET | `/api/conta/convites` | — (só dono) | `[Convite]` pendentes |
 | POST | `/api/conta/convites` | `{ "email": "..." }` (só dono; repetir devolve o mesmo convite) | `201 Convite` |
 | DELETE | `/api/conta/convites/{id}` | — (só dono) | `204` |
@@ -533,3 +559,243 @@ anotações abertas e rola até o comentário, que aparece destacado; marca como
   WhatsApp Web), e-mail (`mailto:?subject=...&body=...`) e "Copiar texto" (1 toque). O convite do escritório usa as
   mesmas opções.
 - Link do convite na versão web (`<APP_URL>/#/convite/<codigo>`) abre o "Código de convite" já preenchido.
+- **Abrir processo no site do tribunal** (detalhe, abaixo do número; `core/consulta_processo.dart`, sem rota nova):
+  copia o número e abre a consulta pública. O sistema sai da sigla do tribunal ou do host do `link` (testado em
+  dez/2026, IP brasileiro):
+  - Abre já no processo: TRTs (`pje.trtN.jus.br/consultaprocessual/detalhe-processo/<número>`), TST
+    (`consultaTstNumUnica.do`), STJ (`processo/pesquisa/?termo=`), e-SAJ 1º grau (`/cpopg/search.do`, host do link:
+    TJSP, TJAL, TJCE, TJMS, TJAC) e o sistema antigo do TJMG (o próprio `link`).
+  - Número já preenchido, falta clicar em Consultar (captcha): TJSP eproc ou sem link (consulta unificada eproc+SAJ,
+    `num_processo=`) e TRF4 (`consulta.trf4.jus.br`, `txtValor=`).
+  - Só a página, para colar o número: eproc dos demais (`externo_controlador.php?acao=processo_consulta_publica`),
+    PJe (`.../ConsultaPublica/listView.seam`) e e-SAJ 2º grau (`/cposg/open.do`). O PJe e o eproc ignoram o número
+    no endereço.
+  - Sem botão: Projudi, link ausente (fora TJSP) ou endereço interno.
+
+## v1.5: advogados da conta, código do escritório e Configurações
+
+**Modelo (como a pessoa entende):** a **conta** é você (o e-mail com que entra). Nela ficam os **advogados que você
+monitora**. Um **escritório** é um grupo de pessoas que juntam alguns desses advogados para ver as publicações e
+anotações umas das outras. Outra pessoa no mesmo aparelho entra com a própria conta (Configurações > Conta).
+
+**Servidor:**
+- `perfis.usuario_id` = quem monitora o advogado; nova tabela `escritorio_perfis(escritorio_id, perfil_id,
+  adicionado_por, adicionado_em)`. Migração `advogados_da_conta` (uma vez): dono = quem tinha o perfil como OAB, senão
+  quem administra o escritório do perfil; perfis de escritórios (tipo `escritorio`) ficam ligados a eles.
+- `GET /api/perfis` (com login): os advogados da pessoa (`"meu": true`) e os que os colegas puseram no escritório
+  aberto (`"meu": false`). Todo `Perfil` traz `usuario_id` (ou `null`).
+- `POST/PUT /api/perfis`: `409 perfil_repetido` se a pessoa já monitora alguém com a mesma OAB (número e UF) ou o
+  mesmo nome (sem acento/maiúsculas). `PUT`/`DELETE` de advogado de outra pessoa → `403 somente_dono`.
+- Acesso a um perfil: é da pessoa, está num escritório dela, ou é um perfil antigo sem dono do escritório aberto.
+- Anotações compartilhadas e `escritorio=true` usam os advogados do **escritório aberto** de quem pergunta.
+- Criar escritório cria sempre um novo, vazio (a conta individual não vira escritório nem some). Entrar num escritório
+  não leva os advogados: a pessoa escolhe. Sair de um escritório tira de lá os advogados dela.
+- `Escritorio` (em `Conta`) ganha `advogados: [{ "perfil_id", "nome", "oab_numero", "oab_uf",
+  "monitorado_por": {"id": "u_12", "nome": "..."} | null }]` e `codigo` (8 letras/números; `null` na conta individual).
+
+| Método | Rota | Corpo | Resposta |
+|---|---|---|---|
+| POST | `/api/conta/convites/aceitar` | `{ "codigo": "K7M2QX9P" }` — aceita o **código do escritório** (qualquer pessoa; hífen e espaços são ignorados) ou um convite antigo por e-mail | `Conta` (`404 convite_invalido`; `422` se já está nele) |
+| POST | `/api/conta/escritorio/codigo` | — (só dono) troca o código; o antigo deixa de valer | `Conta` |
+| POST | `/api/conta/escritorio/advogados` | `{ "perfis": [3, 7] }` — só advogados da pessoa (outro → 404) | `Conta` |
+| DELETE | `/api/conta/escritorio/advogados/{perfil_id}` | — quem administra ou quem monitora o advogado | `204` |
+
+**App:**
+- Aba **Configurações** (engrenagem) no lugar de Perfil: **Advogados** (o aberto, editar, reler o Diário, parar de
+  monitorar, os outros advogados, "Monitorar advogado"), **Conta** (a pessoa, outras pessoas neste aparelho, sair) e
+  **Estagiário e aparência**.
+- Seletor no topo de Últimas 24h, Buscar e Salvas: "⚖ Nome · OAB ▾" troca de advogado (balança = advogado; foto e
+  e-mail = pessoa).
+- Parar de monitorar abre outro advogado da conta; sem nenhum, "Monitorar advogado". O app recusa advogado repetido.
+- Escritório: com um, abre direto; com vários, cartões e depois o escritório (com voltar). Dentro: Pessoas,
+  Advogados e **Adicionar** (Convidar pessoas: código copiável; Adicionar meus advogados). Telas largas (≥ 900 px):
+  escritório e Notificações lado a lado. Depois de entrar com código, o app pergunta quais advogados pôr lá.
+- Selo do cartão: "Você e +2" (ou "Ana Reis e +1"); ao passar o mouse, os nomes, um por linha.
+- Detalhe da publicação: "Marcar como não lida" à esquerda e **Anotações** na ponta direita.
+
+## v1.6: conta com vários advogados, prazo editável e notificações por escritório
+
+- **Estagiário e doutor/doutora da conta; cor por advogado.** `Conta` ganha `estagiario_nome`, `estagiario_icone` e `tratamento` (sem escolha ainda: os do 1º advogado da conta). `PUT /api/conta` aceita esses campos e copia para todos os advogados da conta; advogado novo já nasce com eles. A cor (`estagiario_cor`) fica em cada advogado: advogado novo da conta ganha a primeira cor que nenhum outro dela usa.
+- **"Advogado: Todos".** `GET /api/perfis/{id}/publicacoes?todos_meus=true` (com `advogados=1,2`: só esses advogados da conta) e `GET /api/perfis/{id}/resumo?ultimas_24h=true&todos_meus=true` trazem as publicações de todos os advogados da conta. Cada item vem com `perfil_id` (o advogado dele); as ações no item usam esse perfil.
+- **Data final do prazo editável.** `PATCH /api/perfis/{id}/publicacoes/{pub}` aceita `prazo_data` (`AAAA-MM-DD`; `null` volta para a calculada; ausente mantém). O `prazo` da publicação ganha `editada` (bool) e `data_calculada`; com data editada, `data` é a da pessoa e `estimada` é `false`. O prazo em dias (`rotulo`) continua o do texto. A ordem por prazo e os e-mails usam a data editada.
+- **Foto do advogado.** `Perfil.foto`: `data:image/png|jpeg|webp;base64,...` (até ~400 KB) ou `https://...` (a foto da conta Google). `PUT /api/perfis/{id}/foto {"foto": str|null}`; só quem monitora o advogado (403 `somente_dono`).
+- **Notificações por escritório.** `Notificacao.escritorio_id`. `GET /api/conta/notificacoes` e `POST /api/conta/notificacoes/lidas` aceitam `escritorio_id` (padrão: o aberto; 404 se a pessoa não estiver nele). Avisos antigos, sem escritório, aparecem em todos. `Conta.notificacoes_nao_lidas` conta só o escritório aberto e cada item de `Conta.escritorios` traz `notificacoes_nao_lidas`.
+- **Quem pode o quê no escritório.** Só quem criou o escritório (papel `dono` na participação do escritório aberto) tira pessoas, troca o código e renomeia. O app não mostra mais "administra".
+- **E-mail diário por conta.** Advogados da mesma conta com o mesmo e-mail recebem um e-mail só, no horário do primeiro deles, com uma seção por advogado. Todo resumo diz que traz as publicações das 24 horas antes do aviso.
+- **Segurança.** `POST /api/email/teste` com login só envia para o e-mail da pessoa ou de um advogado dela (403 `email_de_outra_pessoa`). `GET /api/saude?verificar_pje=1` consulta o PJe no máximo uma vez por minuto. Só o autor edita ou apaga a própria anotação ou anexo (403 `somente_autor`). Convite por e-mail exige e-mail confirmado (403 `email_nao_confirmado`).
+- **Nome pela OAB.** `GET /api/advogados/nome?oab=123456&uf=SP` → `{ "nome": str|null, "uf": str|null, "fonte": "diario"|null }`. `uf` é opcional: sem ela, só responde quando o número aparece com uma UF só, e devolve essa UF. `oab` aceita pontos. Procura nas publicações já lidas e, se não achar, no Comunica PJe dos últimos 90 dias e depois do último ano. Não existe consulta oficial ao cadastro da OAB (o CNA exige captcha); o app usa essa resposta para conferir a OAB e pede confirmação quando ela não aparece no Diário.
+- **Advogado novo no escritório.** Com um escritório aberto, `POST /api/perfis` já põe o advogado nele. `AdvogadoDoEscritorio` ganha `foto`.
+- **"Chefe".** O e-mail e o app chamam a pessoa de "chefe"; `tratamento` continua no contrato, mas o app não pede mais.
+
+## v1.7: Salvas em Pastas, Processos e Clientes
+
+A aba **Salvas** do app ganha três abas: **Pastas** (o que já existia: todas as salvas, sem pasta e as pastas),
+**Processos** (processos acompanhados) e **Clientes** (clientes acompanhados). Tudo é de cada advogado (perfil).
+
+**Acompanhar processo** junta todas as publicações daquele processo que o servidor conhece, sejam ou não do advogado.
+Ao começar, o servidor lê o Diário do processo no último ano (em janelas de 31 dias); depois, cada leitura do advogado
+(`POST /sincronizar` e a rotina diária) lê também os processos e clientes acompanhados, no mesmo período. Essas
+publicações ficam guardadas no servidor, mas **não entram** na lista do advogado (Últimas 24h, Buscar), só nas abas
+Processos e Clientes (vêm com `salva=false` se não forem do perfil). A limpeza dos 60 dias não apaga publicações de
+processos ou clientes acompanhados por alguém. Falha do PJe ao acompanhar não impede: o processo fica acompanhado e o
+servidor tenta de novo na próxima leitura.
+
+**Acompanhar cliente** guarda o nome de uma parte. O servidor acha as publicações em que o nome aparece entre os
+`destinatarios` (sem diferenciar acento e maiúsculas, contém o nome) e agrupa por processo. Ao começar, lê o Diário pela
+parte (`nomeParte`) nos últimos 90 dias.
+
+### ProcessoAcompanhado
+```json
+{ "numero_processo": "00012345620268260100", "numero_processo_mascara": "0001234-56.2026.8.26.0100",
+  "tribunal": "TJSP", "classe": "Procedimento Comum Cível", "orgao": "1ª Vara Cível", "partes": ["João da Silva"],
+  "total": 2, "ultima_data": "2026-12-10", "criado_em": "2026-12-14T17:00:00-03:00" }
+```
+Dados da publicação mais recente do processo (`partes` = até 6 destinatários dela). `total` = publicações conhecidas do
+processo; `ultima_data` pode ser `null` (nada encontrado ainda). Lista em ordem de `ultima_data`, mais recente primeiro.
+
+### ClienteAcompanhado
+```json
+{ "id": 4, "nome": "João da Silva", "total": 2, "ultima_data": "2026-12-10", "criado_em": "...",
+  "processos": [ { "numero_processo": "...", "numero_processo_mascara": "...", "tribunal": "TJSP", "classe": "...",
+                   "total": 2, "ultima_data": "2026-12-10", "acompanhado": true } ] }
+```
+`processos`: os processos em que o cliente aparece, do mais recente para o mais antigo; `acompanhado` = já está em
+Processos. Lista de clientes em ordem alfabética. Nome único por perfil sem diferenciar acento/maiúsculas.
+
+| Método | Rota | Corpo / parâmetros | Resposta |
+|---|---|---|---|
+| GET | `/api/perfis/{id}/processos` | — | `[ProcessoAcompanhado]` |
+| POST | `/api/perfis/{id}/processos` | `{ "numero_processo": "0001234-56.2026.8.26.0100" }` (com ou sem pontuação; 20 dígitos, senão 422). Repetir não duplica. | `201 ProcessoAcompanhado` |
+| DELETE | `/api/perfis/{id}/processos/{numero}` | — (`404` se não estava acompanhado) | `204` |
+| GET | `/api/perfis/{id}/clientes` | — | `[ClienteAcompanhado]` |
+| POST | `/api/perfis/{id}/clientes` | `{ "nome": "João da Silva" }` (pelo menos 3 letras, senão 422). Nome repetido devolve o mesmo cliente. | `201 ClienteAcompanhado` |
+| DELETE | `/api/perfis/{id}/clientes/{cliente_id}` | — (`404` se não existe) | `204` |
+
+`GET /api/perfis/{id}/publicacoes` ganha:
+- `processo=<número>`: todas as publicações conhecidas do processo (do perfil ou não); valor sem dígitos → 422.
+- `cliente_id=<id>`: todas as publicações conhecidas em que o cliente aparece (`404` se o cliente não é do perfil).
+Com eles, `escritorio`, `advogados` e `todos_meus` são ignorados; os outros filtros e a ordem continuam valendo.
+
+**No app:**
+- Detalhe da publicação: no quadro "Processo", além de copiar, **"Acompanhar processo"** (vira "Acompanhando · em
+  Salvas > Processos"; tocar de novo para de acompanhar). Nova seção que abre e fecha **"Cliente"** (depois de
+  Advogados): mostra os clientes acompanhados que aparecem na publicação (tocar abre as publicações deles), e cada parte
+  com o botão "Acompanhar", mais "Outro nome" para digitar o cliente.
+- Salvas > Processos: número, classe, tribunal, partes e contagem; tocar abre todas as publicações do processo (com
+  PDF e seleção, como uma pasta); menu: copiar número, baixar ZIP, deixar de acompanhar. Botão "Acompanhar processo".
+- Salvas > Clientes: cartão que abre com "Todas as publicações do cliente" e os processos dele (com "Acompanhar
+  processo" em cada um); "Deixar de acompanhar". Botão "Acompanhar cliente".
+- Sem internet: as listas guardadas aparecem; acompanhar e deixar de acompanhar precisam de internet.
+- Vários advogados na conta: Salvas abre só com o advogado aberto na sessão ("Advogado: Nome"); o filtro troca para
+  outros ou "Todos". Com mais de um advogado na tela, cada processo (pelo número) e cada cliente (pelo nome, sem acento
+  nem maiúsculas) aparece uma vez só, com "Nome e +N" (o aberto primeiro); passar o mouse ou tocar mostra todos, um por
+  linha. "Deixar de acompanhar" pergunta de qual advogado (ou de todos). Tudo no app: o contrato não muda.
+
+## v1.8: contagem do prazo por tipo de processo
+
+Regra comum ao servidor (`backend/app/services/prazos.py`) e ao app (`frontend/lib/core/contagem_prazo.dart`; o app só
+calcula quando o servidor não mandou `prazo`). Usa só o que o Diário traz: `texto`, `tribunal`, `numero_processo`
+(segmento J do número CNJ), `orgao`, `classe`, `destinatarios` e `advogados`. Versão da regra: `prazo_calculado = 3`.
+
+`prazo` (tipo "prazo") ganha:
+```json
+"prazo": { "tipo": "prazo", "rotulo": "Prazo: 15 dias", "data": "2027-03-02", "estimada": true,
+           "regra": "Cível: dias úteis (CPC art. 219); em dobro: Fazenda Pública (CPC art. 183); sem contar 20/12 a 20/01; feriados nacionais e de SP",
+           "em_dobro": true }
+```
+- `regra`: como a data foi contada, para mostrar ao advogado. `em_dobro`: a quantidade de dias do texto foi dobrada.
+  O `rotulo` continua o do texto. Audiência não tem esses campos. O e-mail mostra "Prazo: 15 dias em dobro · até …".
+
+**Início (todos os tipos).** Disponibilizado no DJEN → publicação no 1º dia útil seguinte (Lei 11.419/2006, art. 4º,
+§3º; Res. CNJ 455/2022) → a contagem começa no 1º dia útil depois da publicação (§4º; CPC art. 224, §3º; Súmula 310
+do STF). Comunicações pelo Domicílio Judicial Eletrônico (citação, intimação pessoal, ciência em 10 dias) não chegam
+pelo DJEN e não são calculadas.
+
+**Tipo do processo.**
+- Trabalhista: tribunal TRT/TST ou J = 5. Dias úteis (CLT art. 775).
+- Eleitoral: TRE/TSE ou J = 6. Dias corridos (Res. TSE 23.478/2016, art. 7º); em ano par, de 15/08 a 19/12, contínuos e
+  sem prorrogação (podem vencer no sábado, domingo ou feriado).
+- Militar: STM, TJMSP, TJMMG, TJMRS ou J = 7/9. Dias corridos (CPPM).
+- Criminal: classe com "penal", "criminal", "crime", "habeas corpus", "inquérito", "flagrante", "júri", "prisão",
+  "termo circunstanciado", "Maria da Penha", "violência doméstica", "medidas protetivas"… ou órgão assim sem "cível"
+  no órgão nem na classe. Dias corridos (CPP art. 798): o 1º dia é útil e o fim em dia não útil vai para o próximo útil.
+- Cível (o resto): dias úteis (CPC art. 219).
+- Juizado: "juizado" na classe ou no órgão, ou "turma recursal" no órgão. Cível, Federal (J = 4 ou TRF) e da Fazenda
+  Pública ("fazenda" na classe/órgão): dias úteis (Lei 9.099, art. 12-A). Juizado Criminal: regra criminal.
+- Se o texto diz "úteis" ou "corridos", vale o texto. Prazo em horas: horas/24 arredondado para cima, em dias corridos.
+
+**Recesso.** 20/12 a 20/01 não conta em nenhum tipo (CPC art. 220; CLT art. 775-A; CPP art. 798-A; Res. TSE 23.478,
+art. 10), salvo no criminal/militar com réu preso (texto diz "réu preso", "preso preventivamente"…) ou Maria da Penha
+(classe/órgão), em que corre (CPP art. 798-A, I e II).
+
+**Em dobro** (`em_dobro`), só quando todos os destinatários são do mesmo grupo:
+- Fazenda Pública (União, estado, município, DF, autarquias como INSS/IBAMA/DNIT/DETRAN, universidades federais,
+  Correios): CPC art. 183; na Justiça do Trabalho, Decreto-Lei 779/1969. Não vale nos Juizados Federal e da Fazenda
+  Pública (Lei 10.259, art. 9º; Lei 12.153, art. 7º), nem no criminal/eleitoral/militar.
+- Ministério Público: CPC art. 180, só no cível e trabalhista (no criminal o MP não tem prazo em dobro).
+- Defensoria Pública (destinatário ou advogado com "Defensoria Pública"): CPC art. 186 e LC 80/1994, também no
+  criminal; não vale no Juizado Federal (Enunciado 53 do FONAJEF).
+- O texto diz "N dias em dobro" ou "prazo em dobro".
+- Litisconsortes com advogados de escritórios diferentes (CPC art. 229) não entram: só vale em autos físicos e o Diário
+  não diz isso.
+
+**Dias que não contam.** Sábado, domingo, feriados nacionais (1/1, carnaval seg/ter, sexta-feira santa, 21/4, 1/5,
+Corpus Christi, 7/9, 12/10, 2/11, 15/11, 20/11, 25/12); na Justiça Federal e tribunais superiores (J = 1, 3, 4; TRF,
+STJ, STF, TST, TSE, STM) também quarta a sexta da Semana Santa, 11/8, 1/11 e 8/12 (Lei 5.010/1966, art. 62); feriados
+estaduais da UF do tribunal (TJxx, TRExx, TRTs de um estado só, ou TR do número CNJ): AC 20/1, 25/1, 15/6, 6/8, 5/9,
+17/11; AL 24/6, 29/6, 16/9; AP 19/3, 25/7; AM 5/9; BA 2/7; CE 19/3, 25/3; DF 30/11; ES segunda-feira 8 dias após a
+Páscoa; MA 28/7; MS 11/10; PA 15/8; PB 5/8; PE 6/3, 24/6; PI 13/3, 19/10; RJ 23/4; RN 3/10; RS 20/9; RO 4/1, 18/6;
+RR 5/10; SE 8/7; SP 9/7; TO 8/9, 5/10. Feriados municipais, pontos facultativos e suspensões do tribunal não entram:
+a pessoa corrige a data final (v1.6).
+
+## v1.9: prazo definido no calendário e prazo confirmado
+
+`PATCH /api/perfis/{id}/publicacoes/{pub}` aceita também `prazo_confirmado` (bool): `true` marca que o prazo que está
+valendo (a data definida pela pessoa ou, sem ela, a calculada) foi conferido e está certo; `false` desfaz. Ausente
+mantém. Mudar `prazo_data` tira a confirmação, a não ser que `prazo_confirmado: true` venha no mesmo pedido (aí vale
+para a data nova). A confirmação guarda a data confirmada: se o servidor recalcular o prazo e a data mudar, ela deixa
+de valer sozinha. **O prazo definido e a confirmação valem para todo o escritório**: o servidor grava em todas as
+`perfil_publicacao` da publicação dos advogados do escritório (os mesmos perfis das anotações, `perfis_do_escritorio`),
+e funciona também pela publicação de um colega aberta no próprio perfil (sem linha própria). Na leitura, vale a ação
+mais recente de qualquer advogado do escritório.
+
+O `prazo` (tipo "prazo") ganha:
+```json
+"prazo": { "tipo": "prazo", "rotulo": "Prazo: 15 dias", "data": "2027-02-05", "estimada": false,
+           "editada": true, "data_calculada": "2027-02-04",
+           "definido_por": { "id": "u_3", "nome": "Ana Lima" }, "definido_em": "2026-12-15T01:00:00-03:00",
+           "confirmado": true, "confirmado_por": { "id": "u_3", "nome": "Ana Lima" },
+           "confirmado_em": "2026-12-15T01:02:03-03:00" }
+```
+- `definido_por` e `definido_em`: quem definiu a data e quando (só com `editada`); `definido_por` é `null` com a chave
+  de administração (sem login).
+- `confirmado_por` e `confirmado_em`: `null` quando `confirmado` é `false`. `id` é o mesmo de `Conta.eu.id` e do autor
+  das anotações.
+- O e-mail diário mostra "· ✓ confirmado" no selo do prazo.
+
+**No app:**
+- Sai o botão "Editar data final" do detalhe. Tudo é no calendário "Como contei" (agora aparece também com data
+  definida): tocar num dia mostra o que ele é e "Definir dd/mm como prazo"; com data definida, "Voltar para a
+  calculada". A data definida aparece no calendário como "prazo" e o vencimento calculado como "calc.".
+- O detalhe diz "Vence em dd/mm/aaaa (definido por você)" (ou pelo primeiro nome de quem definiu, no escritório).
+- Botão de check "Confirmar prazo" no detalhe e no calendário; confirmado, vira "Prazo confirmado · desfazer".
+- Prazo confirmado ganha uma **bolinha verde** onde o prazo aparece: selo do cartão (Últimas 24h, Buscar, Salvas,
+  Processos, Clientes, Geral), detalhe, calendário e PDF; o "(aprox.)" some.
+- Passar o mouse (ou segurar o dedo) no prazo do detalhe, no calendário ou na bolinha mostra "Prazo definido por Ana
+  Lima em 15/12/2026 às 01:00" e "Confirmado por …".
+- Definir e confirmar valem para publicação do perfil (`salva`) ou de um colega do escritório, e precisam de internet.
+
+## Atualizar desde o último aviso
+
+- `POST /api/perfis/{id}/sincronizar?desde_aviso=true`: lê no Diário tudo o que saiu desde o último aviso diário até
+  agora, sem buraco entre os dois (ignora `dias`). Último aviso = o último e-mail enviado (`ultimo_email_em`) ou, se não
+  houver um dos últimos dois dias, o último `resumo_hora` que já passou. Como o Diário é consultado por data, lê desde
+  a véspera do aviso até hoje (2 a 31 dias). A resposta traz também `desde_aviso` (o aviso usado) e `atualizado_em`
+  (a hora desta leitura, igual a `Perfil.ultima_sincronizacao`).
+- `GET .../resumo?ultimas_24h=true` ganha `atualizado_em` (última leitura do Diário; com `todos_meus`, a mais antiga
+  entre os advogados, ou `null` se algum nunca foi lido) e `ultimo_aviso`. A lista passa a incluir também o que foi
+  encontrado desde o último aviso quando ele foi há mais de 24 horas.
+- No app, Novidades (Últimas 24h) tem o botão "Atualizar" ao lado da data e a linha "Atualizado às HH:MM. Atualizar lê
+  o Diário desde o último aviso (ontem às 07:00)." O botão e arrastar para baixo usam `desde_aviso=true` (com
+  "Todos", para cada advogado). A leitura automática ao abrir o app continua com 3 dias.
+

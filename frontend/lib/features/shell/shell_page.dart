@@ -8,7 +8,7 @@ import '../../core/erros.dart';
 import '../../core/link_app.dart';
 import '../../shared/widgets/estados.dart';
 import '../publicacoes/publicacao_detalhe_page.dart';
-import '../../shared/widgets/escolha_estagiario.dart';
+import '../../shared/widgets/logo_app.dart';
 import '../busca/busca_page.dart';
 import '../escritorio/escritorio_page.dart';
 import '../perfil/perfil_page.dart';
@@ -30,6 +30,7 @@ class ShellPage extends StatefulWidget {
 class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   int _indice = 0;
   int _pedidoVisto = 0;
+  int _pedidoConfigVisto = 0;
   static const _indiceBusca = 3;
 
   static const _paginas = [
@@ -96,7 +97,6 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final sessao = context.watch<SessaoController>();
-    final naoLidas = sessao.perfil.naoLidas;
 
     // Alteração feita sem internet que o servidor recusou: avisa uma vez.
     final aviso = sessao.pegarAvisoFila();
@@ -112,24 +112,14 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
       _indice = _indiceBusca;
     }
 
-    // Ponto (sem número): o total de não lidas difere do "novas hoje" da
-    // tela Hoje e confundia.
+    // Sem bolinha aqui: o aviso de não lida fica só no Escritório.
     Widget iconePublicacoes(bool selecionado) {
-      final icone = Icon(selecionado ? Icons.manage_search : Icons.search);
-      if (naoLidas == 0) return icone;
-      return Badge(
-        smallSize: 9,
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        child: Semantics(
-          label: plural(naoLidas, 'não lida', 'não lidas'),
-          child: icone,
-        ),
-      );
+      return Icon(selecionado ? Icons.manage_search : Icons.search);
     }
 
     final destinos = <(Widget, Widget, String)>[
-      (const Icon(Icons.today_outlined), const Icon(Icons.today), 'Últimas 24h'),
-      (iconePublicacoes(false), iconePublicacoes(true), 'Buscar'),
+      (const Icon(Icons.today_outlined), const Icon(Icons.today), 'Novidades'),
+      (iconePublicacoes(false), iconePublicacoes(true), 'Publicações'),
       (
         const Icon(Icons.bookmarks_outlined),
         const Icon(Icons.bookmarks),
@@ -138,7 +128,7 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
       (
         const Icon(Icons.travel_explore_outlined),
         const Icon(Icons.travel_explore),
-        'Geral',
+        'Buscar no Diário',
       ),
       if (sessao.logado)
         (
@@ -146,9 +136,18 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
           _iconeEscritorio(true, sessao.notificacoesNaoLidas),
           'Escritório',
         ),
-      (const Icon(Icons.person_outline), const Icon(Icons.person), 'Perfil'),
+      (
+        const Icon(Icons.settings_outlined),
+        const Icon(Icons.settings),
+        'Configurações',
+      ),
     ];
     final paginas = sessao.logado ? _paginasComConta : _paginas;
+    // "Gerenciar advogados" no seletor do topo: vai para Configurações.
+    if (sessao.pedidoConfiguracoes != _pedidoConfigVisto) {
+      _pedidoConfigVisto = sessao.pedidoConfiguracoes;
+      _indice = paginas.length - 1;
+    }
     if (_indice >= paginas.length) _indice = paginas.length - 1;
 
     final conteudo = Column(
@@ -183,22 +182,10 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
         return Scaffold(
           body: Row(
             children: [
-              NavigationRail(
-                selectedIndex: _indice,
-                onDestinationSelected: _irPara,
-                labelType: NavigationRailLabelType.all,
-                leading: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: const FotoEstagiario(tamanho: 48),
-                ),
-                destinations: [
-                  for (final (icone, sel, rotulo) in destinos)
-                    NavigationRailDestination(
-                      icon: icone,
-                      selectedIcon: sel,
-                      label: Text(rotulo),
-                    ),
-                ],
+              MenuLateral(
+                selecionado: _indice,
+                aoEscolher: _irPara,
+                destinos: destinos,
               ),
               const VerticalDivider(width: 1),
               Expanded(child: conteudo),
@@ -210,11 +197,137 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
   }
 }
 
+/// Menu lateral do computador, em lista: ícone à esquerda e nome à direita,
+/// estreito para deixar mais espaço ao conteúdo.
+class MenuLateral extends StatelessWidget {
+  const MenuLateral({
+    super.key,
+    required this.destinos,
+    required this.selecionado,
+    required this.aoEscolher,
+  });
+
+  static const largura = 184.0;
+
+  /// (ícone, ícone quando escolhido, nome).
+  final List<(Widget, Widget, String)> destinos;
+  final int selecionado;
+  final ValueChanged<int> aoEscolher;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+    return Material(
+      color: tema.navigationRailTheme.backgroundColor ?? cores.surface,
+      child: SizedBox(
+        width: largura,
+        child: SafeArea(
+          right: false,
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 0, 4, 12),
+                child: Row(
+                  children: [
+                    const LogoApp(tamanho: 34),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Digníssimo Estagiário',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: tema.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          height: 1.15,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              for (final (i, (icone, sel, rotulo)) in destinos.indexed)
+                _ItemMenu(
+                  icone: i == selecionado ? sel : icone,
+                  rotulo: rotulo,
+                  escolhido: i == selecionado,
+                  aoTocar: () => aoEscolher(i),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ItemMenu extends StatelessWidget {
+  const _ItemMenu({
+    required this.icone,
+    required this.rotulo,
+    required this.escolhido,
+    required this.aoTocar,
+  });
+
+  final Widget icone;
+  final String rotulo;
+  final bool escolhido;
+  final VoidCallback aoTocar;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+    final fundo =
+        tema.navigationRailTheme.indicatorColor ?? cores.secondaryContainer;
+    final corTexto = escolhido ? cores.onPrimaryContainer : cores.onSurface;
+    // Área de toque de 48 px (acessibilidade); o destaque visível é menor.
+    return Semantics(
+      selected: escolhido,
+      button: true,
+      child: InkWell(
+        onTap: aoTocar,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Container(
+            height: 40,
+            decoration: BoxDecoration(
+              color: escolhido ? fundo : null,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                const SizedBox(width: 10),
+                IconTheme.merge(
+                  data: IconThemeData(size: 20, color: corTexto),
+                  child: icone,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    rotulo,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tema.textTheme.bodyMedium?.copyWith(
+                      color: corTexto,
+                      fontWeight: escolhido ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Escritório, com o número de menções ainda não vistas.
 Widget _iconeEscritorio(bool selecionado, int naoLidas) {
-  final icone = Icon(
-    selecionado ? Icons.apartment : Icons.apartment_outlined,
-  );
+  final icone = Icon(selecionado ? Icons.apartment : Icons.apartment_outlined);
   if (naoLidas == 0) return icone;
   return Badge(
     key: const Key('selo-notificacoes'),

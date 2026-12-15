@@ -2,17 +2,25 @@ import '../../core/constantes.dart';
 import '../../core/estagiarios.dart';
 import '../../core/formatos.dart';
 
-/// "123456/SP", "123456 SP" ou "123456sp" → ("123456", "SP"). Só número →
-/// ("123456", ""). Formato inválido → ("", "").
+/// "123456/SP", "123.456-SP", "SP 123456", "OAB/SP 123456" → ("123456", "SP").
+/// Só número → ("123456", ""). Formato inválido → ("", "").
 (String, String) separarOab(String texto) {
-  final t = texto.trim().toUpperCase();
+  var t = texto.trim().toUpperCase();
   if (t.isEmpty) return ('', '');
-  final m = RegExp(r'^(\d+)\s*[/\-\s]?\s*([A-Z]{2})?$').firstMatch(t);
+  t = t.replaceFirst(RegExp(r'^OAB\s*[/\-:]?\s*'), '').replaceAll('.', '');
+  final m =
+      RegExp(r'^(\d+)\s*[/\-\s]?\s*([A-Z]{2})?$').firstMatch(t) ??
+      RegExp(r'^([A-Z]{2})\s*[/\-\s]?\s*(\d+)$').firstMatch(t);
   if (m == null) return ('', '');
-  final uf = m.group(2) ?? '';
-  if (uf.isNotEmpty && !Constantes.ufs.contains(uf)) return (m.group(1)!, '');
-  return (m.group(1)!, uf);
+  final ufPrimeiro = RegExp(r'^[A-Z]').hasMatch(t);
+  final numero = ufPrimeiro ? m.group(2)! : m.group(1)!;
+  final uf = (ufPrimeiro ? m.group(1) : m.group(2)) ?? '';
+  if (uf.isNotEmpty && !Constantes.ufs.contains(uf)) return (numero, '');
+  return (numero, uf);
 }
+
+/// Nome e UF achados no Diário pelo número da OAB.
+typedef OabEncontrada = ({String nome, String uf});
 
 /// Como o estagiário chama o advogado.
 enum Tratamento {
@@ -39,7 +47,22 @@ class Perfil {
     this.naoLidas = 0,
     this.salvas = 0,
     this.tratamento = Tratamento.doutor,
+    this.usuarioId,
+    this.meu,
+    this.foto,
   });
+
+  /// Foto do advogado: "data:image/...;base64,..." (enviada) ou "https://..."
+  /// (a da conta Google). Nula: aparece a balança.
+  final String? foto;
+
+  /// Conta que monitora este advogado (número de "u_12"); null em servidor
+  /// antigo, sem login ou em perfil antigo sem dono.
+  final int? usuarioId;
+
+  /// Na lista de perfis com login: o advogado é desta conta (true) ou de um
+  /// colega do escritório (false). Null em servidor antigo.
+  final bool? meu;
 
   final int id;
   final String nome;
@@ -90,6 +113,9 @@ class Perfil {
     naoLidas: j['nao_lidas'] as int? ?? 0,
     salvas: j['salvas'] as int? ?? 0,
     tratamento: Tratamento.daApi(j['tratamento'] as String?),
+    usuarioId: (j['usuario_id'] as num?)?.toInt(),
+    meu: j['meu'] as bool?,
+    foto: j['foto'] as String?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -109,6 +135,9 @@ class Perfil {
     'nao_lidas': naoLidas,
     'salvas': salvas,
     'tratamento': tratamento.name,
+    'usuario_id': usuarioId,
+    'meu': meu,
+    'foto': foto,
   };
 
   Perfil copyWith({
@@ -124,6 +153,7 @@ class Perfil {
     int? naoLidas,
     int? salvas,
     Tratamento? tratamento,
+    String? Function()? foto,
   }) => Perfil(
     id: id,
     nome: nome ?? this.nome,
@@ -139,6 +169,9 @@ class Perfil {
     naoLidas: naoLidas ?? this.naoLidas,
     salvas: salvas ?? this.salvas,
     tratamento: tratamento ?? this.tratamento,
+    usuarioId: usuarioId,
+    meu: meu,
+    foto: foto != null ? foto() : this.foto,
   );
 }
 

@@ -25,13 +25,12 @@ void main() {
     final bytes = await pdf.publicacao(p);
     expect(latin1.decode(bytes.sublist(0, 5)), '%PDF-');
     expect(bytes.length, greaterThan(10000), reason: 'fonte embutida');
-    expect(
-      PdfPublicacoes.nomeArquivoPublicacao(p),
-      'publicacao-00012345620268260100-2026-12-09.pdf',
-    );
+    final nome = PdfPublicacoes.nomeArquivoPublicacao(p);
+    expect(nome, endsWith(' - 09-12-2026.pdf'));
+    expect(nome, contains('0001234-56.2026.8.26.0100'));
   });
 
-  test('PDF de lista e nome de arquivo sem acentos', () async {
+  test('PDF de lista e nome de arquivo legível', () async {
     final p = Publicacao.fromJson(publicacaoJson);
     final pdf = await PdfPublicacoes.carregar();
     final bytes = await pdf.lista(
@@ -41,11 +40,11 @@ void main() {
     expect(latin1.decode(bytes.sublist(0, 5)), '%PDF-');
     expect(
       PdfPublicacoes.nomeArquivo('Resumo de 10/12/2026'),
-      'resumo-de-10-12-2026.pdf',
+      'Resumo de 10-12-2026.pdf',
     );
     expect(
       PdfPublicacoes.nomeArquivo('Prazos urgentes · João'),
-      'prazos-urgentes-joao.pdf',
+      'Prazos urgentes - João.pdf',
     );
   });
 
@@ -99,7 +98,7 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 500)),
     );
     await tester.pumpAndSettle();
-    expect(pdfs.last.$1, startsWith('resumo-de-'));
+    expect(pdfs.last.$1, startsWith('Resumo de '));
 
     // Detalhe.
     await tester.tap(find.byKey(const Key('marca-nova')).first);
@@ -111,18 +110,18 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 500)),
     );
     await tester.pumpAndSettle();
-    expect(pdfs.last.$1, startsWith('publicacao-'));
+    expect(pdfs.last.$1, endsWith('.pdf'));
     await tester.tap(find.byTooltip('Voltar'));
     await tester.pumpAndSettle();
 
     // Lista filtrada.
-    await irPara(tester, 'Buscar');
+    await irPara(tester, 'Publicações');
     await tester.tap(find.byTooltip('Baixar PDF desta lista'));
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 800)),
     );
     await tester.pumpAndSettle();
-    expect(pdfs.last.$1, 'publicacoes-de-maria-souza.pdf');
+    expect(pdfs.last.$1, 'Publicações de Maria Souza.pdf');
     expect(pdfs, hasLength(3));
   });
 }

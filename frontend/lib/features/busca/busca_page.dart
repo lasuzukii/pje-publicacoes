@@ -23,6 +23,7 @@ import '../exportar/exportador_pdf.dart';
 import '../../shared/widgets/acao_topo.dart';
 import '../../shared/widgets/divisao_arrastavel.dart';
 import '../sessao/sessao_controller.dart';
+import '../../shared/widgets/logo_app.dart';
 
 /// Aba "Geral": busca ao vivo no Comunica PJe, feita pelo servidor.
 class BuscaPage extends StatefulWidget {
@@ -272,6 +273,7 @@ class _BuscaPageState extends State<BuscaPage> {
   }) {
     return Scaffold(
       appBar: AppBar(
+        leading: logoNaBarra(context),
         title: const Text('Geral'),
         actions: [
           const BotaoAjuda(falas: Ajudas.geral),
@@ -500,7 +502,7 @@ class _BuscaPageState extends State<BuscaPage> {
     if (l.carregando) {
       estado = const Padding(
         padding: EdgeInsets.all(32),
-        child: Carregando(mensagem: 'Pesquisando no Diário oficial, patrão...'),
+        child: Carregando(mensagem: 'Pesquisando no Diário oficial, chefe...'),
       );
     } else if (l.erro != null) {
       estado = EstadoErro(erro: l.erro!, aoTentarDeNovo: l.carregar);
@@ -510,7 +512,7 @@ class _BuscaPageState extends State<BuscaPage> {
         titulo: 'Pesquisa ao vivo no Diário oficial',
         texto:
             'Procuro por advogado, OAB, parte ou processo, mesmo o que não '
-            'é seu. Só fica guardado o que você salvar.',
+            'é seu. O que você salvar fica guardado; o resto sai depois de 60 dias.',
       );
     } else if (l.itens.isEmpty) {
       estado = const EstadoVazio(

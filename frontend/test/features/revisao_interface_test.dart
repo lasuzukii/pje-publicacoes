@@ -25,6 +25,9 @@ void main() {
       expect(separarOab('123456-rj'), ('123456', 'RJ'));
       expect(separarOab('123456'), ('123456', ''));
       expect(separarOab('123456/XX'), ('123456', ''));
+      expect(separarOab('123.456/sp'), ('123456', 'SP'));
+      expect(separarOab('SP 123456'), ('123456', 'SP'));
+      expect(separarOab('OAB/SP 123.456'), ('123456', 'SP'));
       expect(separarOab('abc'), ('', ''));
       expect(separarOab(''), ('', ''));
     });
@@ -59,15 +62,12 @@ void main() {
     );
 
     test('falas seguem o tratamento', () {
-      Voz.tratamento = Tratamento.doutora;
-      expect(Voz.saudacao('Maria'), 'Olá, doutora Maria.');
+      // o estagiário chama todo mundo de "chefe"
+      expect(Voz.saudacao('Maria'), 'Olá, chefe.');
       expect(
         Voz.tratar('Um instante, doutor. Certo, patrão.'),
-        'Um instante, doutora. Certo, patroa.',
+        'Um instante, chefe. Certo, chefe.',
       );
-      Voz.tratamento = Tratamento.doutor;
-      expect(Voz.saudacao('Paulo'), 'Olá, doutor Paulo.');
-      expect(Voz.tratar('Certo, patrão.'), 'Certo, patrão.');
     });
 
     test('primeiro dia: Hoje conta o que o cadastro trouxe', () {
@@ -121,28 +121,14 @@ void main() {
       await tester.tap(find.byTooltip('Voltar'));
       await tester.pumpAndSettle();
       final listagens = repo.chamadas['listarPublicacoes'];
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Publicações');
       expect(cartoes(tester).firstWhere((p) => p.id == id).lida, isTrue);
       expect(repo.chamadas['listarPublicacoes'], listagens);
     });
 
-    testWidgets('perfil com doutora muda a saudação', (tester) async {
-      await montarApp(tester);
-      await irPara(tester, 'Perfil');
-      await tester.tap(find.byTooltip('Editar perfil'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Doutora'));
-      await tester.pumpAndSettle();
-      await tocarNoFormulario(tester, find.byKey(const Key('perfil-salvar')));
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pumpAndSettle();
-      await irPara(tester, 'Últimas 24h');
-      expect(find.textContaining('Olá, doutora'), findsOneWidget);
-    });
-
     testWidgets('perfil separa encontradas de salvas', (tester) async {
       await montarApp(tester);
-      await irPara(tester, 'Perfil');
+      await irPara(tester, 'Configurações');
       expect(find.byKey(const Key('perfil-encontradas')), findsOneWidget);
       expect(find.text('Salvas: 0'), findsOneWidget);
     });
@@ -165,14 +151,14 @@ void main() {
     ) async {
       final repo = FakePjeRepository();
       await montarApp(tester, repo: repo);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Publicações');
       await tester.tap(find.byTooltip('Salvar').first);
       await tester.pumpAndSettle();
       // Fecha tocando fora da folha.
       await tester.tapAt(const Offset(20, 20));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Salva (alterar pastas)'), findsWidgets);
-      await irPara(tester, 'Perfil');
+      await irPara(tester, 'Configurações');
       expect(find.text('Salvas: 1'), findsOneWidget);
     });
 
@@ -183,7 +169,7 @@ void main() {
       await montarApp(tester, repo: repo, tamanho: computador);
       expect(find.byKey(const Key('selecionar')), findsOneWidget);
       expect(find.byKey(const Key('resumo-atualizar-topo')), findsNothing);
-      await irPara(tester, 'Buscar');
+      await irPara(tester, 'Publicações');
       expect(
         find.byKey(const Key('publicacoes-atualizar-topo')),
         findsNothing,

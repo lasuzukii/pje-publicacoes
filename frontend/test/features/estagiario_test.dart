@@ -83,7 +83,7 @@ void main() {
       (tester) async {
         final repo = FakePjeRepository();
         final sessao = await montarApp(tester, repo: repo);
-        await irPara(tester, 'Perfil');
+        await irPara(tester, 'Configurações');
         await abrirAbaDoPerfil(tester, 'perfil-aba-personalizacao');
 
         expect(find.byKey(const Key('estagiario-nome')), findsNothing);
@@ -94,10 +94,8 @@ void main() {
           tester,
           find.byKey(const Key('estagiario-icone-trancas')),
         );
-        await tocarVisivel(
-          tester,
-          find.byKey(const Key('estagiario-cor-vinho')),
-        );
+        // a cor não fica aqui: é de cada advogado
+        expect(find.byKey(const Key('estagiario-cor-vinho')), findsNothing);
         expect(
           find.textContaining('Eu sou a Digníssima Estagiária'),
           findsOneWidget,
@@ -110,15 +108,15 @@ void main() {
 
         expect(
           sessao.estagiario,
-          const Estagiario(
-            icone: IconeEstagiario.trancas,
-            corPrincipal: CorEstagiario.vinho,
-          ),
+          const Estagiario(icone: IconeEstagiario.trancas),
         );
         final perfis = await repo.listarPerfis();
         expect(perfis.first.estagiario.icone.id, 'trancas');
         final contexto = tester.element(find.byType(Scaffold).first);
-        expect(Theme.of(contexto).colorScheme.primary, CorEstagiario.vinho.cor);
+        expect(
+          Theme.of(contexto).colorScheme.primary,
+          CorEstagiario.padrao.cor,
+        );
         expect(find.text('Sua Digníssima Estagiária'), findsWidgets);
       },
     );

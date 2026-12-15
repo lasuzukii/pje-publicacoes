@@ -22,6 +22,7 @@ import '../exportar/exportador_pdf.dart';
 import '../../shared/selecao.dart';
 import 'publicacao_detalhe_page.dart';
 import '../../shared/widgets/acao_topo.dart';
+import '../../shared/widgets/logo_app.dart';
 
 /// Histórico salvo do perfil, com busca por texto e filtros.
 class PublicacoesPage extends StatefulWidget {
@@ -41,18 +42,20 @@ class _PublicacoesPageState extends State<PublicacoesPage>
 
   SessaoController get _sessao => context.read<SessaoController>();
 
-  /// Advogado escolhido no escritório: null = todos; o id do próprio perfil
-  /// = só as suas; outro id = só as daquele colega.
-  int? _advogado;
+  /// Advogados escolhidos no filtro: vazio = todos. No escritório com
+  /// colegas são os do escritório; sem colegas, os que a conta monitora.
+  Set<int> _advogados = {};
 
-  /// O filtro com a escolha de advogado (só vale em escritório com colegas).
+  /// O filtro com a escolha de advogados.
   FiltroPublicacoes get _filtroEfetivo {
     final s = _sessao;
-    if (!s.temColegas) return _filtro;
-    final a = _advogado;
-    if (a == null) return _filtro.copyWith(escritorio: true);
-    if (a == s.perfil.id) return _filtro;
-    return _filtro.copyWith(advogados: {a});
+    if (s.temColegas) {
+      return _filtro.copyWith(escritorio: true, advogados: _advogados);
+    }
+    if (s.perfisMonitorados.length > 1) {
+      return _filtro.copyWith(todosMeus: true, advogados: _advogados);
+    }
+    return _filtro;
   }
 
   Future<Pagina> _buscarPagina(int pagina) {
@@ -84,8 +87,8 @@ class _PublicacoesPageState extends State<PublicacoesPage>
 
   Future<void> _abrirFiltrar() async {
     final s = _sessao;
-    final antes = _advogado;
-    var escolhido = _advogado;
+    final antes = _advogados;
+    var escolhidos = _advogados;
     final escritorios = s.conta?.escritoriosDeVerdade ?? const [];
     final escritorioAntes = s.conta?.escritorio.id;
     var escritorio = escritorioAntes;
@@ -102,26 +105,27 @@ class _PublicacoesPageState extends State<PublicacoesPage>
               aoEscolher: (id) => escritorio = id,
             )
           : null,
-      advogado: s.temColegas
-          ? EscolhaAdvogado(
+      advogado: opcoesDeAdvogado(s).length > 1
+          ? EscolhaAdvogados(
               opcoes: opcoesDeAdvogado(s),
-              escolhido: _advogado,
-              aoEscolher: (id) => escolhido = id,
+              escolhidos: _advogados,
+              aoEscolher: (ids) => escolhidos = ids,
             )
           : null,
     );
     if (f == null || !mounted) return;
     if (escritorio != null && escritorio != escritorioAntes) {
       // Outro escritório: os perfis e os colegas mudam.
-      setState(() => _advogado = null);
+      setState(() => _advogados = {});
       try {
         await s.abrirEscritorio(escritorio!);
       } on ApiException catch (e) {
         if (mounted) mostrarAviso(context, e.mensagem, erro: true);
       }
       if (!mounted) return;
-    } else if (escolhido != antes) {
-      setState(() => _advogado = escolhido);
+    } else if (escolhidos.length != antes.length ||
+        !escolhidos.containsAll(antes)) {
+      setState(() => _advogados = escolhidos);
     }
     _aplicar(f);
   }
@@ -133,7 +137,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
 
   void _limpar() {
     _busca.clear();
-    _advogado = null;
+    _advogados = {};
     _aplicar(const FiltroPublicacoes());
   }
 
@@ -173,14 +177,17 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       return;
     }
     if (!mounted) return;
-    final a = _advogado;
+    final a = _advogados;
+    final nomes = [for (final id in a) s.nomeDoPerfil(id)];
     await exportador.lista(
       context,
-      titulo: !s.temColegas || a == s.perfil.id
+      titulo: opcoesDeAdvogado(s).length <= 1
           ? 'Publicações de ${s.perfil.nome}'
-          : a == null
-          ? 'Publicações do escritório'
-          : 'Publicações de ${s.nomeDoPerfil(a)}',
+          : a.isEmpty
+          ? (s.temColegas
+                ? 'Publicações do escritório'
+                : 'Publicações dos seus advogados')
+          : 'Publicações de ${nomes.join(', ')}',
       subtitulo: descreverFiltro(_filtro),
       publicacoes: todas,
       baixarOriginal: s.baixarOriginal,
@@ -197,6 +204,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
     return ListaComDetalhe(
       lista: Scaffold(
         appBar: AppBar(
+          leading: logoNaBarra(context),
           title: const Text('Buscar'),
           actions: [
             const BotaoAjuda(falas: Ajudas.buscar),
@@ -240,39 +248,46 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextField(
-            key: const Key('campo-busca-historico'),
-            controller: _busca,
-            textInputAction: TextInputAction.search,
-            onSubmitted: (_) => _pesquisar(),
-            decoration: InputDecoration(
-              hintText: 'Texto, processo ou anotação',
-              prefixIcon: const Icon(Icons.search),
-              border: const OutlineInputBorder(),
-              isDense: true,
-              suffixIcon: ListenableBuilder(
-                listenable: _busca,
-                builder: (_, _) => _busca.text.isEmpty
-                    ? const SizedBox.shrink()
-                    : IconButton(
-                        tooltip: 'Limpar busca',
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _busca.clear();
-                          _pesquisar();
-                        },
-                      ),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('campo-busca-historico'),
+                  controller: _busca,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _pesquisar(),
+                  decoration: InputDecoration(
+                    hintText: 'Texto, processo, parte ou anotação',
+                    prefixIcon: const Icon(Icons.search),
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                    suffixIcon: ListenableBuilder(
+                      listenable: _busca,
+                      builder: (_, _) => _busca.text.isEmpty
+                          ? const SizedBox.shrink()
+                          : IconButton(
+                              tooltip: 'Limpar busca',
+                              icon: const Icon(Icons.clear),
+                              onPressed: () {
+                                _busca.clear();
+                                _pesquisar();
+                              },
+                            ),
+                    ),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 8),
+              FilledButton(
+                key: const Key('botao-pesquisar-historico'),
+                onPressed: _pesquisar,
+                child: const Text('Buscar'),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           BotoesFiltrarOrdenar(
-            filtrosLigados:
-                f.quantosFiltros +
-                (context.watch<SessaoController>().temColegas &&
-                        _advogado != null
-                    ? 1
-                    : 0),
+            filtrosLigados: f.quantosFiltros + (_advogados.isNotEmpty ? 1 : 0),
             aoFiltrar: _abrirFiltrar,
             ordem: f.ordem,
             aoOrdenar: _abrirOrdenar,
@@ -294,7 +309,7 @@ class _PublicacoesPageState extends State<PublicacoesPage>
       if (_filtro.ordem == OrdemPublicacoes.prazo && _filtro.vazio) {
         return const EstadoVazio(
           icone: Icons.event_available_outlined,
-          titulo: 'Nenhum prazo por vir, doutor',
+          titulo: 'Nenhum prazo por vir, chefe',
           texto: 'Não achei prazo nem audiência futura nas publicações que separei.',
         );
       }
@@ -374,9 +389,14 @@ class _PublicacoesPageState extends State<PublicacoesPage>
 /// "Todos", o próprio (com "(eu)") e os colegas.
 List<OpcaoAdvogado> opcoesDeAdvogado(SessaoController sessao) {
   final meu = sessao.perfil;
+  if (!sessao.temColegas) {
+    return [
+      for (final p in sessao.perfisMonitorados)
+        OpcaoAdvogado(p.id, p.nome, ValueKey('advogado-${p.id}')),
+    ];
+  }
   return [
-    const OpcaoAdvogado(null, 'Todos', Key('advogado-todos')),
-    OpcaoAdvogado(meu.id, '${meu.nome} (eu)', const Key('advogado-eu')),
+    OpcaoAdvogado(meu.id, meu.nome, const Key('advogado-eu')),
     for (final p in sessao.colegasDoEscritorio)
       OpcaoAdvogado(p.id, p.nome, ValueKey('advogado-${p.id}')),
   ];

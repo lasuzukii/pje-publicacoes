@@ -1,6 +1,5 @@
 import '../data/models/perfil.dart';
 import 'formatos.dart';
-import 'texto.dart';
 
 /// Textos na voz do estagiário. Ele varia o tratamento (doutor, chefe,
 /// patrão), com
@@ -14,20 +13,14 @@ abstract final class Voz {
 
   /// Ajusta a fala ao tratamento: "doutor" vira "doutora" e "patrão" vira
   /// "patroa" quando o perfil pediu "doutora".
-  static String tratar(String fala) {
-    if (tratamento == Tratamento.doutor) return fala;
-    return fala
-        .replaceAllMapped(_doutor, (m) => '${m[1]}outora')
-        .replaceAll('patrão', 'patroa')
-        .replaceAll('Patrão', 'Patroa');
-  }
+  /// O estagiário chama todo mundo de "chefe" (nada de doutor ou patrão).
+  static String tratar(String fala) => fala
+      .replaceAllMapped(_doutor, (m) => m[1] == 'D' ? 'Chefe' : 'chefe')
+      .replaceAll('patrão', 'chefe')
+      .replaceAll('Patrão', 'Chefe');
 
   /// "Olá, doutora Maria." (o mesmo a qualquer hora).
-  static String saudacao(String primeiroNome) {
-    final n = nomeProprio(primeiroNome.trim());
-    final t = tratamento.name;
-    return n.isEmpty ? 'Olá, $t.' : 'Olá, $t $n.';
-  }
+  static String saudacao(String primeiroNome) => 'Olá, chefe.';
 
   /// Frase-resumo da tela Hoje.
   static String resumo({
@@ -68,11 +61,11 @@ abstract final class Voz {
   }
 
   static const confiraNoTexto =
-      'Encontrei isto no texto, doutor. '
+      'Encontrei isto no texto, chefe. '
       'Confira antes de contar o prazo.';
 
   static const nadaNoGuardado =
       'Não achei nada no que já separei. Quer que eu procure no Diário oficial?';
   static const nadaNaBusca =
-      'O Diário não trouxe nada com esses dados, patrão. Tente outro período ou tribunal.';
+      'O Diário não trouxe nada com esses dados, chefe. Tente outro período ou tribunal.';
 }

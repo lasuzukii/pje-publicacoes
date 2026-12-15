@@ -3,27 +3,37 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/models/publicacao.dart';
 import '../../shared/widgets/estados.dart';
 import 'baixar_arquivo.dart';
 import 'baixar_arquivo_io.dart'
-    if (dart.library.js_interop) 'baixar_arquivo_web.dart' as downloads;
+    if (dart.library.js_interop) 'baixar_arquivo_web.dart'
+    as downloads;
 import 'pdf_publicacoes.dart';
 import 'rasterizar_pdf.dart';
 import 'salvar_arquivo_io.dart'
-    if (dart.library.js_interop) 'salvar_arquivo_web.dart' as arquivos;
-import 'salvar_pdf_io.dart' if (dart.library.js_interop) 'salvar_pdf_web.dart'
+    if (dart.library.js_interop) 'salvar_arquivo_web.dart'
+    as arquivos;
+import 'salvar_pdf_io.dart'
+    if (dart.library.js_interop) 'salvar_pdf_web.dart'
     as plataforma;
 
 typedef SalvarArquivo = Future<String?> Function(Uint8List bytes, String nome);
 typedef SalvarArquivoTipo = Future<String?> Function(
-    Uint8List bytes, String nome, String tipo);
+  Uint8List bytes,
+  String nome,
+  String tipo,
+);
 
 /// Guarda o arquivo no aparelho sem abrir a aba de compartilhar.
 typedef BaixarArquivo = Future<ArquivoBaixado?> Function(
-    List<int> bytes, String nome, String tipo);
+  List<int> bytes,
+  String nome,
+  String tipo,
+);
 
 /// Baixa os bytes de um anexo (para pôr no ZIP).
 typedef BaixarAnexo = Future<Uint8List> Function(Publicacao p, Anexo a);
@@ -39,19 +49,31 @@ class ExportadorPdf {
     SalvarArquivoTipo? salvarArquivo,
     BaixarArquivo? baixarArquivo,
     bool? podeCompartilhar,
-  })  : _salvar = salvar ?? plataforma.salvarPdf,
-        _baixar = baixar ?? salvar,
-        _salvarArquivo = salvarArquivo ?? arquivos.salvarArquivo,
-        _baixarArquivo = baixarArquivo ??
-            (salvarArquivo == null
-                ? downloads.baixarArquivo
-                : (bytes, nome, tipo) async {
-                    final onde = await salvarArquivo(
-                        Uint8List.fromList(bytes), nome, tipo);
-                    return onde == null ? null : ArquivoBaixado(onde);
-                  }),
-        podeCompartilhar =
-            podeCompartilhar ?? plataforma.podeCompartilharArquivo;
+    Future<void> Function(Uint8List bytes, String nome)? imprimir,
+  }) : _imprimir =
+           imprimir ??
+           ((bytes, nome) =>
+               Printing.layoutPdf(onLayout: (_) async => bytes, name: nome)),
+       _salvar = salvar ?? plataforma.salvarPdf,
+       _baixar = baixar ?? salvar,
+       _salvarArquivo = salvarArquivo ?? arquivos.salvarArquivo,
+       _baixarArquivo =
+           baixarArquivo ??
+           (salvarArquivo == null
+               ? downloads.baixarArquivo
+               : (bytes, nome, tipo) async {
+                   final onde = await salvarArquivo(
+                     Uint8List.fromList(bytes),
+                     nome,
+                     tipo,
+                   );
+                   return onde == null ? null : ArquivoBaixado(onde);
+                 }),
+       podeCompartilhar =
+           podeCompartilhar ?? plataforma.podeCompartilharArquivo;
+
+  /// Abre a janela de impressão (trocada nos testes).
+  final Future<void> Function(Uint8List bytes, String nome) _imprimir;
 
   /// Só nos testes: troca o "Baixar PDF".
   final SalvarArquivo? _baixar;
@@ -64,8 +86,12 @@ class ExportadorPdf {
   final SalvarArquivoTipo _salvarArquivo;
 
   /// Entrega um arquivo qualquer (anexo aberto pela anotação).
-  Future<String?> arquivo(BuildContext context, Uint8List bytes, String nome,
-      {String tipo = 'application/octet-stream'}) async {
+  Future<String?> arquivo(
+    BuildContext context,
+    Uint8List bytes,
+    String nome, {
+    String tipo = 'application/octet-stream',
+  }) async {
     final onde = await _salvarArquivo(bytes, nome, tipo);
     if (context.mounted && onde != null) mostrarAviso(context, 'Pronto: $onde');
     return onde;
@@ -73,9 +99,13 @@ class ExportadorPdf {
 
   /// Baixa direto para o aparelho (pasta Downloads no celular), sem a aba
   /// de compartilhar, e oferece "Abrir". [aviso] recebe onde ficou.
-  Future<String?> baixar(BuildContext context, List<int> bytes, String nome,
-      {String tipo = 'application/octet-stream',
-      String Function(String onde)? aviso}) async {
+  Future<String?> baixar(
+    BuildContext context,
+    List<int> bytes,
+    String nome, {
+    String tipo = 'application/octet-stream',
+    String Function(String onde)? aviso,
+  }) async {
     final r = await _baixarArquivo(bytes, nome, tipo);
     if (!context.mounted) return r?.onde;
     if (r == null) {
@@ -96,18 +126,23 @@ class ExportadorPdf {
   /// nomeado com o título e o número do processo
   /// ([nomeArquivoOriginal]). O ZIP leva a data e o horário ([nomeZip]). Original que não der para baixar fica de fora
   /// e é avisado. [subtitulo] e [baixarAnexo] ficam por compatibilidade.
-  Future<void> zip(BuildContext context,
-      {required String titulo,
-      String subtitulo = '',
-      required List<Publicacao> publicacoes,
-      BaixarAnexo? baixarAnexo,
-      BaixarOriginal? baixarOriginal}) async {
+  Future<void> zip(
+    BuildContext context, {
+    required String titulo,
+    String subtitulo = '',
+    required List<Publicacao> publicacoes,
+    BaixarAnexo? baixarAnexo,
+    BaixarOriginal? baixarOriginal,
+  }) async {
     if (baixarOriginal == null) {
-      mostrarAviso(context,
-          'Os documentos originais precisam do servidor, chefe.', erro: true);
+      mostrarAviso(
+        context,
+        'Os documentos originais precisam do servidor, chefe.',
+        erro: true,
+      );
       return;
     }
-    mostrarAviso(context, 'Baixando os documentos originais, patrão...');
+    mostrarAviso(context, 'Baixando os documentos originais, chefe...');
     var originaisFora = 0;
     try {
       final zip = Archive();
@@ -116,8 +151,12 @@ class ExportadorPdf {
       for (final p in publicacoes) {
         try {
           final bytes = await baixarOriginal(p);
-          zip.addFile(ArchiveFile.bytes(
-              '$base/${nomeUnico(nomeArquivoOriginal(p), usados)}', bytes));
+          zip.addFile(
+            ArchiveFile.bytes(
+              '$base/${nomeUnico(nomeArquivoOriginal(p), usados)}',
+              bytes,
+            ),
+          );
         } catch (_) {
           originaisFora++;
         }
@@ -125,17 +164,22 @@ class ExportadorPdf {
       if (!context.mounted) return;
       if (zip.isEmpty) {
         mostrarAviso(
-            context,
-            publicacoes.length == 1
-                ? 'O PJe não entregou o documento original desta publicação.'
-                : 'O PJe não entregou nenhum dos documentos originais.',
-            erro: true);
+          context,
+          publicacoes.length == 1
+              ? 'O PJe não entregou o documento original desta publicação.'
+              : 'O PJe não entregou nenhum dos documentos originais.',
+          erro: true,
+        );
         return;
       }
       final bytes = ZipEncoder().encodeBytes(zip);
-      await baixar(context, bytes, '$base.zip',
-          tipo: 'application/zip',
-          aviso: (onde) => textoZipPronto(onde, 0, originaisFora));
+      await baixar(
+        context,
+        bytes,
+        '$base.zip',
+        tipo: 'application/zip',
+        aviso: (onde) => textoZipPronto(onde, 0, originaisFora),
+      );
     } catch (_) {
       if (context.mounted) {
         mostrarAviso(context, 'Não foi possível gerar o ZIP.', erro: true);
@@ -143,18 +187,28 @@ class ExportadorPdf {
     }
   }
 
-  static ExportadorPdf de(BuildContext context) => context.read<ExportadorPdf>();
+  static ExportadorPdf de(BuildContext context) =>
+      context.read<ExportadorPdf>();
 
-  Future<void> _entregar(BuildContext context, Future<List<int>> Function(PdfPublicacoes) gerar,
-      String nome, {bool baixar = false}) async {
+  Future<void> _entregar(
+    BuildContext context,
+    Future<List<int>> Function(PdfPublicacoes) gerar,
+    String nome, {
+    bool baixar = false,
+  }) async {
     mostrarAviso(context, 'Gerando o PDF...');
     try {
       final pdf = await PdfPublicacoes.carregar();
       final bytes = Uint8List.fromList(await gerar(pdf));
       if (!context.mounted) return;
       if (baixar && _baixar == null) {
-        await this.baixar(context, bytes, nome,
-            tipo: 'application/pdf', aviso: (onde) => 'PDF baixado em $onde');
+        await this.baixar(
+          context,
+          bytes,
+          nome,
+          tipo: 'application/pdf',
+          aviso: (onde) => 'PDF baixado em $onde',
+        );
         return;
       }
       final onde = await (baixar ? _baixar! : _salvar)(bytes, nome);
@@ -174,7 +228,9 @@ class ExportadorPdf {
   /// Páginas do documento original como imagens; vazio quando não há
   /// original (o PDF usa o texto da publicação no lugar).
   static Future<List<Uint8List>> paginasDoOriginal(
-      Publicacao p, BaixarOriginal? baixarOriginal) async {
+    Publicacao p,
+    BaixarOriginal? baixarOriginal,
+  ) async {
     if (baixarOriginal == null) return const [];
     try {
       final pdf = await baixarOriginal(p);
@@ -187,56 +243,102 @@ class ExportadorPdf {
   /// PDF da publicação com anotação, anexos (baixados por [baixarAnexo]) e o
   /// documento original ([baixarOriginal]).
   /// [baixar]: guarda no aparelho em vez de compartilhar.
-  Future<void> publicacao(BuildContext context, Publicacao p,
-          {BaixarAnexo? baixarAnexo,
-          BaixarOriginal? baixarOriginal,
-          bool baixar = false}) =>
-      _entregar(context, (pdf) async {
-        final anexos = <(Anexo, Uint8List)>[];
-        if (baixarAnexo != null) {
-          for (final a in p.anexos.where((a) => a.imagem)) {
-            try {
-              anexos.add((a, await baixarAnexo(p, a)));
-            } catch (_) {}
-          }
+  Future<void> publicacao(
+    BuildContext context,
+    Publicacao p, {
+    BaixarAnexo? baixarAnexo,
+    BaixarOriginal? baixarOriginal,
+    bool baixar = false,
+  }) => _entregar(
+    context,
+    (pdf) async {
+      final anexos = <(Anexo, Uint8List)>[];
+      if (baixarAnexo != null) {
+        for (final a in p.anexos.where((a) => a.imagem)) {
+          try {
+            anexos.add((a, await baixarAnexo(p, a)));
+          } catch (_) {}
         }
-        return pdf.publicacao(p,
-            anexos: anexos,
-            original: await paginasDoOriginal(p, baixarOriginal));
-      }, PdfPublicacoes.nomeArquivoPublicacao(p), baixar: baixar);
-
-  Future<void> lista(BuildContext context,
-          {required String titulo,
-          String subtitulo = '',
-          required List<Publicacao> publicacoes,
-          BaixarOriginal? baixarOriginal}) =>
-      _entregar(
-        context,
-        (pdf) async {
-          final originais = <int, List<Uint8List>>{};
-          for (final p in publicacoes) {
-            final paginas = await paginasDoOriginal(p, baixarOriginal);
-            if (paginas.isNotEmpty) originais[p.id] = paginas;
-          }
-          return pdf.lista(
-              titulo: titulo,
-              subtitulo: subtitulo,
-              publicacoes: publicacoes,
-              originais: originais);
-        },
-        PdfPublicacoes.nomeArquivo(titulo),
+      }
+      return pdf.publicacao(
+        p,
+        anexos: anexos,
+        original: await paginasDoOriginal(p, baixarOriginal),
       );
+    },
+    PdfPublicacoes.nomeArquivoPublicacao(p),
+    baixar: baixar,
+  );
+
+  /// "Imprimir": gera o PDF da publicação e abre a impressão do navegador.
+  Future<void> imprimir(
+    BuildContext context,
+    Publicacao p, {
+    BaixarAnexo? baixarAnexo,
+    BaixarOriginal? baixarOriginal,
+  }) async {
+    mostrarAviso(context, 'Preparando para imprimir...');
+    try {
+      final pdf = await PdfPublicacoes.carregar();
+      final anexos = <(Anexo, Uint8List)>[];
+      if (baixarAnexo != null) {
+        for (final a in p.anexos.where((a) => a.imagem)) {
+          try {
+            anexos.add((a, await baixarAnexo(p, a)));
+          } catch (_) {}
+        }
+      }
+      final bytes = Uint8List.fromList(
+        await pdf.publicacao(
+          p,
+          anexos: anexos,
+          original: await paginasDoOriginal(p, baixarOriginal),
+        ),
+      );
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      await _imprimir(bytes, PdfPublicacoes.nomeArquivoPublicacao(p));
+    } catch (_) {
+      if (context.mounted) {
+        mostrarAviso(context, 'Não consegui abrir a impressão.', erro: true);
+      }
+    }
+  }
+
+  Future<void> lista(
+    BuildContext context, {
+    required String titulo,
+    String subtitulo = '',
+    required List<Publicacao> publicacoes,
+    BaixarOriginal? baixarOriginal,
+  }) => _entregar(context, (pdf) async {
+    final originais = <int, List<Uint8List>>{};
+    for (final p in publicacoes) {
+      final paginas = await paginasDoOriginal(p, baixarOriginal);
+      if (paginas.isNotEmpty) originais[p.id] = paginas;
+    }
+    return pdf.lista(
+      titulo: titulo,
+      subtitulo: subtitulo,
+      publicacoes: publicacoes,
+      originais: originais,
+    );
+  }, PdfPublicacoes.nomeArquivo(titulo));
 }
 
 /// Aviso de ZIP pronto, explicando o que ficou de fora.
 String textoZipPronto(String onde, int anexosFora, int originaisFora) {
   final fora = [
     if (originaisFora == 1) '1 original não está disponível no PJe',
-    if (originaisFora > 1) '$originaisFora originais não estão disponíveis no PJe',
+    if (originaisFora > 1)
+      '$originaisFora originais não estão disponíveis no PJe',
     if (anexosFora == 1) '1 anexo ficou de fora (precisa de internet)',
-    if (anexosFora > 1) '$anexosFora anexos ficaram de fora (precisa de internet)',
+    if (anexosFora > 1)
+      '$anexosFora anexos ficaram de fora (precisa de internet)',
   ];
-  return fora.isEmpty ? 'ZIP pronto: $onde' : 'ZIP pronto: $onde. ${fora.join('; ')}.';
+  return fora.isEmpty
+      ? 'ZIP pronto: $onde'
+      : 'ZIP pronto: $onde. ${fora.join('; ')}.';
 }
 
 /// Nome do documento original: título e número do processo, ex.

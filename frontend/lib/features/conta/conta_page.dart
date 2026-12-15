@@ -7,6 +7,7 @@ import '../../core/link_app.dart';
 import '../../data/models/conta.dart';
 import '../../shared/widgets/estados.dart';
 import '../sessao/sessao_controller.dart';
+import '../escritorio/escritorio_page.dart';
 
 /// Foto da pessoa (Google) ou a inicial do nome.
 class AvatarConta extends StatelessWidget {
@@ -268,7 +269,12 @@ class _ConvitesRecebidosState extends State<ConvitesRecebidos> {
           context,
           'Você entrou no escritório ${conta.escritorio.nome}.',
         );
-        Navigator.of(context).popUntil((r) => r.isFirst);
+        final nav = Navigator.of(context);
+        nav.popUntil((r) => r.isFirst);
+        // os advogados continuam seus: pergunta quais entram no escritório
+        if (sessao.etapa == EtapaSessao.pronto) {
+          await escolherMeusAdvogados(nav.context, aposEntrar: true);
+        }
       }
     } on ApiException catch (e) {
       if (mounted) mostrarAviso(context, e.mensagem, erro: true);
@@ -282,15 +288,15 @@ class _ConvitesRecebidosState extends State<ConvitesRecebidos> {
     final codigo = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Código de convite'),
+        title: const Text('Entrar com código'),
         content: TextField(
           key: const Key('convite-digitar'),
           controller: ctl,
           autofocus: true,
           textCapitalization: TextCapitalization.characters,
           decoration: const InputDecoration(
-            labelText: 'Código',
-            helperText: 'Vale para o e-mail com que você entrou.',
+            labelText: 'Código do escritório',
+            helperText: 'Peça o código a alguém do escritório.',
             border: OutlineInputBorder(),
           ),
           onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
@@ -339,7 +345,7 @@ class _ConvitesRecebidosState extends State<ConvitesRecebidos> {
               key: const Key('escritorio-entrar'),
               onPressed: _ocupado ? null : () => _digitarCodigo(),
               icon: const Icon(Icons.login),
-              label: const Text('Entrar em escritório'),
+              label: const Text('Entrar com código'),
             ),
           )
         else
@@ -351,7 +357,7 @@ class _ConvitesRecebidosState extends State<ConvitesRecebidos> {
                 key: const Key('convite-tenho-codigo'),
                 onPressed: _ocupado ? null : () => _digitarCodigo(),
                 icon: const Icon(Icons.vpn_key_outlined),
-                label: const Text('Tenho um código de convite'),
+                label: const Text('Tenho um código de escritório'),
               ),
             ),
           ),
