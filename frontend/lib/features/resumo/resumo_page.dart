@@ -272,7 +272,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
         bottomNavigationBar: BarraSelecao(
           selecao: _selecao,
           titulo: _data == null
-              ? 'Últimas 24h'
+              ? 'Novidades'
               : 'Resumo de ${dataCurta(_data!)}',
           todas: () => _resumo?.publicacoes ?? const [],
           aoAlterar: (_) => recarregar(),
@@ -321,7 +321,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
                 child: EstadoVazio(
                   icone: Icons.inbox_outlined,
                   titulo: _data == null
-                      ? 'Nada novo nas últimas 24h'
+                      ? 'Nada novo por enquanto'
                       : 'Nada saiu no Diário neste dia',
                   texto:
                       _data == null && achadasNoCadastro(_sessao.perfil, r) > 0
@@ -439,11 +439,12 @@ class _Cabecalho extends StatelessWidget {
                   style: estiloBotao,
                   onPressed: aoEscolherDia,
                   icon: const Icon(Icons.calendar_month_outlined, size: 18),
-                  label: rotulo(
-                    outroDia
-                        ? dataCurta(resumo.data)
-                        : 'Últimas 24h · ${DateFormat("d 'de' MMM", localeApp).format(resumo.data)}',
-                  ),
+                  label: outroDia
+                      ? rotulo(dataCurta(resumo.data))
+                      : _TextoQueCabe([
+                          for (final curto in [false, true])
+                            'Novidades (${textoJanela(inicioDaJanela(resumo), resumo.data, curto: curto)})',
+                        ]),
                 ),
               ),
               const SizedBox(width: 8),
@@ -465,7 +466,7 @@ class _Cabecalho extends StatelessWidget {
                   style: estiloBotao,
                   onPressed: aoVoltarParaHoje,
                   icon: const Icon(Icons.today, size: 18),
-                  label: rotulo('Voltar às 24h'),
+                  label: rotulo('Novidades'),
                 ),
             ],
           ),
@@ -490,6 +491,58 @@ class _Cabecalho extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Primeiro dia que a lista de Novidades cobre: ontem ou, se o último aviso
+/// diário foi antes, o dia dele (a mesma conta do servidor, ver API.md).
+DateTime inicioDaJanela(Resumo r) {
+  final ontem = soData(r.data).subtract(const Duration(days: 1));
+  final aviso = r.ultimoAviso;
+  if (aviso == null) return ontem;
+  final dia = soData(aviso.toLocal());
+  return dia.isBefore(ontem) ? dia : ontem;
+}
+
+/// "14 - 15 de dezembro"; meses diferentes: "30 de nov. - 1 de dez.".
+/// [curto] abrevia o mês também no mesmo mês ("14 - 15 de dez.").
+String textoJanela(DateTime inicio, DateTime fim, {bool curto = false}) {
+  final diaMes = DateFormat("d 'de' MMM", localeApp);
+  if (inicio.year == fim.year && inicio.month == fim.month) {
+    final mes = DateFormat(curto ? 'MMM' : 'MMMM', localeApp).format(fim);
+    return inicio.day == fim.day
+        ? '${fim.day} de $mes'
+        : '${inicio.day} - ${fim.day} de $mes';
+  }
+  return '${diaMes.format(inicio)} - ${diaMes.format(fim)}';
+}
+
+/// Mostra o primeiro texto de [opcoes] que cabe numa linha; se nenhum
+/// couber, o último com reticências.
+class _TextoQueCabe extends StatelessWidget {
+  const _TextoQueCabe(this.opcoes);
+  final List<String> opcoes;
+
+  @override
+  Widget build(BuildContext context) {
+    final estilo = DefaultTextStyle.of(context).style;
+    final escala = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, c) {
+        final escolhido = opcoes.firstWhere((t) {
+          final p = TextPainter(
+            text: TextSpan(text: t, style: estilo),
+            textDirection: Directionality.of(context),
+            textScaler: escala,
+            maxLines: 1,
+          )..layout();
+          final cabe = p.width <= c.maxWidth;
+          p.dispose();
+          return cabe;
+        }, orElse: () => opcoes.last);
+        return Text(escolhido, maxLines: 1, overflow: TextOverflow.ellipsis);
+      },
     );
   }
 }
