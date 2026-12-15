@@ -162,21 +162,20 @@ void main() {
       expect(find.text('Salvas: 1'), findsOneWidget);
     });
 
-    testWidgets(
-      'computador: botões com nome e sem Atualizar (atualiza sozinho)',
-      (tester) async {
-        final repo = FakePjeRepository();
-        await montarApp(tester, repo: repo, tamanho: computador);
-        expect(find.byKey(const Key('selecionar')), findsOneWidget);
-        expect(find.byKey(const Key('resumo-atualizar-topo')), findsNothing);
-        await irPara(tester, 'Publicações');
-        expect(
-          find.byKey(const Key('publicacoes-atualizar-topo')),
-          findsNothing,
-        );
-        expect(find.byTooltip('Baixar PDF desta lista'), findsOneWidget);
-      },
-    );
+    testWidgets('computador: botões com nome e sem Atualizar (atualiza sozinho)', (
+      tester,
+    ) async {
+      final repo = FakePjeRepository();
+      await montarApp(tester, repo: repo, tamanho: computador);
+      expect(find.byKey(const Key('selecionar')), findsOneWidget);
+      expect(find.byKey(const Key('resumo-atualizar-topo')), findsNothing);
+      await irPara(tester, 'Publicações');
+      expect(
+        find.byKey(const Key('publicacoes-atualizar-topo')),
+        findsNothing,
+      );
+      expect(find.byTooltip('Baixar PDF desta lista'), findsOneWidget);
+    });
 
     testWidgets('computador: publicação aberta sem "?" repetido e destacada', (
       tester,
