@@ -57,7 +57,7 @@ class _PerfilPageState extends State<PerfilPage>
       builder: (ctx) => SimpleDialog(
         title: const Text('Reler o Diário dos últimos...'),
         children: [
-          for (final d in const [7, 30, 60, 90])
+          for (final d in const [7, 30, 60])
             SimpleDialogOption(
               onPressed: () => Navigator.pop(ctx, d),
               child: Padding(

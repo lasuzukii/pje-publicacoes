@@ -210,7 +210,7 @@ Regra comum ao app (`frontend/lib/core/prazos.dart`) e ao servidor (contagem do 
 | GET | `/api/perfis/{id}` | — | `Perfil` |
 | PUT | `/api/perfis/{id}` | `PerfilEntrada` | `Perfil` |
 | DELETE | `/api/perfis/{id}` | — | `204` |
-| POST | `/api/perfis/{id}/sincronizar` | `dias` (1–90, padrão 30) | `Sincronizacao` |
+| POST | `/api/perfis/{id}/sincronizar` | `dias` (1–90, padrão 30; o app oferece até 60, porque a limpeza diária tira do perfil o que tem mais de 60 dias e não está em Salvas) | `Sincronizacao` |
 | GET | `/api/perfis/{id}/publicacoes` | `q`, `inicio`, `fim`, `tribunal`, `somente_nao_lidas`, `somente_favoritas` (= "Salvas"), `pasta_id`, `sem_pasta` (salvas fora de qualquer pasta), `pagina` (1..), `itens_por_pagina` (1–100, padrão 20) | `Pagina` |
 | GET | `/api/perfis/{id}/publicacoes/{pub_id}` | — | `Publicacao` |
 | PATCH | `/api/perfis/{id}/publicacoes/{pub_id}` | `{ "lida"?: bool, "favorita"?: bool, "nota"?: str }` | `Publicacao` |
@@ -239,7 +239,7 @@ Regras confirmadas na API real do PJe (10/12/2026):
 - Sem `inicio`/`fim`: últimos 30 dias.
 - `total` é aproximado: o PJe limita a contagem em 10.000 e, filtrando só por tribunal, informa o tamanho da página.
   Use `tem_mais` para decidir se mostra "Carregar mais".
-- Cada item retornado fica guardado no servidor, para que `.../salvar` funcione depois.
+- Cada item retornado fica guardado no servidor, para que `.../salvar` funcione depois. O que não for salvo em nenhum perfil é apagado 60 dias depois (rotina das 07:00).
 
 ## v1.1 (servidor já implementado; combinar no app)
 
@@ -636,7 +636,7 @@ A aba **Salvas** do app ganha três abas: **Pastas** (o que já existia: todas a
 Ao começar, o servidor lê o Diário do processo no último ano (em janelas de 31 dias); depois, cada leitura do advogado
 (`POST /sincronizar` e a rotina diária) lê também os processos e clientes acompanhados, no mesmo período. Essas
 publicações ficam guardadas no servidor, mas **não entram** na lista do advogado (Últimas 24h, Buscar), só nas abas
-Processos e Clientes (vêm com `salva=false` se não forem do perfil). A limpeza dos 30 dias não apaga publicações de
+Processos e Clientes (vêm com `salva=false` se não forem do perfil). A limpeza dos 60 dias não apaga publicações de
 processos ou clientes acompanhados por alguém. Falha do PJe ao acompanhar não impede: o processo fica acompanhado e o
 servidor tenta de novo na próxima leitura.
 

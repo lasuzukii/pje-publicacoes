@@ -35,11 +35,11 @@ cd ../frontend && PJE_API_URL=http://localhost:8000 PJE_API_CHAVE=dev-chave flut
 - **Salvas**: publicações salvas organizadas em pastas (criar, renomear, mudar cor, apagar); "Sem pasta"; PDF de cada pasta.
 - **Buscar no PJe**: busca ao vivo por nome, OAB/UF, parte, processo, tribunal, período e palavra; salvar resultado (e escolher pastas).
 - **Detalhe**: texto completo, partes, advogados, salvar em pastas, marcar lida/não lida, anotação, copiar nº do processo, baixar PDF, abrir no PJe.
-- **Perfil**: dados do advogado, sincronizar 7/30/60/90 dias, enviar e-mail de teste, trocar/criar/excluir perfil, configuração do servidor.
+- **Perfil**: dados do advogado, sincronizar 7/30/60 dias, enviar e-mail de teste, trocar/criar/excluir perfil, configuração do servidor.
 
 ## Sem internet
 O app guarda no aparelho o perfil, o último resumo e as publicações dos últimos
-90 dias (mais as salvas de qualquer data). Sem conexão aparece a faixa
+60 dias (mais as salvas de qualquer data). Sem conexão aparece a faixa
 "Sem conexão, mostrando dados salvos em …": dá para buscar, ler, gerar PDF e
 marcar lida/salva/nota; essas alterações são enviadas quando a conexão volta.
 Busca no PJe e Atualizar precisam de internet.

@@ -420,3 +420,49 @@ def test_novidades_vao_ate_o_ultimo_aviso(client, perfil, relogio):
     relogio.momento = datetime(2026, 12, 10, 8, 0, tzinfo=relogio.tz)  # o aviso de hoje (07:00) não saiu ainda
     ids = [p["id"] for p in client.get(f"/api/perfis/{pid}/resumo", params={"ultimas_24h": True}).json()["publicacoes"]]
     assert 900003 in ids
+
+
+def test_limpeza_diaria_guarda_60_dias(client, perfil):
+    from datetime import datetime
+
+    from app.db import conectar
+    from app.relogio import RelogioFixo
+    from app.services.resumo import DIAS_GUARDAR, limpeza_diaria
+
+    assert DIAS_GUARDAR == 60
+    client.get("/api/busca", params={"nome": "pedro"})  # 900006 entra só como resultado de busca
+    conn = conectar(client.app.state.config.db_path)
+    conn.execute("UPDATE publicacoes SET criado_em='2026-10-01 12:00:00'")
+    conn.commit()
+    total = conn.execute("SELECT COUNT(*) FROM publicacoes").fetchone()[0]
+    limpeza_diaria(conn, RelogioFixo("America/Sao_Paulo", datetime(2026, 11, 29, 12, 0)))  # 59 dias: fica
+    assert conn.execute("SELECT COUNT(*) FROM publicacoes").fetchone()[0] == total
+    limpeza_diaria(conn, RelogioFixo("America/Sao_Paulo", datetime(2026, 12, 1, 12, 0)))  # 61 dias: sai
+    assert conn.execute("SELECT COUNT(*) FROM publicacoes").fetchone()[0] == total - 1  # só a 900006
+
+
+def test_limpeza_diaria_apaga_do_advogado_so_o_que_nao_foi_salvo(client, perfil):
+    from datetime import datetime
+
+    from app.db import conectar
+    from app.relogio import RelogioFixo
+    from app.services.resumo import limpeza_diaria
+
+    pid = perfil["id"]
+    conn = conectar(client.app.state.config.db_path)
+    ids = sorted(r[0] for r in conn.execute("SELECT publicacao_id FROM perfil_publicacao WHERE perfil_id=?", (pid,)))
+    assert ids == [900001, 900002, 900003, 900004, 900005]
+    conn.execute("UPDATE perfil_publicacao SET favorita=1 WHERE publicacao_id=900001")  # em Salvas
+    conn.execute("UPDATE perfil_publicacao SET nota='ver prazo' WHERE publicacao_id=900002")  # tem nota
+    conn.commit()
+    assert client.post(f"/api/perfis/{pid}/publicacoes/900003/anotacoes", json={"texto": "ligar"}).status_code == 201
+
+    # 59 dias depois da mais antiga (28/11): nada sai.
+    limpeza_diaria(conn, RelogioFixo("America/Sao_Paulo", datetime(2027, 1, 26, 12, 0)))
+    assert client.get(f"/api/perfis/{pid}/publicacoes").json()["total"] == 5
+    # Bem depois: saem só a 900004 e a 900005, que ninguém guardou.
+    limpeza_diaria(conn, RelogioFixo("America/Sao_Paulo", datetime(2027, 6, 1, 12, 0)))
+    itens = client.get(f"/api/perfis/{pid}/publicacoes").json()["itens"]
+    assert sorted(p["id"] for p in itens) == [900001, 900002, 900003]
+    assert conn.execute("SELECT COUNT(*) FROM publicacoes WHERE id IN (900004, 900005)").fetchone()[0] == 0
+    assert client.get(f"/api/perfis/{pid}/publicacoes", params={"q": "urgencia"}).status_code == 200  # índice intacto

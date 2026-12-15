@@ -18,7 +18,7 @@ from .sync import sincronizar_perfil
 
 log = logging.getLogger(__name__)
 DIAS_SINCRONIZACAO_DIARIA = 3
-DIAS_GUARDAR_BUSCAS = 30  # resultados de busca ao vivo não salvos em perfil são apagados depois disso
+DIAS_GUARDAR = 60  # publicações fora de Salvas (do advogado ou da busca ao vivo) são apagadas depois disso
 
 Enviador = Callable[..., None]  # (cfg, para, assunto, texto, html, remetente=...)
 
@@ -402,9 +402,10 @@ def limpeza_diaria(conn: sqlite3.Connection, relogio: Relogio) -> None:
     if repo.execucao_feita(conn, hoje):
         return
     try:
-        limite = (relogio.agora() - timedelta(days=DIAS_GUARDAR_BUSCAS)).strftime("%Y-%m-%d %H:%M:%S")
+        limite = (relogio.agora() - timedelta(days=DIAS_GUARDAR)).strftime("%Y-%m-%d %H:%M:%S")
+        soltas = repo.soltar_antigas_do_perfil(conn, limite[:10])
         apagadas = repo.limpar_buscas_antigas(conn, limite)
-        log.info("Limpeza: %s resultados antigos de busca apagados", apagadas)
+        log.info("Limpeza: %s publicações antigas fora de Salvas saíram dos perfis; %s apagadas", soltas, apagadas)
         repo.registrar_execucao(conn, hoje, relogio.agora_iso())
     except Exception:  # noqa: BLE001
         log.exception("Falha na limpeza de buscas antigas")
