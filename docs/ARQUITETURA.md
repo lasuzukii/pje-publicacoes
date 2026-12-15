@@ -111,6 +111,7 @@ test/
   features/fluxos_test.dart     # widget: fluxos F1–F5 de ponta a ponta
   features/usabilidade_test.dart# widget: 4 tamanhos de tela, texto grande, estados, acessibilidade
   features/pdf_test.dart  offline_salvas_test.dart  # PDF, modo offline, fila, pastas
+  core/agenda_test.dart  features/agenda_botao_test.dart  # link do Google Agenda
   integracao/                   # contra o backend real (só com PJE_API_URL)
 ```
 
@@ -121,6 +122,7 @@ Regras do app:
 - Layout responsivo: largura < 700 px → `NavigationBar` inferior; ≥ 700 px → `NavigationRail` lateral. Conteúdo limitado a 960 px de largura. Na busca ao vivo, ≥ 1000 px mostra formulário e resultados lado a lado; no celular o formulário recolhe depois de buscar.
 - Textos da interface em português, sem jargão ("Últimas 24h", "Buscar", "Salvas", "Geral", "Escritório", "Perfil").
 - Padrão do servidor: `http://52.67.160.198` (editável na tela de Configuração; na versão web publicada no servidor, usa o próprio endereço da página). Pode ser trocado na compilação com `--dart-define=PJE_SERVIDOR=...`; `--dart-define=PJE_CHAVE=...` pré-preenche a chave.
+- Google Agenda: no detalhe, o quadro do prazo/audiência tem "Adicionar ao Google Agenda" (`core/agenda.dart`). É só um link de modelo de evento (`calendar.google.com/calendar/render?action=TEMPLATE`), aberto no navegador ou no app do Google Agenda: não usa a API nem pede permissão de agenda no login, e a pessoa confere e salva o evento na conta dela. Prazo vira evento de dia inteiro na data final (a corrigida pela pessoa, se houver); audiência com horário vira 1 hora no horário de Brasília. O evento leva processo, tipo, partes, tribunal e o link do PJe.
 - Abrir uma publicação a marca como lida. Lista, resumo e selo de não lidas se atualizam sozinhos.
 - Modo offline: `CachePjeRepository` envolve o repositório HTTP. Guarda perfil, último resumo e publicações (últimos 90 dias por `data_disponibilizacao` + salvas de qualquer data; o resto é apagado a cada atualização). Sem internet mostra a faixa "Sem conexão, mostrando dados salvos em <data>", busca e lê localmente, gera PDF, e põe lida/salva/nota/pastas numa fila enviada quando a conexão volta. Busca ao vivo e Atualizar ficam desligadas com explicação.
 - PDF é gerado no próprio app (publicação, resumo do dia, lista filtrada ou pasta): dados de cada publicação seguidos das páginas do documento original (rasterizadas com `printing`, `exportar/rasterizar_pdf.dart`; sem original, o texto). "Compartilhar PDF" usa a aba do sistema; "Baixar" (PDF, documento original e ZIP) grava direto: Android na pasta Downloads (canal `dignissimo/downloads` em `MainActivity.kt`, MediaStore), Windows com "Salvar como", web como download.
