@@ -23,7 +23,7 @@ class Cor:
     fundo: str
 
 
-ICONES: dict[str, bool] = {  # id -> feminino ("Sua estagiária")
+ICONES: dict[str, bool] = {  # id -> feminino ("Digníssima Estagiária")
     "penteado": False,
     "coque": True,
     "cachos": False,
@@ -78,13 +78,8 @@ class Estagiario:
 
     @property
     def titulo(self) -> str:
-        """"Seu Digníssimo Estagiário" / "Sua Digníssima Estagiária" (o nome do app; não se escolhe nome)."""
-        return f"{'Sua' if self.feminino else 'Seu'} {self.nome}"
-
-    @property
-    def seu_estagiario(self) -> str:
-        """"seu Digníssimo Estagiário" (no meio da frase)."""
-        return self.titulo[0].lower() + self.titulo[1:]
+        """"Digníssimo Estagiário" / "Digníssima Estagiária", sem "seu/sua" (o nome do app; não se escolhe nome)."""
+        return self.nome
 
     @property
     def artigo(self) -> str:

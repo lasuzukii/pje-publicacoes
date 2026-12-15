@@ -243,7 +243,7 @@ def _ola(perfil: dict[str, Any]) -> str:
 def _montar(e: Any, assunto: str, abertura: str, data: str, linhas: list[str], miolo: str) -> tuple[str, str, str, str]:
     esc = html.escape
     linhas = [abertura, AVISO_24H, ""] + linhas + [
-        f"Respeitosamente, {e.seu_estagiario}", "", RODAPE, "Fonte: Comunica PJe / DJEN."]
+        f"Respeitosamente, {e.titulo}", "", RODAPE, "Fonte: Comunica PJe / DJEN."]
     data_extenso = estagiarios.data_por_extenso(date.fromisoformat(data))
     corpo_html = layout_email.moldura(e, (
         layout_email.cabecalho(e, e.titulo, f"Resumo de {data_extenso}")

@@ -109,15 +109,15 @@ Nome único por perfil (sem diferenciar maiúsculas). `cor` opcional (`""` ou `#
 ### Estagiários
 
 O usuário escolhe o desenho e a cor principal do estagiário ("Escolha seu estagiário") e pode mudar depois no
-Perfil. O nome não se edita (v1.3.1): todos são **"seu Digníssimo Estagiário"** ou **"sua Digníssima Estagiária"**,
+Perfil. O nome não se edita (v1.3.1): todos são **"Digníssimo Estagiário"** ou **"Digníssima Estagiária"**,
 conforme o desenho, para reforçar o nome do app. O estagiário fala com o usuário como "chefe" no app e no e-mail; o
-remetente do resumo é "Seu Digníssimo Estagiário" / "Sua Digníssima Estagiária" e o da publicação encaminhada é
+remetente do resumo é "Digníssimo Estagiário" / "Digníssima Estagiária" (sem "seu/sua" no e-mail) e o da publicação encaminhada é
 "Digníssimo Estagiário, assistente virtual de <nome>". Padrão: `penteado`, `marinho`. Os balões de fala do app
 (inclusive o quadro de prazo no detalhe) usam a cor principal com texto branco.
 
 Desenhos (estilo giz, fundo transparente, roupa em grafite neutro; o círculo de fundo é pintado na cor "fundo
 claro" escolhida). Arquivos `estagiario-<icone>.png` (256 px) em `/mnt/project-files/design/estagiarios/`.
-"Feminino" decide "Sua Digníssima Estagiária" em vez de "Seu Digníssimo Estagiário".
+"Feminino" decide "Digníssima Estagiária" em vez de "Digníssimo Estagiário".
 
 | `estagiario_icone` | Desenho | Feminino |
 | --- | --- | --- |
@@ -145,12 +145,12 @@ Cores (texto branco sobre a cor principal passa de 4,5:1):
 | `terracota` | Terracota | `#9A3F1F` | `#F7E5DD` |
 | `oliva` | Oliva | `#545A1C` | `#EEEFDC` |
 
-E-mail diário: remetente "`<Nome>`, seu estagiário" (ou "sua estagiária"); assunto "Chefe, N publicações hoje (M com prazo ou audiência)"
+E-mail diário: remetente "Digníssimo Estagiário" (ou "Digníssima Estagiária"), sem "seu/sua"; assunto "Chefe, N publicações hoje (M com prazo ou audiência)"
 (sem a parte entre parênteses quando M = 0; "Chefe, nada novo hoje" quando N = 0); cabeçalho na cor principal
 com o "perfil" do estagiário: foto à esquerda (PNG redondo de 40 px, anexo inline `cid:`: o desenho sobre um círculo
-no fundo claro da cor escolhida; e-mail não mostra SVG) e, à direita, numa linha só, o nome em destaque e
-"Seu estagiário" ("Sua estagiária" nos desenhos femininos); embaixo, menor, "Digníssimo Estagiário · Resumo de <data>";
-fecho "Respeitosamente, `<Nome>`". Destaques de prazo/audiência em âmbar (`#8A5A00` sobre `#FFF4DC`), sempre com
+no fundo claro da cor escolhida; e-mail não mostra SVG) e, à direita, o nome em destaque,
+"Digníssimo Estagiário" ("Digníssima Estagiária" nos desenhos femininos); embaixo, menor, "Resumo de <data>";
+fecho "Respeitosamente, Digníssimo Estagiário" (ou "Digníssima Estagiária"). Destaques de prazo/audiência em âmbar (`#8A5A00` sobre `#FFF4DC`), sempre com
 "confira no texto". Rodapé: os prazos são encontrados automaticamente no texto; confira a publicação original.
 
 ### Destaques de prazo e audiência
