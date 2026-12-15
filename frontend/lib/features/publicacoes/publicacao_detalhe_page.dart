@@ -113,7 +113,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
 
   /// Processos (só dígitos) e clientes que o advogado acompanha; nulo
   /// enquanto carrega (ou servidor antigo, sem a função).
-  Set<String>? _processos;
+  Map<String, ProcessoAcompanhado>? _processos;
   List<ClienteAcompanhado>? _clientes;
 
   Future<void> _carregarAcompanhamento() async {
@@ -127,7 +127,8 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
       if (!mounted) return;
       setState(() {
         _processos = {
-          for (final x in r[0] as List<ProcessoAcompanhado>) x.numeroProcesso,
+          for (final x in r[0] as List<ProcessoAcompanhado>)
+            x.numeroProcesso: x,
         };
         _clientes = r[1] as List<ClienteAcompanhado>;
       });
@@ -135,7 +136,16 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
   }
 
   bool get _acompanhandoProcesso =>
-      _processos?.contains(_p.numeroProcesso) ?? false;
+      _processos?.containsKey(_p.numeroProcesso) ?? false;
+
+  /// Abre o processo acompanhado com todas as suas publicações (o mesmo que
+  /// tocar nele em Salvas > Processos).
+  void _abrirProcesso() {
+    final id = _perfilId;
+    final x = _processos?[_p.numeroProcesso];
+    if (id == null || x == null) return;
+    abrirProcesso(context, id, x);
+  }
 
   Future<void> _alternarProcesso() async {
     final id = _perfilId;
@@ -146,9 +156,9 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
           () => _processos = {..._processos!}..remove(_p.numeroProcesso),
         );
       }
-    } else if (await acompanharProcesso(context, id, _p.numeroProcesso) !=
-        null) {
-      setState(() => _processos = {...?_processos, _p.numeroProcesso});
+    } else if (await acompanharProcesso(context, id, _p.numeroProcesso)
+        case final x?) {
+      setState(() => _processos = {...?_processos, _p.numeroProcesso: x});
     }
   }
 
@@ -832,6 +842,13 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                               ],
                             ),
                           ),
+                          if (_acompanhandoProcesso)
+                            IconButton(
+                              key: const Key('detalhe-abrir-processo'),
+                              tooltip: 'Ver publicações deste processo',
+                              icon: const Icon(Icons.account_tree_outlined),
+                              onPressed: _abrirProcesso,
+                            ),
                           IconButton(
                             tooltip: 'Copiar nº do processo',
                             icon: const Icon(Icons.copy),

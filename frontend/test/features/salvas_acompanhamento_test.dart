@@ -85,6 +85,19 @@ void main() {
       pub.numeroProcesso,
     );
 
+    // ao lado do "copiar", um botão leva ao processo com suas publicações
+    final ir = find.byKey(const Key('detalhe-abrir-processo'));
+    expect(ir, findsOneWidget);
+    await tester.ensureVisible(ir);
+    await tester.pumpAndSettle();
+    await tester.tap(ir);
+    await tester.pumpAndSettle();
+    expect(find.byType(ListaFiltradaPage), findsOneWidget);
+    expect(find.text('Processo ${pub.processo}'), findsOneWidget);
+    expect(find.byType(PublicacaoCard), findsWidgets);
+    await tester.tap(find.byTooltip('Voltar'));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byTooltip('Voltar'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Voltar'));
