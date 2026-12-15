@@ -17,8 +17,13 @@ import 'acompanhamento.dart';
 import 'lista_filtrada_page.dart';
 import '../../data/models/perfil.dart';
 
-/// Aba "Salvas", em três abas: Pastas (com cor e contagem, todas as salvas e
-/// as sem pasta), Processos acompanhados e Clientes acompanhados.
+/// A partir desta largura (computador, site), Pastas, Processos e Clientes
+/// aparecem lado a lado em três colunas em vez de abas.
+const larguraSalvasColunas = 900.0;
+
+/// Aba "Salvas", em três partes: Pastas (com cor e contagem, todas as salvas e
+/// as sem pasta), Processos acompanhados e Clientes acompanhados. No celular
+/// são abas; em tela larga, três colunas lado a lado.
 class SalvasPage extends StatefulWidget {
   const SalvasPage({super.key});
 
@@ -384,17 +389,112 @@ class _SalvasPageState extends State<SalvasPage>
     ),
   );
 
-  /// Uma aba: filtro de advogados (se houver vários) e a lista.
+  /// Em tela larga as três partes viram colunas lado a lado.
+  bool _emColunas = false;
+
+  /// Uma aba: filtro de advogados (se houver vários) e a lista. Em colunas, o
+  /// filtro fica uma vez só no topo e não há botão flutuante para desviar.
   Widget _aba(List<Widget> filhos, {required Key chave}) => RefreshIndicator(
     onRefresh: recarregar,
     child: LarguraLimitada(
       child: ListView(
         key: chave,
-        padding: const EdgeInsets.only(bottom: 88),
-        children: [if (_varios) _filtroAdvogados(), ...filhos],
+        padding: EdgeInsets.only(bottom: _emColunas ? 16 : 88),
+        children: [if (_varios && !_emColunas) _filtroAdvogados(), ...filhos],
       ),
     ),
   );
+
+  /// Cabeçalho de uma coluna (tela larga): título, contagem e o botão de
+  /// criar que no celular é o botão flutuante.
+  Widget _cabecalhoColuna(String titulo, int? total, Widget? botao) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            total == null || total == 0 ? titulo : '$titulo ($total)',
+            style: Theme.of(context).textTheme.titleMedium,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        ?botao,
+      ],
+    ),
+  );
+
+  Widget _coluna(String titulo, int? total, Widget? botao, Widget lista) =>
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _cabecalhoColuna(titulo, total, botao),
+            const Divider(height: 1),
+            Expanded(child: lista),
+          ],
+        ),
+      );
+
+  /// Pastas, Processos e Clientes lado a lado (computador, site).
+  Widget _colunas(List<(Perfil, Pasta)> pastas, bool offline) {
+    Widget? botao(Key chave, IconData icone, String rotulo, VoidCallback f) =>
+        offline
+        ? null
+        : FilledButton.tonalIcon(
+            key: chave,
+            onPressed: f,
+            icon: Icon(icone, size: 18),
+            label: Text(rotulo),
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_varios) _filtroAdvogados(),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _coluna(
+                'Pastas',
+                null,
+                botao(
+                  const Key('salvas-nova-pasta'),
+                  Icons.create_new_folder_outlined,
+                  'Nova pasta',
+                  _novaPasta,
+                ),
+                _abaPastas(pastas, offline),
+              ),
+              const VerticalDivider(width: 1),
+              _coluna(
+                'Processos',
+                _processos?.length,
+                botao(
+                  const Key('salvas-novo-processo'),
+                  Icons.add,
+                  'Acompanhar processo',
+                  _novoProcesso,
+                ),
+                _abaProcessos(offline),
+              ),
+              const VerticalDivider(width: 1),
+              _coluna(
+                'Clientes',
+                _clientes?.length,
+                botao(
+                  const Key('salvas-novo-cliente'),
+                  Icons.person_add_alt_outlined,
+                  'Acompanhar cliente',
+                  _novoCliente,
+                ),
+                _abaClientes(offline),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _vazio(IconData icone, String titulo, String texto) => Padding(
     padding: const EdgeInsets.fromLTRB(24, 32, 24, 16),
@@ -671,7 +771,14 @@ class _SalvasPageState extends State<SalvasPage>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      _emColunas = c.maxWidth >= larguraSalvasColunas;
+      return _montar(context);
+    },
+  );
+
+  Widget _montar(BuildContext context) {
     final offline = context.watch<SessaoController>().offline;
     final pastas = _pastas;
     Widget corpo;
@@ -679,6 +786,8 @@ class _SalvasPageState extends State<SalvasPage>
       corpo = const Carregando();
     } else if (pastas == null) {
       corpo = EstadoErro(erro: _erro!, aoTentarDeNovo: recarregar);
+    } else if (_emColunas) {
+      corpo = _colunas(pastas, offline);
     } else {
       corpo = TabBarView(
         controller: _abas,
@@ -713,27 +822,29 @@ class _SalvasPageState extends State<SalvasPage>
       appBar: AppBar(
         title: const Text('Salvas'),
         actions: const [BotaoAjuda(falas: Ajudas.salvas)],
-        bottom: TabBar(
-          controller: _abas,
-          tabs: [
-            const Tab(key: Key('aba-pastas'), text: 'Pastas'),
-            Tab(
-              key: const Key('aba-processos'),
-              text: _processos == null || _processos!.isEmpty
-                  ? 'Processos'
-                  : 'Processos (${_processos!.length})',
-            ),
-            Tab(
-              key: const Key('aba-clientes'),
-              text: _clientes == null || _clientes!.isEmpty
-                  ? 'Clientes'
-                  : 'Clientes (${_clientes!.length})',
-            ),
-          ],
-        ),
+        bottom: _emColunas
+            ? null
+            : TabBar(
+                controller: _abas,
+                tabs: [
+                  const Tab(key: Key('aba-pastas'), text: 'Pastas'),
+                  Tab(
+                    key: const Key('aba-processos'),
+                    text: _processos == null || _processos!.isEmpty
+                        ? 'Processos'
+                        : 'Processos (${_processos!.length})',
+                  ),
+                  Tab(
+                    key: const Key('aba-clientes'),
+                    text: _clientes == null || _clientes!.isEmpty
+                        ? 'Clientes'
+                        : 'Clientes (${_clientes!.length})',
+                  ),
+                ],
+              ),
       ),
       body: corpo,
-      floatingActionButton: offline ? null : botao,
+      floatingActionButton: offline || _emColunas ? null : botao,
     );
   }
 }
