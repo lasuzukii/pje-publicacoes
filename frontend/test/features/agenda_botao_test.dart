@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pje_publicacoes/core/formatos.dart';
@@ -47,6 +48,40 @@ void main() {
     await tester.tap(find.byKey(const Key('calendario-prazo-fechar')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('calendario-prazo')), findsNothing);
+  });
+
+  testWidgets('passar o mouse num dia do calendário mostra o motivo', (
+    tester,
+  ) async {
+    await montarApp(tester);
+    await irPara(tester, 'Publicações');
+    final comPrazo = find.byWidgetPredicate(
+      (w) =>
+          w is PublicacaoCard &&
+          prazoDe(w.publicacao) != null &&
+          contagemDoPrazo(w.publicacao, prazoDe(w.publicacao)!) != null &&
+          !prazoDe(w.publicacao)!.editada,
+    );
+    expect(comPrazo, findsWidgets);
+    final pub = tester.widget<PublicacaoCard>(comPrazo.first).publicacao;
+    await tocarVisivel(tester, comPrazo.first);
+    await tocarVisivel(tester, find.byKey(const Key('detalhe-prazo-regra')));
+    final venc = contagemDoPrazo(pub, prazoDe(pub)!)!.vencimento;
+    final dia = find.byKey(Key('calendario-dia-${dataApi(venc)}'));
+    await tester.ensureVisible(dia);
+    await tester.pumpAndSettle();
+
+    final motivo = find.textContaining(RegExp(r'\(vencimento|: vencimento'));
+    expect(motivo, findsNothing);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(dia));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    // aparece sem tocar: nada escolhido na barra de baixo
+    expect(find.byKey(const Key('calendario-dia-escolhido')), findsNothing);
+    expect(motivo, findsOneWidget);
   });
 
   testWidgets(

@@ -418,8 +418,8 @@ class _CalendarioDoPrazoState extends State<CalendarioDoPrazo> {
                   children: [
                     if (podeMudar)
                       Text(
-                        'Toque num dia para ver o que ele é e, se quiser, '
-                        'definir como prazo.',
+                        'Passe o mouse ou toque num dia para ver o que ele '
+                        'é e, se quiser, definir como prazo.',
                         style: tema.textTheme.bodySmall?.copyWith(
                           color: c.onSurfaceVariant,
                         ),
@@ -809,15 +809,24 @@ class _Mes extends StatelessWidget {
       ),
     );
     if (antes) return conteudo;
+    final texto = descricao(data);
+    // Com mouse, o motivo do dia aparece ao passar por cima; o toque (no
+    // celular) continua mostrando o motivo na barra de baixo.
     return Semantics(
       button: true,
       selected: escolhido,
-      label: descricao(data),
+      label: texto,
       excludeSemantics: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: () => aoTocar(data),
-        child: conteudo,
+      child: Tooltip(
+        key: Key('calendario-dica-${dataApi(data)}'),
+        message: texto,
+        waitDuration: const Duration(milliseconds: 150),
+        excludeFromSemantics: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => aoTocar(data),
+          child: conteudo,
+        ),
       ),
     );
   }
