@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pje_publicacoes/data/models/acompanhamento.dart';
+import 'package:pje_publicacoes/data/models/perfil.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
 import 'package:pje_publicacoes/features/publicacoes/publicacao_detalhe_page.dart';
 import 'package:pje_publicacoes/features/salvas/lista_filtrada_page.dart';
@@ -238,4 +239,93 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Número do processo inválido'), findsOneWidget);
   });
+
+  testWidgets(
+    'dois advogados: padrão é o aberto; em Todos, um item com "e +1"',
+    (tester) async {
+      final repo = FakePjeRepository();
+      final carlos = await repo.criarPerfil(
+        const PerfilEntrada(nome: 'Carlos Pereira'),
+      );
+      const numero = '00012345620268260100';
+      final sessao = await montarApp(tester, repo: repo);
+      final aberto = sessao.perfil;
+      for (final id in {aberto.id, carlos.id}) {
+        await repo.acompanharProcesso(id, numero);
+        await repo.acompanharCliente(id, 'João da Silva');
+      }
+      await repo.acompanharProcesso(carlos.id, '00099995520268260100');
+    sessao.salvasAlteradas();
+      await irPara(tester, 'Salvas');
+
+      // Padrão: só o advogado aberto.
+      expect(find.text('Advogado: ${aberto.nome}'), findsWidgets);
+      await abrirAba(tester, 'aba-processos');
+      expect(find.byKey(const Key('processo-$numero')), findsOneWidget);
+      expect(
+        find.byKey(const Key('processo-00099995520268260100')),
+        findsNothing,
+      );
+
+      // Todos: cada processo uma vez só, com "Nome e +1".
+      await tester.tap(find.byKey(const Key('salvas-advogados')).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('salvas-advogado-todos')));
+      await tester.tap(find.byKey(const Key('salvas-advogados-ok')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('processo-$numero')), findsOneWidget);
+      expect(
+        find.byKey(const Key('processo-00099995520268260100')),
+        findsOneWidget,
+      );
+      final rotulo = find.byKey(const Key('processo-$numero-donos'));
+      expect(tester.widget<Text>(rotulo).data, '${aberto.nome} e +1');
+      expect(
+        find.byKey(const Key('processo-00099995520268260100-donos')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const Key('processo-00099995520268260100-donos')),
+            )
+            .data,
+        'Carlos Pereira',
+      );
+
+      // Tocar no "e +1" mostra a lista dos advogados.
+      await tester.tap(rotulo);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('${aberto.nome}\nCarlos Pereira'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+
+      // Clientes: um cartão só.
+      await abrirAba(tester, 'aba-clientes');
+      expect(find.text('João da Silva'), findsOneWidget);
+      expect(find.text('${aberto.nome} e +1'), findsOneWidget);
+
+      // Deixar de acompanhar pergunta de qual advogado.
+      await abrirAba(tester, 'aba-processos');
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('processo-$numero')),
+          matching: find.byTooltip('Opções do processo'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Deixar de acompanhar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('deixar-de-${carlos.id}')));
+      await tester.pumpAndSettle();
+      expect(
+        (await repo.listarProcessos(carlos.id)).map((x) => x.numeroProcesso),
+        isNot(contains(numero)),
+      );
+      expect(
+        (await repo.listarProcessos(aberto.id)).map((x) => x.numeroProcesso),
+        contains(numero),
+      );
+      expect(tester.widget<Text>(rotulo).data, aberto.nome);
+    },
+  );
 }

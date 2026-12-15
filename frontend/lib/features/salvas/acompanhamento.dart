@@ -5,6 +5,7 @@ import '../../core/erros.dart';
 import '../../core/formatos.dart';
 import '../../data/models/acompanhamento.dart';
 import '../../data/models/filtros.dart';
+import '../../data/models/perfil.dart';
 import '../../shared/widgets/estados.dart';
 import '../sessao/sessao_controller.dart';
 import 'lista_filtrada_page.dart';
@@ -168,3 +169,107 @@ void abrirCliente(BuildContext context, int perfilId, ClienteAcompanhado c) =>
         ),
       ),
     );
+
+/// Um processo (ou cliente) em Salvas, com todos os advogados mostrados que o
+/// acompanham. `item` é o do advogado aberto na sessão, se ele acompanha;
+/// senão, o do primeiro.
+class AcompanhadoPorAdvogados<T> {
+  const AcompanhadoPorAdvogados(this.item, this.porAdvogado);
+
+  final T item;
+
+  /// Cada advogado com o seu registro (no cliente, cada um tem o seu `id`).
+  final List<(Perfil, T)> porAdvogado;
+
+  Perfil get dono => porAdvogado.first.$1;
+  List<Perfil> get donos => [for (final (p, _) in porAdvogado) p];
+
+  /// O registro deste advogado.
+  T de(Perfil p) => porAdvogado.firstWhere((x) => x.$1.id == p.id).$2;
+
+  /// "Maria Souza" ou "Maria Souza e +2".
+  String get rotuloDonos => porAdvogado.length == 1
+      ? dono.nome
+      : '${dono.nome} e +${porAdvogado.length - 1}';
+}
+
+List<AcompanhadoPorAdvogados<T>> _agrupar<T>(
+  List<(Perfil, T)> itens,
+  String Function(T) chave,
+  int aberto,
+) {
+  final grupos = <String, List<(Perfil, T)>>{};
+  for (final x in itens) {
+    final g = grupos.putIfAbsent(chave(x.$2), () => []);
+    if (!g.any((y) => y.$1.id == x.$1.id)) g.add(x);
+  }
+  final r = <AcompanhadoPorAdvogados<T>>[];
+  for (final g in grupos.values) {
+    final i = g.indexWhere((x) => x.$1.id == aberto);
+    if (i > 0) g.insert(0, g.removeAt(i));
+    r.add(AcompanhadoPorAdvogados(g.first.$2, g));
+  }
+  return r;
+}
+
+/// Um item por processo, mais recente primeiro (como o servidor ordena).
+List<AcompanhadoPorAdvogados<ProcessoAcompanhado>> agruparProcessos(
+  List<(Perfil, ProcessoAcompanhado)> itens, {
+  required int aberto,
+}) {
+  final r = _agrupar(itens, (x) => x.numeroProcesso, aberto);
+  if ({for (final (p, _) in itens) p.id}.length > 1) {
+    final sem = DateTime(0);
+    r.sort(
+      (a, b) => (b.item.ultimaData ?? sem).compareTo(a.item.ultimaData ?? sem),
+    );
+  }
+  return r;
+}
+
+/// Um item por cliente (mesmo nome, sem acento nem maiúsculas), em ordem
+/// alfabética. O cartão junta os processos que cada advogado achou.
+List<AcompanhadoPorAdvogados<ClienteAcompanhado>> agruparClientes(
+  List<(Perfil, ClienteAcompanhado)> itens, {
+  required int aberto,
+}) {
+  final r = [
+    for (final g in _agrupar(
+      itens,
+      (x) => ClienteAcompanhado.normalizarNome(x.nome),
+      aberto,
+    ))
+      AcompanhadoPorAdvogados(_juntarProcessos(g), g.porAdvogado),
+  ];
+  if ({for (final (p, _) in itens) p.id}.length > 1) {
+    r.sort(
+      (a, b) =>
+          ClienteAcompanhado.normalizarNome(a.item.nome)
+              .compareTo(ClienteAcompanhado.normalizarNome(b.item.nome)),
+    );
+  }
+  return r;
+}
+
+ClienteAcompanhado _juntarProcessos(
+  AcompanhadoPorAdvogados<ClienteAcompanhado> g,
+) {
+  final c = g.item;
+  if (g.porAdvogado.length < 2) return c;
+  final numeros = {for (final x in c.processos) x.numeroProcesso};
+  final mais = [
+    for (final (_, outro) in g.porAdvogado.skip(1))
+      for (final x in outro.processos)
+        if (numeros.add(x.numeroProcesso)) x,
+  ];
+  if (mais.isEmpty) return c;
+  return ClienteAcompanhado(
+    id: c.id,
+    nome: c.nome,
+    processos: [...c.processos, ...mais],
+    total: [for (final (_, x) in g.porAdvogado) x.total]
+        .reduce((a, b) => a > b ? a : b),
+    ultimaData: c.ultimaData,
+    criadoEm: c.criadoEm,
+  );
+}

@@ -39,9 +39,10 @@ class _SalvasPageState extends State<SalvasPage>
       if (mounted) setState(() {}); // o botão flutuante muda com a aba
     });
 
-  /// Processos e clientes acompanhados de cada advogado mostrado.
-  List<(Perfil, ProcessoAcompanhado)>? _processos;
-  List<(Perfil, ClienteAcompanhado)>? _clientes;
+  /// Processos e clientes acompanhados dos advogados mostrados, um item por
+  /// processo (ou cliente) mesmo quando mais de um advogado acompanha.
+  List<AcompanhadoPorAdvogados<ProcessoAcompanhado>>? _processos;
+  List<AcompanhadoPorAdvogados<ClienteAcompanhado>>? _clientes;
 
   @override
   void dispose() {
@@ -52,8 +53,10 @@ class _SalvasPageState extends State<SalvasPage>
   /// Pastas dos advogados escolhidos (cada pasta é de um advogado).
   List<(Perfil, Pasta)>? _pastas;
 
-  /// Advogados escolhidos no filtro (vazio = todos os da conta).
-  Set<int> _advogados = {};
+  /// Advogados escolhidos no filtro (vazio = todos os da conta). Enquanto a
+  /// pessoa não escolhe, mostra só o advogado aberto na sessão.
+  Set<int>? _escolhidos;
+  Set<int> get _advogados => _escolhidos ?? {_sessao.perfil.id};
 
   List<Perfil> get _meus => _sessao.perfisMonitorados;
   bool get _varios => _meus.length > 1;
@@ -63,6 +66,9 @@ class _SalvasPageState extends State<SalvasPage>
     for (final p in _varios ? _meus : [_sessao.perfil])
       if (_advogados.isEmpty || _advogados.contains(p.id)) p,
   ];
+
+  /// Mais de um advogado na tela: cada item diz de quem é.
+  bool get _variosNaTela => _mostrados.length > 1;
 
   FiltroPublicacoes _comAdvogados(FiltroPublicacoes f) =>
       _varios ? f.copyWith(todosMeus: true, advogados: _advogados) : f;
@@ -105,14 +111,14 @@ class _SalvasPageState extends State<SalvasPage>
         _comAdvogados(const FiltroPublicacoes(semPasta: true)),
         itensPorPagina: 1,
       );
-      final processos = <(Perfil, ProcessoAcompanhado)>[
+      final processos = agruparProcessos([
         for (final p in _mostrados)
           for (final x in await s.repo.listarProcessos(p.id)) (p, x),
-      ];
-      final clientes = <(Perfil, ClienteAcompanhado)>[
+      ], aberto: id);
+      final clientes = agruparClientes([
         for (final p in _mostrados)
           for (final x in await s.repo.listarClientes(p.id)) (p, x),
-      ];
+      ], aberto: id);
       if (!mounted) return;
       setState(() {
         _processos = processos;
@@ -327,7 +333,7 @@ class _SalvasPageState extends State<SalvasPage>
     );
     if (ok != true || !mounted) return;
     setState(() {
-      _advogados = escolhidos;
+      _escolhidos = escolhidos;
       _pastas = null;
     });
     await recarregar();
@@ -342,6 +348,32 @@ class _SalvasPageState extends State<SalvasPage>
     return nomes.length == 1
         ? 'Advogado: ${nomes.first}'
         : 'Advogados: ${nomes.length} escolhidos';
+  }
+
+  /// De quais advogados deixar de acompanhar: com um só, ele mesmo; com
+  /// vários, pergunta (um deles ou todos). Vazio = cancelou.
+  Future<List<Perfil>> _deQuaisAdvogados(List<Perfil> donos) async {
+    if (donos.length < 2) return donos;
+    final r = await showDialog<List<Perfil>>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Deixar de acompanhar para'),
+        children: [
+          for (final d in donos)
+            SimpleDialogOption(
+              key: ValueKey('deixar-de-${d.id}'),
+              onPressed: () => Navigator.pop(ctx, [d]),
+              child: Text(d.nome),
+            ),
+          SimpleDialogOption(
+            key: const Key('deixar-de-todos'),
+            onPressed: () => Navigator.pop(ctx, donos),
+            child: Text('Todos os ${donos.length}'),
+          ),
+        ],
+      ),
+    );
+    return r ?? const [];
   }
 
   Future<void> _novoProcesso() async {
@@ -552,7 +584,7 @@ class _SalvasPageState extends State<SalvasPage>
             subtitle: Text(
               [
                 plural(x.total, 'publicação', 'publicações'),
-                if (_varios) dono.nome,
+                if (_variosNaTela) dono.nome,
               ].join(' · '),
             ),
             onTap: () => _abrir(
@@ -605,46 +637,62 @@ class _SalvasPageState extends State<SalvasPage>
               'processo, ou use o botão abaixo. Eu junto aqui tudo o que '
               'sair no Diário daquele processo.',
         ),
-      for (final (dono, x) in lista)
+      for (final g in lista)
         ListTile(
-          key: ValueKey('processo-${x.numeroProcesso}'),
+          key: ValueKey('processo-${g.item.numeroProcesso}'),
           leading: const Icon(Icons.account_tree_outlined),
           isThreeLine: true,
           title: Text(
-            x.processo,
+            g.item.processo,
             style: const TextStyle(
               fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
-          subtitle: Text(
-            [
-              if (_linhaProcesso(x).isNotEmpty) _linhaProcesso(x),
-              if (x.partes.isNotEmpty) x.partes.take(3).join(', '),
-              [_contagem(x), if (_varios) dono.nome].join(' · '),
-            ].join('\n'),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                [
+                  if (_linhaProcesso(g.item).isNotEmpty) _linhaProcesso(g.item),
+                  if (g.item.partes.isNotEmpty)
+                    g.item.partes.take(3).join(', '),
+                  _contagem(g.item),
+                ].join('\n'),
+              ),
+              if (_variosNaTela)
+                _Donos(g, chave: 'processo-${g.item.numeroProcesso}-donos'),
+            ],
           ),
-          onTap: () => abrirProcesso(context, dono.id, x),
+          onTap: () => abrirProcesso(context, g.dono.id, g.item),
           trailing: PopupMenuButton<String>(
             tooltip: 'Opções do processo',
             onSelected: (v) async {
               if (v == 'copiar') {
-                await Clipboard.setData(ClipboardData(text: x.processo));
+                await Clipboard.setData(ClipboardData(text: g.item.processo));
                 if (mounted) {
                   mostrarAviso(context, 'Número do processo copiado, chefe.');
                 }
               } else if (v == 'zip') {
                 await baixarZip(
                   context,
-                  'Processo ${x.processo}',
-                  FiltroPublicacoes(processo: x.numeroProcesso),
-                  perfilId: dono.id,
+                  'Processo ${g.item.processo}',
+                  FiltroPublicacoes(processo: g.item.numeroProcesso),
+                  perfilId: g.dono.id,
                 );
-              } else if (await deixarDeAcompanharProcesso(
-                context,
-                dono.id,
-                x.numeroProcesso,
-              )) {
-                recarregar();
+              } else {
+                final donos = await _deQuaisAdvogados(g.donos);
+                var mudou = false;
+                for (final d in donos) {
+                  if (!mounted) break;
+                  if (await deixarDeAcompanharProcesso(
+                    context,
+                    d.id,
+                    g.item.numeroProcesso,
+                  )) {
+                    mudou = true;
+                  }
+                }
+                if (mudou) recarregar();
               }
             },
             itemBuilder: (_) => [
@@ -670,7 +718,6 @@ class _SalvasPageState extends State<SalvasPage>
 
   Widget _abaClientes(bool offline) {
     final lista = _clientes ?? const [];
-    final tema = Theme.of(context);
     return _aba(chave: const Key('salvas-aba-clientes'), [
       if (lista.isEmpty)
         _vazio(
@@ -680,95 +727,115 @@ class _SalvasPageState extends State<SalvasPage>
               'nome, ou use o botão abaixo. Eu junto aqui todos os processos '
               'em que ele aparece.',
         ),
-      for (final (dono, c) in lista)
-        Card(
-          key: ValueKey('cliente-${c.id}'),
-          elevation: 0,
-          margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: tema.colorScheme.outlineVariant),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: ExpansionTile(
-            leading: const Icon(Icons.person_outline),
-            title: Text(c.nome),
-            subtitle: Text(
+      for (final g in lista) _cartaoCliente(g, offline),
+    ]);
+  }
+
+  Widget _cartaoCliente(
+    AcompanhadoPorAdvogados<ClienteAcompanhado> g,
+    bool offline,
+  ) {
+    final tema = Theme.of(context);
+    final dono = g.dono;
+    final c = g.item;
+    return Card(
+      key: ValueKey('cliente-${c.id}'),
+      elevation: 0,
+      margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: tema.colorScheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        leading: const Icon(Icons.person_outline),
+        title: Text(c.nome),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
               [
                 plural(c.processos.length, 'processo', 'processos'),
                 plural(c.total, 'publicação', 'publicações'),
-                if (_varios) dono.nome,
               ].join(' · '),
             ),
-            shape: const Border(),
-            collapsedShape: const Border(),
-            children: [
-              ListTile(
-                key: ValueKey('cliente-${c.id}-todas'),
-                dense: true,
-                leading: const Icon(Icons.list_alt_outlined),
-                title: const Text('Todas as publicações do cliente'),
-                trailing: Text('${c.total}'),
-                onTap: () => abrirCliente(context, dono.id, c),
-              ),
-              for (final x in c.processos)
-                ListTile(
-                  key: ValueKey('cliente-${c.id}-${x.numeroProcesso}'),
-                  dense: true,
-                  leading: const Icon(Icons.account_tree_outlined),
-                  title: Text(x.processo),
-                  subtitle: Text(
-                    [
-                      if (_linhaProcesso(x).isNotEmpty) _linhaProcesso(x),
-                      _contagem(x),
-                    ].join('\n'),
-                  ),
-                  onTap: () => abrirProcesso(context, dono.id, x),
-                  trailing: x.acompanhado
-                      ? const Tooltip(
-                          message: 'Já está em Processos',
-                          child: Icon(Icons.visibility),
-                        )
-                      : IconButton(
-                          tooltip: 'Acompanhar processo',
-                          icon: const Icon(Icons.visibility_outlined),
-                          onPressed: offline
-                              ? null
-                              : () async {
-                                  if (await acompanharProcesso(
-                                        context,
-                                        dono.id,
-                                        x.numeroProcesso,
-                                      ) !=
-                                      null) {
-                                    recarregar();
-                                  }
-                                },
-                        ),
-                ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  key: ValueKey('cliente-${c.id}-deixar'),
-                  onPressed: offline
-                      ? null
-                      : () async {
-                          if (await deixarDeAcompanharCliente(
-                            context,
-                            dono.id,
-                            c,
-                          )) {
-                            recarregar();
-                          }
-                        },
-                  icon: const Icon(Icons.person_remove_outlined, size: 18),
-                  label: const Text('Deixar de acompanhar'),
-                ),
-              ),
-            ],
-          ),
+            if (_variosNaTela) _Donos(g, chave: 'cliente-${c.id}-donos'),
+          ],
         ),
-    ]);
+        shape: const Border(),
+        collapsedShape: const Border(),
+        children: [
+          ListTile(
+            key: ValueKey('cliente-${c.id}-todas'),
+            dense: true,
+            leading: const Icon(Icons.list_alt_outlined),
+            title: const Text('Todas as publicações do cliente'),
+            trailing: Text('${c.total}'),
+            onTap: () => abrirCliente(context, dono.id, c),
+          ),
+          for (final x in c.processos)
+            ListTile(
+              key: ValueKey('cliente-${c.id}-${x.numeroProcesso}'),
+              dense: true,
+              leading: const Icon(Icons.account_tree_outlined),
+              title: Text(x.processo),
+              subtitle: Text(
+                [
+                  if (_linhaProcesso(x).isNotEmpty) _linhaProcesso(x),
+                  _contagem(x),
+                ].join('\n'),
+              ),
+              onTap: () => abrirProcesso(context, dono.id, x),
+              trailing: x.acompanhado
+                  ? const Tooltip(
+                      message: 'Já está em Processos',
+                      child: Icon(Icons.visibility),
+                    )
+                  : IconButton(
+                      tooltip: 'Acompanhar processo',
+                      icon: const Icon(Icons.visibility_outlined),
+                      onPressed: offline
+                          ? null
+                          : () async {
+                              if (await acompanharProcesso(
+                                    context,
+                                    dono.id,
+                                    x.numeroProcesso,
+                                  ) !=
+                                  null) {
+                                recarregar();
+                              }
+                            },
+                    ),
+            ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              key: ValueKey('cliente-${c.id}-deixar'),
+              onPressed: offline
+                  ? null
+                  : () async {
+                      final donos = await _deQuaisAdvogados(g.donos);
+                      var mudou = false;
+                      for (final d in donos) {
+                        if (!mounted) break;
+                        if (await deixarDeAcompanharCliente(
+                          context,
+                          d.id,
+                          g.de(d),
+                        )) {
+                          mudou = true;
+                        }
+                      }
+                      if (mudou) recarregar();
+                    },
+              icon: const Icon(Icons.person_remove_outlined, size: 18),
+              label: const Text('Deixar de acompanhar'),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -847,6 +914,51 @@ class _SalvasPageState extends State<SalvasPage>
       ),
       body: corpo,
       floatingActionButton: offline || _emColunas ? null : botao,
+    );
+  }
+}
+
+/// "Maria Souza e +1": de quem é o processo (ou cliente). Ao passar o mouse,
+/// ou tocar no celular, a lista de todos os advogados, um por linha.
+class _Donos extends StatelessWidget {
+  const _Donos(this.grupo, {required this.chave});
+
+  final AcompanhadoPorAdvogados<Object> grupo;
+  final String chave;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final texto = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.person_outline, size: 14, color: tema.colorScheme.primary),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            grupo.rotuloDonos,
+            key: Key(chave),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: tema.textTheme.labelMedium?.copyWith(
+              color: tema.colorScheme.primary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: grupo.donos.length < 2
+          ? texto
+          : Tooltip(
+              message: [for (final d in grupo.donos) d.nome].join('\n'),
+              triggerMode: TooltipTriggerMode.tap,
+              waitDuration: const Duration(milliseconds: 250),
+              showDuration: const Duration(seconds: 4),
+              child: texto,
+            ),
     );
   }
 }

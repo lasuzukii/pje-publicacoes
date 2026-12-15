@@ -686,6 +686,10 @@ Com eles, `escritorio`, `advogados` e `todos_meus` são ignorados; os outros fil
 - Salvas > Clientes: cartão que abre com "Todas as publicações do cliente" e os processos dele (com "Acompanhar
   processo" em cada um); "Deixar de acompanhar". Botão "Acompanhar cliente".
 - Sem internet: as listas guardadas aparecem; acompanhar e deixar de acompanhar precisam de internet.
+- Vários advogados na conta: Salvas abre só com o advogado aberto na sessão ("Advogado: Nome"); o filtro troca para
+  outros ou "Todos". Com mais de um advogado na tela, cada processo (pelo número) e cada cliente (pelo nome, sem acento
+  nem maiúsculas) aparece uma vez só, com "Nome e +N" (o aberto primeiro); passar o mouse ou tocar mostra todos, um por
+  linha. "Deixar de acompanhar" pergunta de qual advogado (ou de todos). Tudo no app: o contrato não muda.
 
 ## v1.8: contagem do prazo por tipo de processo
 
