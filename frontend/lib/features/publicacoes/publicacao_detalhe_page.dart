@@ -842,17 +842,24 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                               ],
                             ),
                           ),
-                          if (_acompanhandoProcesso)
-                            IconButton(
-                              key: const Key('detalhe-abrir-processo'),
-                              tooltip: 'Ver publicações deste processo',
-                              icon: const Icon(Icons.account_tree_outlined),
-                              onPressed: _abrirProcesso,
-                            ),
-                          IconButton(
-                            tooltip: 'Copiar nº do processo',
-                            icon: const Icon(Icons.copy),
-                            onPressed: _copiarProcesso,
+                          // Copiar em cima; embaixo, abrir o processo
+                          // acompanhado (mesmo ícone da aba Salvas).
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Copiar nº do processo',
+                                icon: const Icon(Icons.copy),
+                                onPressed: _copiarProcesso,
+                              ),
+                              if (_acompanhandoProcesso)
+                                IconButton(
+                                  key: const Key('detalhe-abrir-processo'),
+                                  tooltip: 'Ver publicações deste processo',
+                                  icon: const Icon(Icons.bookmarks_outlined),
+                                  onPressed: _abrirProcesso,
+                                ),
+                            ],
                           ),
                         ],
                       ),
