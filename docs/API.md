@@ -222,7 +222,7 @@ Regra comum ao app (`frontend/lib/core/prazos.dart`) e ao servidor (contagem do 
 | DELETE | `/api/perfis/{id}/pastas/{pasta_id}` | — (as publicações continuam salvas) | `204` |
 | POST | `/api/perfis/{id}/publicacoes/marcar-todas-lidas` | `data` opcional | `{ "atualizadas": n }` |
 | GET | `/api/perfis/{id}/resumo` | `data` (padrão hoje no fuso do servidor) ou `ultimas_24h=true` (v1.3.1, só sem `data`) | `Resumo` (com `ultimas_24h=true`: as publicações com data de ontem ou hoje, ou encontradas nas últimas 24 h com data dos últimos 7 dias; vem `"ultimas_24h": true`) |
-| POST | `/api/perfis/{id}/resumo/enviar` | `data` opcional | `Resumo` |
+| POST | `/api/perfis/{id}/resumo/enviar` | `data` opcional; ou `desde_aviso=true` (só sem `data`, + `todos_meus=true` opcional) | `Resumo` (com `desde_aviso=true`: só o que foi encontrado desde o último aviso diário até agora, a mesma janela do Atualizar; é uma cópia avulsa e não conta como aviso diário; vem `"desde_aviso": true` e `ultimo_aviso`) |
 | POST | `/api/email/teste` | `para` (e-mail) | `{ "enviado": true, "para": "..." }` |
 | GET | `/api/busca` | `perfil_id`, `nome`, `oab`, `uf`, `parte`, `processo`, `tribunal`, `inicio`, `fim`, `texto`, `pagina` | `Pagina` |
 

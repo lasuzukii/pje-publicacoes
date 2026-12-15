@@ -152,12 +152,19 @@ def resumo(perfil_id: int, data: date | None = None, ultimas_24h: bool = False, 
 
 
 @router.post("/{perfil_id}/resumo/enviar")
-def enviar_resumo(perfil_id: int, data: date | None = None, conn=Depends(get_conn), estado=Depends(get_estado)):
+def enviar_resumo(perfil_id: int, data: date | None = None, desde_aviso: bool = False, todos_meus: bool = False,
+                  conn=Depends(get_conn), estado=Depends(get_estado), ator: Ator = Depends(ator_atual)):
     perfil = perfil_ou_404(conn, perfil_id)
     if not estado.config.smtp_ativo:
         raise invalido("O envio de e-mail não está configurado no servidor.")
     if not perfil["email"]:
         raise invalido("Cadastre um e-mail no perfil.")
+    if desde_aviso and data is None:  # tela de novidades: só o que chegou desde o último aviso diário
+        ids = repo.ids_dos_meus_perfis(conn, ator.usuario, perfil_id) if todos_meus else [perfil_id]
+        try:
+            return resumo_srv.enviar_desde_aviso(conn, estado.config, estado.relogio, perfil, ids, estado.enviador)
+        except EmailErro as e:
+            raise erro(502, "email_falhou", str(e)) from e
     r = resumo_srv.gerar_resumo(conn, estado.relogio, perfil_id, data or estado.relogio.hoje())
     try:
         perfil_envio = {**perfil, "receber_email": True}

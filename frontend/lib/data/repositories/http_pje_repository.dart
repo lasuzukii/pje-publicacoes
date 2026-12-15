@@ -317,12 +317,19 @@ class HttpPjeRepository implements PjeRepository {
       );
 
   @override
-  Future<Resumo> enviarResumo(int perfilId, {DateTime? data}) async =>
-      Resumo.fromJson(
+  Future<Resumo> enviarResumo(
+    int perfilId, {
+    DateTime? data,
+    bool todosMeus = false,
+  }) async => Resumo.fromJson(
         _mapa(
           await _api.post(
             '/perfis/$perfilId/resumo/enviar',
-            parametros: {'data': data},
+            parametros: {
+              'data': data,
+              if (data == null) 'desde_aviso': true,
+              if (data == null && todosMeus) 'todos_meus': true,
+            },
             tempoLimite: _tempoLongo,
           ),
         ),
