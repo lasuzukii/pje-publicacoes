@@ -22,4 +22,29 @@ void main() {
     expect(botao, findsOneWidget);
     expect(find.text('Adicionar ao Google Agenda'), findsOneWidget);
   });
+
+  testWidgets('"Como contei" abre o calendário da contagem por cima', (
+    tester,
+  ) async {
+    await montarApp(tester);
+    await irPara(tester, 'Publicações');
+    final comPrazo = find.byWidgetPredicate(
+      (w) =>
+          w is PublicacaoCard &&
+          prazoDe(w.publicacao) != null &&
+          contagemDoPrazo(w.publicacao, prazoDe(w.publicacao)!) != null &&
+          !prazoDe(w.publicacao)!.editada,
+    );
+    expect(comPrazo, findsWidgets);
+    await tocarVisivel(tester, comPrazo.first);
+    final comoContei = find.byKey(const Key('detalhe-prazo-regra'));
+    expect(comoContei, findsOneWidget);
+    await tocarVisivel(tester, comoContei);
+    expect(find.byKey(const Key('calendario-prazo')), findsOneWidget);
+    expect(find.text('Como contei'), findsOneWidget);
+    expect(find.textContaining('Vence em'), findsWidgets);
+    await tester.tap(find.byKey(const Key('calendario-prazo-fechar')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('calendario-prazo')), findsNothing);
+  });
 }

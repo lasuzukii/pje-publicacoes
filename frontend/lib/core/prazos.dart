@@ -157,6 +157,29 @@ PrazoPublicacao? estimarPrazo(
   );
 }
 
+/// Contagem dia a dia do prazo [pr] da publicação (para o calendário "Como
+/// contei"). Null em audiência ou quando o rótulo não diz quantos dias.
+ContagemPrazo? contagemDoPrazo(Publicacao p, PrazoPublicacao pr) {
+  if (pr.audiencia) return null;
+  final m = RegExp(r'(\d+) (dias?|horas?)( úteis| corridos)?')
+      .firstMatch(pr.rotulo);
+  if (m == null) return null;
+  final unidade = m.group(2)!.startsWith('hora')
+      ? 'horas'
+      : switch (m.group(3)) {
+          ' úteis' => 'uteis',
+          ' corridos' => 'corridos',
+          _ => '',
+        };
+  return estimarData(
+    p.dataDisponibilizacao,
+    int.parse(m.group(1)!),
+    unidade,
+    p,
+    p.texto,
+  ).contagem;
+}
+
 /// Data final pela regra cível (CPC), ou pela do processo com [pub].
 DateTime dataFinalEstimada(
   DateTime disponibilizacao,
