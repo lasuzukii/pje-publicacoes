@@ -1,6 +1,8 @@
 import '../data/models/publicacao.dart';
+import 'acao_prazo.dart';
 import 'constantes.dart';
 import 'formatos.dart';
+import 'prazo_para.dart';
 
 /// Link "Adicionar ao Google Agenda" (modelo de evento do Google Agenda).
 ///
@@ -41,18 +43,33 @@ Uri linkGoogleAgenda(Publicacao p, PrazoPublicacao pr) {
   });
 }
 
-/// "Prazo (15 dias úteis) · 0001234-56.2026.8.26.0100"
-/// "Audiência · 0001234-56.2026.8.26.0100"
+/// Título: a ação que o texto manda fazer e quem deve fazer, com o processo.
+///
+/// "Contestar – Réu Banco Exemplo S.A. (proc. 0001234-56.2026.8.26.0100)"
+/// "Audiência – as partes (proc. 0001234-56.2026.8.26.0100)"
+///
+/// A ação sai de [acaoDoAto] e quem deve agir do mesmo "Para quem é" do
+/// detalhe ([paraQuemEhOPrazo]). Sem ação no texto, fica "Prazo de 15 dias
+/// úteis"; sem saber quem, fica só a ação.
 String tituloEventoAgenda(Publicacao p, PrazoPublicacao pr) {
   final String oQue;
   if (pr.audiencia) {
     oQue = 'Audiência';
   } else {
+    final acao = acaoDoAto(p);
     final dias = pr.rotulo.replaceFirst(RegExp(r'^Prazo:\s*'), '').trim();
-    oQue = dias.isEmpty ? 'Fim do prazo' : 'Fim do prazo ($dias)';
+    oQue = acao.isNotEmpty
+        ? acao
+        : dias.isEmpty
+        ? 'Prazo'
+        : 'Prazo de $dias';
   }
+  final quem = quemNoTitulo(paraQuemEhOPrazo(p, const []));
   final processo = p.processo.trim();
-  return processo.isEmpty ? oQue : '$oQue · $processo';
+  return [
+    quem.isEmpty ? oQue : '$oQue – $quem',
+    if (processo.isNotEmpty) '(proc. $processo)',
+  ].join(' ');
 }
 
 /// Texto do evento: processo, tipo, partes, tribunal e o aviso de conferir.
@@ -63,6 +80,14 @@ String detalhesEventoAgenda(Publicacao p, PrazoPublicacao pr) {
     if (p.titulo.isNotEmpty) 'Tipo: ${p.titulo}',
     pr.rotulo,
   ];
+
+  // Quem deve agir e de onde o app tirou isso (o título é uma leitura do
+  // texto: o advogado confere aqui).
+  final para = paraQuemEhOPrazo(p, const []);
+  if (para.partes.isNotEmpty) {
+    if (!para.indefinido) linhas.add('Quem deve agir: ${para.todas}');
+    linhas.add(para.explicacao);
+  }
 
   final partes = [
     for (final d in p.destinatarios.take(6))

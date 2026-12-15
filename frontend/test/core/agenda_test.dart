@@ -37,7 +37,7 @@ void main() {
     expect(q['dates'], '20270125/20270126');
     expect(
       q['text'],
-      'Fim do prazo (15 dias úteis) · 0001234-56.2026.8.26.0114',
+      'Prazo de 15 dias úteis (proc. 0001234-56.2026.8.26.0114)',
     );
     expect(q['location'], '2ª Vara Cível de Campinas');
     expect(q.containsKey('ctz'), isFalse);
@@ -75,7 +75,7 @@ void main() {
       estimada: false,
     );
     final q = linkGoogleAgenda(pub, pr).queryParameters;
-    expect(q['text'], 'Audiência · 0001234-56.2026.8.26.0114');
+    expect(q['text'], 'Audiência (proc. 0001234-56.2026.8.26.0114)');
     expect(q['dates'], '20270120T143000/20270120T153000');
     expect(q['ctz'], 'America/Sao_Paulo');
     expect(q['details'], isNot(contains('estimada')));
@@ -101,7 +101,7 @@ void main() {
       data: DateTime(2027, 1, 18),
     );
     final q = linkGoogleAgenda(p, pr).queryParameters;
-    expect(q['text'], 'Fim do prazo (10 dias)');
+    expect(q['text'], 'Prazo de 10 dias');
     expect(q['details'], isNot(contains('Partes:')));
     expect(q.containsKey('location'), isFalse);
   });
