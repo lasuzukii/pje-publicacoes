@@ -6,7 +6,8 @@ abstract final class Ajudas {
     'Aqui fica o que saiu nas últimas 24h, chefe: tudo do Diário com o seu '
         'nome ou a sua OAB.',
     'Eu leio o Diário sozinho quando você abre o app ou volta para ele. Se '
-        'quiser, arraste a lista para baixo ou recarregue a página.',
+        'quiser, toque em Atualizar: leio tudo o que saiu desde o último '
+        'aviso até agora e mostro a hora da leitura.',
     'Toque numa publicação para ler tudo. Para marcar várias e fazer ZIP, PDF, '
         'pôr em pasta ou compartilhar, toque no botão Selecionar no topo (ou '
         'segure o dedo numa publicação, no celular).',

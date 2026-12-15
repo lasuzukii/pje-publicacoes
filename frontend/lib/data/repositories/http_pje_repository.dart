@@ -67,16 +67,19 @@ class HttpPjeRepository implements PjeRepository {
   Future<void> excluirPerfil(int id) => _api.delete('/perfis/$id');
 
   @override
-  Future<Sincronizacao> sincronizar(int perfilId, {int dias = 30}) async =>
-      Sincronizacao.fromJson(
-        _mapa(
-          await _api.post(
-            '/perfis/$perfilId/sincronizar',
-            parametros: {'dias': dias},
-            tempoLimite: _tempoLongo,
-          ),
-        ),
-      );
+  Future<Sincronizacao> sincronizar(
+    int perfilId, {
+    int dias = 30,
+    bool desdeAviso = false,
+  }) async => Sincronizacao.fromJson(
+    _mapa(
+      await _api.post(
+        '/perfis/$perfilId/sincronizar',
+        parametros: {'dias': dias, if (desdeAviso) 'desde_aviso': true},
+        tempoLimite: _tempoLongo,
+      ),
+    ),
+  );
 
   @override
   Future<Pagina> listarPublicacoes(

@@ -385,8 +385,12 @@ class CachePjeRepository extends ChangeNotifier
   }, precisaInternet: true);
 
   @override
-  Future<Sincronizacao> sincronizar(int perfilId, {int dias = 30}) => _executar(
-    () => _remoto.sincronizar(perfilId, dias: dias),
+  Future<Sincronizacao> sincronizar(
+    int perfilId, {
+    int dias = 30,
+    bool desdeAviso = false,
+  }) => _executar(
+    () => _remoto.sincronizar(perfilId, dias: dias, desdeAviso: desdeAviso),
     precisaInternet: true,
   );
 

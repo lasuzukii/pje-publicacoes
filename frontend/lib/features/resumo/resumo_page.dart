@@ -87,19 +87,35 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
     super.dispose();
   }
 
-  /// Arrastar para baixo: lê o Diário de novo (sem internet, só recarrega).
-  /// Em outro dia, só recarrega aquele dia.
+  /// Botão "Atualizar" ou arrastar para baixo: lê o Diário desde o último
+  /// aviso diário até agora (sem internet, só recarrega). Em outro dia, só
+  /// recarrega aquele dia.
   Future<void> _atualizar() =>
       _sessao.offline || _data != null ? recarregar() : _sincronizar();
 
+  bool _lendoDiario = false;
+
   Future<void> _sincronizar() async {
+    if (_lendoDiario) return;
     final sessao = _sessao;
+    // "Todos": lê o Diário de cada advogado
+    final perfis = sessao.todosOsAdvogados
+        ? [for (final p in sessao.perfisMonitorados) p.id]
+        : [sessao.perfil.id];
+    setState(() => _lendoDiario = true);
     try {
-      final s = await sessao.repo.sincronizar(sessao.perfil.id, dias: 7);
-      if (mounted) mostrarAviso(context, s.descricao);
+      var novas = 0;
+      for (final id in perfis) {
+        novas += (await sessao.repo.sincronizar(id, desdeAviso: true)).novas;
+      }
+      if (mounted) {
+        mostrarAviso(context, Sincronizacao(novas: novas).descricao);
+      }
       await sessao.dadosAlterados();
     } on ApiException catch (e) {
       if (mounted) mostrarAviso(context, e.mensagem, erro: true);
+    } finally {
+      if (mounted) setState(() => _lendoDiario = false);
     }
   }
 
@@ -284,6 +300,8 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
               resumo: r,
               outroDia: _data != null,
               aoEscolherDia: _escolherDia,
+              lendoDiario: _lendoDiario,
+              aoAtualizar: _sessao.offline ? null : _sincronizar,
               aoVoltarParaHoje: () {
                 _data = null;
                 recarregar();
@@ -354,12 +372,18 @@ class _Cabecalho extends StatelessWidget {
     required this.outroDia,
     required this.aoEscolherDia,
     required this.aoVoltarParaHoje,
+    this.lendoDiario = false,
+    this.aoAtualizar,
   });
 
   final Resumo resumo;
   final bool outroDia;
   final VoidCallback aoEscolherDia;
   final VoidCallback aoVoltarParaHoje;
+  final bool lendoDiario;
+
+  /// Nulo sem internet.
+  final VoidCallback? aoAtualizar;
 
   @override
   Widget build(BuildContext context) {
@@ -405,6 +429,18 @@ class _Cabecalho extends StatelessWidget {
                       : 'Chegaram nas últimas 24h · ${DateFormat("d 'de' MMM", localeApp).format(resumo.data)}',
                 ),
               ),
+              if (!outroDia)
+                TextButton.icon(
+                  key: const Key('resumo-atualizar-diario'),
+                  onPressed: lendoDiario ? null : aoAtualizar,
+                  icon: lendoDiario
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh, size: 18),
+                  label: Text(lendoDiario ? 'Lendo o Diário...' : 'Atualizar'),
+                ),
               if (outroDia)
                 TextButton.icon(
                   onPressed: aoVoltarParaHoje,
@@ -416,12 +452,8 @@ class _Cabecalho extends StatelessWidget {
           if (!outroDia) ...[
             const SizedBox(height: 8),
             Text(
-              enviado != null
-                  ? 'São as publicações das 24 horas antes do aviso, contadas '
-                        'a partir do horário em que ele foi enviado '
-                        '(${hora(enviado)}).'
-                  : 'São as publicações das últimas 24 horas, contadas a '
-                        'partir do horário do aviso.',
+              '${textoAtualizado(resumo.atualizadoEm)}. '
+              '${textoDesdeAviso(resumo.ultimoAviso)}',
               key: const Key('resumo-24h'),
               style: tema.textTheme.bodySmall?.copyWith(color: cinza),
             ),
@@ -440,4 +472,31 @@ class _Cabecalho extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Atualizado às 10:42" (hoje), "Atualizado ontem às 22:10" ou com a data.
+String textoAtualizado(DateTime? quando, {DateTime? agora}) {
+  if (quando == null) return 'Ainda não li o Diário para você';
+  final q = quando.toLocal();
+  final hoje = soData(agora ?? DateTime.now());
+  final dia = soData(q);
+  if (dia == hoje) return 'Atualizado às ${hora(q)}';
+  if (dia == hoje.subtract(const Duration(days: 1))) {
+    return 'Atualizado ontem às ${hora(q)}';
+  }
+  return 'Atualizado em ${dataCurta(q)} às ${hora(q)}';
+}
+
+/// Explica o que entra na lista e o que o botão lê.
+String textoDesdeAviso(DateTime? aviso, {DateTime? agora}) {
+  if (aviso == null) return 'Atualizar lê o Diário desde o último aviso.';
+  final a = aviso.toLocal();
+  final hoje = soData(agora ?? DateTime.now());
+  final dia = soData(a);
+  final quando = dia == hoje
+      ? 'hoje às ${hora(a)}'
+      : dia == hoje.subtract(const Duration(days: 1))
+      ? 'ontem às ${hora(a)}'
+      : '${dataCurta(a)} às ${hora(a)}';
+  return 'Atualizar lê o Diário desde o último aviso ($quando).';
 }
