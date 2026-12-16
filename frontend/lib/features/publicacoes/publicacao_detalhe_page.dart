@@ -933,19 +933,49 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                       ],
                     ),
                   ),
-                  if (prazoDe(p) case final pr?) ...[
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: FilledButton.tonalIcon(
+                ],
+                // Ações no topo, lado a lado: agenda (com prazo), acompanhar
+                // o processo e abrir no site do tribunal.
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (prazoDe(p) case final pr?)
+                      FilledButton.tonalIcon(
                         key: const Key('detalhe-prazo-agenda'),
                         onPressed: () => _adicionarNaAgenda(pr),
                         icon: const Icon(Icons.event_available_outlined),
                         label: const Text('Adicionar ao Google Agenda'),
                       ),
-                    ),
+                    if (temPerfil &&
+                        _processos != null &&
+                        p.numeroProcesso.isNotEmpty)
+                      FilledButton.tonalIcon(
+                        key: const Key('detalhe-acompanhar-processo'),
+                        onPressed: context.watch<SessaoController>().offline
+                            ? null
+                            : _alternarProcesso,
+                        icon: Icon(
+                          _acompanhandoProcesso
+                              ? Icons.visibility
+                              : Icons.visibility_outlined,
+                        ),
+                        label: Text(
+                          _acompanhandoProcesso
+                              ? 'Acompanhando · em Salvas > Processos'
+                              : 'Acompanhar processo',
+                        ),
+                      ),
+                    if (consulta != null)
+                      FilledButton.tonalIcon(
+                        key: const Key('detalhe-abrir-tribunal'),
+                        onPressed: () => _abrirNoTribunal(consulta),
+                        icon: const Icon(Icons.account_balance),
+                        label: const Text('Abrir no site do tribunal'),
+                      ),
                   ],
-                ],
+                ),
                 // "Para quem é" só faz sentido com prazo ou audiência.
                 if (prazoDe(p) != null)
                   if (paraQuemEhOPrazo(
@@ -980,43 +1010,6 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                         tooltip: 'Ver publicações deste processo',
                         icon: const Icon(Icons.bookmarks_outlined),
                         onPressed: _abrirProcesso,
-                      ),
-                  ],
-                  acoesRodape: [
-                    if (temPerfil &&
-                        _processos != null &&
-                        p.numeroProcesso.isNotEmpty)
-                      TextButton.icon(
-                        key: const Key('detalhe-acompanhar-processo'),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        onPressed: context.watch<SessaoController>().offline
-                            ? null
-                            : _alternarProcesso,
-                        icon: Icon(
-                          _acompanhandoProcesso
-                              ? Icons.visibility
-                              : Icons.visibility_outlined,
-                          size: 18,
-                        ),
-                        label: Text(
-                          _acompanhandoProcesso
-                              ? 'Acompanhando · em Salvas > Processos'
-                              : 'Acompanhar processo',
-                        ),
-                      ),
-                    if (consulta != null)
-                      TextButton.icon(
-                        key: const Key('detalhe-abrir-tribunal'),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        onPressed: () => _abrirNoTribunal(consulta),
-                        icon: const Icon(Icons.account_balance, size: 18),
-                        label: const Text('Abrir processo no site do tribunal'),
                       ),
                   ],
                 ),
