@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/agenda.dart';
 import '../../core/ajudas.dart';
 import '../../core/consulta_processo.dart';
+import '../../core/dossie_processo.dart';
 import '../../shared/widgets/ajuda.dart';
 import '../../core/erros.dart';
 import '../../core/estagiarios.dart';

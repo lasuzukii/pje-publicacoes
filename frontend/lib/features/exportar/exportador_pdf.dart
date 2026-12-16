@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/dossie_processo.dart';
 import '../../data/models/publicacao.dart';
+import '../sessao/sessao_controller.dart';
 import '../../shared/widgets/estados.dart';
 import 'baixar_arquivo.dart';
 import 'baixar_arquivo_io.dart'
@@ -249,26 +251,32 @@ class ExportadorPdf {
     BaixarAnexo? baixarAnexo,
     BaixarOriginal? baixarOriginal,
     bool baixar = false,
-  }) => _entregar(
-    context,
-    (pdf) async {
-      final anexos = <(Anexo, Uint8List)>[];
-      if (baixarAnexo != null) {
-        for (final a in p.anexos.where((a) => a.imagem)) {
-          try {
-            anexos.add((a, await baixarAnexo(p, a)));
-          } catch (_) {}
+    ExtrasProcesso extras = const ExtrasProcesso(),
+  }) {
+    final escala = _escala(context);
+    return _entregar(
+      context,
+      (pdf) async {
+        final anexos = <(Anexo, Uint8List)>[];
+        if (baixarAnexo != null) {
+          for (final a in p.anexos.where((a) => a.imagem)) {
+            try {
+              anexos.add((a, await baixarAnexo(p, a)));
+            } catch (_) {}
+          }
         }
-      }
-      return pdf.publicacao(
-        p,
-        anexos: anexos,
-        original: await paginasDoOriginal(p, baixarOriginal),
-      );
-    },
-    PdfPublicacoes.nomeArquivoPublicacao(p),
-    baixar: baixar,
-  );
+        return pdf.publicacao(
+          p,
+          anexos: anexos,
+          original: await paginasDoOriginal(p, baixarOriginal),
+          extras: extras,
+          escala: escala,
+        );
+      },
+      PdfPublicacoes.nomeArquivoPublicacao(p),
+      baixar: baixar,
+    );
+  }
 
   /// "Imprimir": gera o PDF da publicação e abre a impressão do navegador.
   Future<void> imprimir(
@@ -276,7 +284,9 @@ class ExportadorPdf {
     Publicacao p, {
     BaixarAnexo? baixarAnexo,
     BaixarOriginal? baixarOriginal,
+    ExtrasProcesso extras = const ExtrasProcesso(),
   }) async {
+    final escala = _escala(context);
     mostrarAviso(context, 'Preparando para imprimir...');
     try {
       final pdf = await PdfPublicacoes.carregar();
@@ -293,6 +303,8 @@ class ExportadorPdf {
           p,
           anexos: anexos,
           original: await paginasDoOriginal(p, baixarOriginal),
+          extras: extras,
+          escala: escala,
         ),
       );
       if (!context.mounted) return;
@@ -311,19 +323,33 @@ class ExportadorPdf {
     String subtitulo = '',
     required List<Publicacao> publicacoes,
     BaixarOriginal? baixarOriginal,
-  }) => _entregar(context, (pdf) async {
-    final originais = <int, List<Uint8List>>{};
-    for (final p in publicacoes) {
-      final paginas = await paginasDoOriginal(p, baixarOriginal);
-      if (paginas.isNotEmpty) originais[p.id] = paginas;
+  }) {
+    final escala = _escala(context);
+    return _entregar(context, (pdf) async {
+      final originais = <int, List<Uint8List>>{};
+      for (final p in publicacoes) {
+        final paginas = await paginasDoOriginal(p, baixarOriginal);
+        if (paginas.isNotEmpty) originais[p.id] = paginas;
+      }
+      return pdf.lista(
+        titulo: titulo,
+        subtitulo: subtitulo,
+        publicacoes: publicacoes,
+        originais: originais,
+        escala: escala,
+      );
+    }, PdfPublicacoes.nomeArquivo(titulo));
+  }
+
+  /// Tamanho da letra do Perfil (1 = normal), para o PDF sair no mesmo
+  /// tamanho do app. Sem sessão (testes), 1.
+  static double _escala(BuildContext context) {
+    try {
+      return context.read<SessaoController>().tamanhoLetra.clamp(0.9, 1.4);
+    } catch (_) {
+      return 1;
     }
-    return pdf.lista(
-      titulo: titulo,
-      subtitulo: subtitulo,
-      publicacoes: publicacoes,
-      originais: originais,
-    );
-  }, PdfPublicacoes.nomeArquivo(titulo));
+  }
 }
 
 /// Aviso de ZIP pronto, explicando o que ficou de fora.

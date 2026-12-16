@@ -5,6 +5,8 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../core/constantes.dart';
+import '../../core/dossie_processo.dart';
+import '../../core/prazo_para.dart';
 import '../../core/formatos.dart';
 import '../../core/prazos.dart';
 import '../../core/texto_formatado.dart';
@@ -18,6 +20,12 @@ class PdfPublicacoes {
 
   final pw.Font _normal;
   final pw.Font _negrito;
+
+  /// Escala do tamanho da letra escolhido no Perfil (1 = normal). Vale para
+  /// o PDF que está sendo gerado.
+  double _escala = 1;
+
+  double _fs(double tamanho) => tamanho * _escala;
 
   static PdfPublicacoes? _cache;
 
@@ -67,12 +75,9 @@ class PdfPublicacoes {
     child: pw.Text(
       'Feito com o app ${Constantes.nomeApp} · '
       'página ${ctx.pageNumber} de ${ctx.pagesCount}',
-      style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+      style: pw.TextStyle(fontSize: _fs(8), color: PdfColors.grey700),
     ),
   );
-
-  pw.Widget _linha(String rotulo, String valor) =>
-      valor.isEmpty ? pw.SizedBox() : _linhas(rotulo, [valor]).first;
 
   /// Uma linha por valor (rótulo só na primeira). Cada linha é um widget
   /// separado para a lista poder continuar na página seguinte: processos com
@@ -88,16 +93,13 @@ class PdfPublicacoes {
               width: 110,
               child: pw.Text(
                 i == 0 ? rotulo : '',
-                style: const pw.TextStyle(
-                  fontSize: 9,
-                  color: PdfColors.grey700,
-                ),
+                style: pw.TextStyle(fontSize: _fs(9), color: PdfColors.grey700),
               ),
             ),
             pw.Expanded(
               child: pw.Text(
                 valores[i],
-                style: const pw.TextStyle(fontSize: 10),
+                style: pw.TextStyle(fontSize: _fs(10)),
               ),
             ),
           ],
@@ -105,11 +107,39 @@ class PdfPublicacoes {
       ),
   ];
 
-  /// Quadro de prazo ou audiência, como no app.
-  List<pw.Widget> _quadroPrazo(Publicacao p) {
+  /// Quadro de prazo ou audiência, como no app: o rótulo, a data final, a
+  /// situação (confirmado, corrigido ou estimado), "Para quem é" e "Como
+  /// contei". Só aparece quando a publicação tem prazo ou audiência.
+  List<pw.Widget> _quadroPrazo(Publicacao p, ExtrasProcesso x) {
     final d = encontrarDestaque(p.texto);
     if (d == null) return const [];
     final pr = prazoDe(p);
+    final verde = PdfColor.fromInt(0xFF1E9E4A);
+    final laranja = PdfColors.deepOrange900;
+    pw.Widget titulo(String t) => pw.Padding(
+      padding: const pw.EdgeInsets.only(top: 6, bottom: 1),
+      child: pw.Text(
+        t,
+        style: pw.TextStyle(
+          fontSize: _fs(8),
+          fontWeight: pw.FontWeight.bold,
+          color: PdfColors.grey700,
+        ),
+      ),
+    );
+    pw.Widget linha(String t, {PdfColor? cor, bool negrito = false}) => pw.Text(
+      t,
+      style: pw.TextStyle(
+        fontSize: _fs(9),
+        color: cor ?? PdfColors.grey900,
+        fontWeight: negrito ? pw.FontWeight.bold : null,
+      ),
+    );
+
+    final para = paraQuemEhOPrazo(p, x.monitorados);
+    final conta = pr == null || pr.audiencia
+        ? const <String>[]
+        : comoContei(p, pr);
     return [
       pw.SizedBox(height: 6),
       pw.Container(
@@ -125,57 +155,135 @@ class PdfPublicacoes {
             pw.Text(
               d.rotulo,
               style: pw.TextStyle(
-                fontSize: 11,
+                fontSize: _fs(11),
                 fontWeight: pw.FontWeight.bold,
-                color: PdfColors.deepOrange900,
+                color: laranja,
               ),
             ),
-            if (pr != null && !pr.audiencia && pr.editada)
-              pw.Text(
-                'Prazo definido no app: ${dataCurta(pr.data)}.',
-                style: const pw.TextStyle(
-                  fontSize: 9,
-                  color: PdfColors.deepOrange900,
-                ),
+            if (pr != null && !pr.audiencia)
+              linha(
+                '${pr.editada ? 'Data final definida' : 'Vence'}: '
+                '${dataLonga(pr.data)}',
+                cor: laranja,
+                negrito: true,
               ),
-            if (pr != null && !pr.audiencia && pr.confirmado)
+            if (pr != null && pr.confirmado && !pr.audiencia)
               pw.Row(
                 children: [
                   pw.Container(
                     width: 7,
                     height: 7,
-                    decoration: const pw.BoxDecoration(
-                      color: PdfColor.fromInt(0xFF1E9E4A),
+                    decoration: pw.BoxDecoration(
+                      color: verde,
                       shape: pw.BoxShape.circle,
                     ),
                   ),
                   pw.SizedBox(width: 4),
-                  pw.Text(
-                    'Prazo confirmado',
-                    style: pw.TextStyle(
-                      fontSize: 9,
-                      fontWeight: pw.FontWeight.bold,
-                      color: const PdfColor.fromInt(0xFF1E9E4A),
-                    ),
-                  ),
+                  linha('Prazo confirmado', cor: verde, negrito: true),
                 ],
               ),
-            if (pr != null && pr.estimada && !pr.confirmado)
-              pw.Text(
-                'Vence por volta de ${dataCurta(pr.data)}'
-                '${pr.regra.isEmpty ? '' : ' (${pr.regra})'}.',
-                style: const pw.TextStyle(
-                  fontSize: 9,
-                  color: PdfColors.deepOrange900,
-                ),
+            if (pr != null && !pr.audiencia)
+              linha(situacaoDoPrazo(pr), cor: PdfColors.grey800),
+            if (para.partes.isNotEmpty) ...[
+              titulo('PARA QUEM É'),
+              linha(
+                para.indefinido ? PrazoPara.textoIndefinido : para.todas,
+                negrito: true,
               ),
+              linha(para.explicacao, cor: PdfColors.grey800),
+            ],
+            if (conta.isNotEmpty) ...[
+              titulo('COMO CONTEI'),
+              for (final c in conta) linha('•  $c'),
+            ],
+            pw.SizedBox(height: 4),
             pw.Text(
               'Encontrei isto no texto. Confira antes de contar o prazo.',
-              style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+              style: pw.TextStyle(fontSize: _fs(8), color: PdfColors.grey700),
             ),
           ],
         ),
       ),
+    ];
+  }
+
+  /// A ficha do processo, como no app: faixas com campos em colunas.
+  List<pw.Widget> _ficha(Publicacao p, ExtrasProcesso x) {
+    final secoes = secoesDaFicha(p, x);
+    if (secoes.isEmpty) return const [];
+    return [
+      for (final sec in secoes) ...[
+        pw.SizedBox(height: 8),
+        pw.Text(
+          sec.titulo.toUpperCase(),
+          style: pw.TextStyle(
+            fontSize: _fs(8),
+            fontWeight: pw.FontWeight.bold,
+            color: PdfColors.grey700,
+          ),
+        ),
+        pw.Divider(height: 4, thickness: .4, color: PdfColors.grey400),
+        if (sec.titulo == 'Últimos andamentos')
+          for (final c in sec.campos)
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(vertical: 1),
+              child: pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.SizedBox(
+                    width: 60,
+                    child: pw.Text(
+                      c.$1,
+                      style: pw.TextStyle(
+                        fontSize: _fs(9),
+                        color: PdfColors.grey700,
+                      ),
+                    ),
+                  ),
+                  pw.Expanded(
+                    child: pw.Text(
+                      c.$2,
+                      style: pw.TextStyle(fontSize: _fs(9.5)),
+                    ),
+                  ),
+                ],
+              ),
+            )
+        else
+          // Cada campo é um widget solto: o Wrap quebra a linha e a página.
+          pw.Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              for (final c in sec.campos)
+                pw.SizedBox(
+                  width: c.$1 == 'Assuntos' || c.$1 == 'Nº do processo (CNJ)'
+                      ? 332
+                      : 160,
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        c.$1,
+                        style: pw.TextStyle(
+                          fontSize: _fs(7.5),
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                      pw.Text(c.$2, style: pw.TextStyle(fontSize: _fs(10))),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+      ],
+      if (fonteDaFicha(x).isNotEmpty) ...[
+        pw.SizedBox(height: 4),
+        pw.Text(
+          fonteDaFicha(x),
+          style: pw.TextStyle(fontSize: _fs(7.5), color: PdfColors.grey700),
+        ),
+      ],
     ];
   }
 
@@ -186,7 +294,7 @@ class PdfPublicacoes {
             const Bloco([Trecho('(sem texto)')]),
           ]
         : blocosDaPublicacao(p.textoHtml, p.texto);
-    const tamanho = 10.0;
+    final tamanho = _fs(10);
     return [
       for (final b in blocos)
         if (b.vazio && b.marcador == null)
@@ -241,52 +349,62 @@ class PdfPublicacoes {
     Publicacao p, {
     required bool completo,
     List<Uint8List> original = const [],
+    ExtrasProcesso extras = const ExtrasProcesso(),
   }) => [
     pw.Text(
-      [
-        dataCurta(p.dataDisponibilizacao),
-        p.tribunal,
-        p.titulo,
-      ].where((s) => s.isNotEmpty).join(' · '),
+      [p.titulo, p.processo.trim()].where((s) => s.isNotEmpty).join(' · '),
       style: pw.TextStyle(
-        fontSize: completo ? 14 : 11,
+        fontSize: _fs(completo ? 14 : 11),
         fontWeight: pw.FontWeight.bold,
       ),
     ),
-    pw.SizedBox(height: 4),
-    // Prazo e processo no topo, como no app.
-    _linha('Processo', p.processo),
-    ..._quadroPrazo(p),
-    pw.SizedBox(height: 4),
-    _linha('Tribunal', p.tribunal),
-    _linha('Órgão', p.orgao),
-    _linha('Classe', p.classe),
-    _linha('Tipo', p.titulo),
-    _linha('Disponibilizada em', dataCurta(p.dataDisponibilizacao)),
+    pw.Text(
+      [
+        p.tribunal,
+        'disponibilizada em ${dataCurta(p.dataDisponibilizacao)}',
+      ].where((s) => s.isNotEmpty).join(' · '),
+      style: pw.TextStyle(fontSize: _fs(9), color: PdfColors.grey700),
+    ),
+    // Prazo no topo, como no app; a ficha vem logo abaixo.
+    ..._quadroPrazo(p, extras),
+    ..._ficha(p, extras),
     // Uma caixa por anotação (mais antiga primeiro), com autor e data.
     for (final a in p.anotacoes.reversed)
       if (a.texto.isNotEmpty) ...[
-        pw.SizedBox(height: 4),
+        pw.SizedBox(height: 6),
         pw.Container(
           padding: const pw.EdgeInsets.all(6),
           decoration: const pw.BoxDecoration(color: PdfColors.amber50),
           child: pw.Text(
             '${_rotuloAnotacao(a)}: ${a.texto}',
-            style: const pw.TextStyle(fontSize: 10),
+            style: pw.TextStyle(fontSize: _fs(10)),
           ),
         ),
       ],
     if (p.link.isNotEmpty) ...[
-      pw.SizedBox(height: 4),
+      pw.SizedBox(height: 6),
       pw.UrlLink(
         destination: p.link,
         child: pw.Text(
           p.link,
-          style: const pw.TextStyle(fontSize: 8, color: PdfColors.blue800),
+          style: pw.TextStyle(fontSize: _fs(8), color: PdfColors.blue800),
         ),
       ),
     ],
-    pw.SizedBox(height: 6),
+    pw.SizedBox(height: 8),
+    pw.Text(
+      'PARTES E ADVOGADOS',
+      style: pw.TextStyle(
+        fontSize: _fs(8),
+        fontWeight: pw.FontWeight.bold,
+        color: PdfColors.grey700,
+      ),
+    ),
+    pw.Divider(height: 4, thickness: .4, color: PdfColors.grey400),
+    ..._linhas(
+      extras.clientes.length == 1 ? 'Cliente' : 'Clientes',
+      extras.clientes,
+    ),
     ..._linhas('Polo ativo', [
       for (final d in p.destinatarios)
         if (d.polo == 'A') nomeProprio(d.nome),
@@ -305,7 +423,7 @@ class PdfPublicacoes {
             ? nomeProprio(a.nome)
             : '${nomeProprio(a.nome)} — ${a.oab}',
     ]),
-    pw.SizedBox(height: 10),
+    pw.SizedBox(height: 12),
     pw.Text(
       original.isEmpty ? 'Texto da publicação' : 'Documento original',
       style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
@@ -342,7 +460,10 @@ class PdfPublicacoes {
     Publicacao p, {
     List<(Anexo, Uint8List)> anexos = const [],
     List<Uint8List> original = const [],
+    ExtrasProcesso extras = const ExtrasProcesso(),
+    double escala = 1,
   }) {
+    _escala = escala;
     final doc = pw.Document(
       theme: _tema,
       title: p.titulo,
@@ -355,7 +476,7 @@ class PdfPublicacoes {
         margin: const pw.EdgeInsets.all(40),
         footer: _rodape,
         build: (_) => [
-          ..._blocos(p, completo: true, original: original),
+          ..._blocos(p, completo: true, original: original, extras: extras),
           if (p.anexos.isNotEmpty) ...[
             pw.SizedBox(height: 12),
             pw.Text(
@@ -374,7 +495,7 @@ class PdfPublicacoes {
   List<pw.Widget> _anexo(Anexo a, Uint8List? bytes) {
     final legenda = pw.Text(
       '${a.nome} (${a.tamanhoLegivel})',
-      style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
+      style: pw.TextStyle(fontSize: _fs(9), color: PdfColors.grey700),
     );
     if (a.imagem && bytes != null) {
       try {
@@ -393,7 +514,7 @@ class PdfPublicacoes {
         text: bytes == null && a.imagem
             ? '${a.nome} (${a.tamanhoLegivel}) — não consegui baixar a imagem'
             : '${a.nome} (${a.tamanhoLegivel})',
-        style: const pw.TextStyle(fontSize: 10),
+        style: pw.TextStyle(fontSize: _fs(10)),
       ),
     ];
   }
@@ -406,7 +527,9 @@ class PdfPublicacoes {
     String subtitulo = '',
     required List<Publicacao> publicacoes,
     Map<int, List<Uint8List>> originais = const {},
+    double escala = 1,
   }) {
+    _escala = escala;
     final doc = pw.Document(
       theme: _tema,
       title: titulo,
@@ -420,16 +543,19 @@ class PdfPublicacoes {
         build: (_) => [
           pw.Text(
             titulo,
-            style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
+            style: pw.TextStyle(
+              fontSize: _fs(18),
+              fontWeight: pw.FontWeight.bold,
+            ),
           ),
           if (subtitulo.isNotEmpty)
             pw.Text(
               subtitulo,
-              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey800),
+              style: pw.TextStyle(fontSize: _fs(10), color: PdfColors.grey800),
             ),
           pw.Text(
             plural(publicacoes.length, 'publicação', 'publicações'),
-            style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey800),
+            style: pw.TextStyle(fontSize: _fs(10), color: PdfColors.grey800),
           ),
           pw.Divider(),
           if (publicacoes.isEmpty) pw.Text('Nenhuma publicação.'),

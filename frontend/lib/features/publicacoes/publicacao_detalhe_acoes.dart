@@ -100,6 +100,18 @@ extension _DetalheAcoes on _PublicacaoDetalhePageState {
     confirmado ? 'Prazo confirmado.' : 'Confirmação desfeita.',
   );
 
+  /// Situação, DataJud, cliente e advogados acompanhados: o que os PDFs e o
+  /// evento do Google Agenda repetem da ficha.
+  ExtrasProcesso _extras() => ExtrasProcesso(
+    situacao: _situacao,
+    datajud: _datajud,
+    clientes: [
+      for (final c in _clientes ?? const <ClienteAcompanhado>[])
+        if (c.aparecemEm(_p)) c.nome,
+    ],
+    monitorados: _sessao.perfis,
+  );
+
   Future<void> _baixarPdf({bool baixar = false}) {
     final id = _perfilId;
     final repo = _sessao.repo;
@@ -107,6 +119,7 @@ extension _DetalheAcoes on _PublicacaoDetalhePageState {
       context,
       _p,
       baixar: baixar,
+      extras: _extras(),
       baixarOriginal: _sessao.baixarOriginal,
       baixarAnexo: id == null
           ? null
@@ -170,6 +183,7 @@ extension _DetalheAcoes on _PublicacaoDetalhePageState {
       return ExportadorPdf.de(context).imprimir(
         context,
         _p,
+        extras: _extras(),
         baixarOriginal: _sessao.baixarOriginal,
         baixarAnexo: id == null
             ? null
@@ -225,7 +239,7 @@ extension _DetalheAcoes on _PublicacaoDetalhePageState {
   /// Abre o Google Agenda com o evento já preenchido (core/agenda.dart).
   Future<void> _adicionarNaAgenda(PrazoPublicacao pr) async {
     final ok = await launchUrl(
-      linkGoogleAgenda(_p, pr),
+      linkGoogleAgenda(_p, pr, _extras()),
       mode: LaunchMode.externalApplication,
     );
     if (!ok && mounted) {
