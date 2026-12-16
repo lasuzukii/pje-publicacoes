@@ -11,6 +11,7 @@ import '../../data/models/filtros.dart';
 import '../../data/models/pasta.dart';
 import '../../shared/recarregar_ao_mudar.dart';
 import '../../shared/widgets/estados.dart';
+import '../../shared/widgets/lista_com_busca.dart';
 import '../../shared/widgets/salvar.dart';
 import '../sessao/sessao_controller.dart';
 import 'acompanhamento.dart';
@@ -425,16 +426,38 @@ class _SalvasPageState extends State<SalvasPage>
   /// Em tela larga as três partes viram colunas lado a lado.
   bool _emColunas = false;
 
-  /// Uma aba: filtro de advogados (se houver vários) e a lista. Em colunas, o
-  /// filtro fica uma vez só no topo e não há botão flutuante para desviar.
-  Widget _aba(List<Widget> filhos, {required Key chave}) => RefreshIndicator(
-    onRefresh: recarregar,
-    child: LarguraLimitada(
-      child: ListView(
-        key: chave,
-        padding: EdgeInsets.only(bottom: _emColunas ? 16 : 88),
-        children: [if (_varios && !_emColunas) _filtroAdvogados(), ...filhos],
-      ),
+  /// Uma aba com campo de busca no topo e a lista com rolagem própria,
+  /// [itensPorVez] por vez. O filtro de advogados e o que vier em [topo]
+  /// ficam fixos acima do campo.
+  Widget _abaComBusca<T>({
+    required Key chave,
+    required List<T> itens,
+    required Iterable<String> Function(T) textos,
+    required Widget Function(BuildContext, T) construir,
+    required String dica,
+    required Key chaveCampo,
+    Widget? vazio,
+    List<Widget> topo = const [],
+  }) => LarguraLimitada(
+    child: ListaComBusca<T>(
+      chaveLista: chave,
+      chaveCampo: chaveCampo,
+      itens: itens,
+      textos: textos,
+      construir: construir,
+      dica: dica,
+      vazio: vazio,
+      aoAtualizar: recarregar,
+      padding: EdgeInsets.only(bottom: _emColunas ? 16 : 88),
+      topo: [if (_varios && !_emColunas) _filtroAdvogados(), ...topo].isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_varios && !_emColunas) _filtroAdvogados(),
+                ...topo,
+              ],
+            ),
     ),
   );
 
@@ -546,75 +569,82 @@ class _SalvasPageState extends State<SalvasPage>
     ),
   );
 
-  Widget _abaPastas(List<(Perfil, Pasta)> pastas, bool offline) =>
-      _aba(chave: const Key('salvas-aba-pastas'), [
-        ListTile(
-          leading: const Icon(Icons.bookmarks_outlined),
-          title: const Text('Todas as salvas'),
-          trailing: Text('${_todas ?? 0}'),
-          onTap: () => _abrir(
-            'Todas as salvas',
-            _comAdvogados(const FiltroPublicacoes(somenteFavoritas: true)),
-          ),
+  Widget _abaPastas(
+    List<(Perfil, Pasta)> pastas,
+    bool offline,
+  ) => _abaComBusca<(Perfil, Pasta)>(
+    chave: const Key('salvas-aba-pastas'),
+    chaveCampo: const Key('busca-pastas'),
+    dica: 'Buscar pasta',
+    itens: pastas,
+    textos: (p) => [p.$2.nome, p.$1.nome],
+    vazio: const Padding(
+      padding: EdgeInsets.all(16),
+      child: Text('Nenhuma pasta ainda.'),
+    ),
+    topo: [
+      ListTile(
+        leading: const Icon(Icons.bookmarks_outlined),
+        title: const Text('Todas as salvas'),
+        trailing: Text('${_todas ?? 0}'),
+        onTap: () => _abrir(
+          'Todas as salvas',
+          _comAdvogados(const FiltroPublicacoes(somenteFavoritas: true)),
         ),
-        ListTile(
-          leading: const Icon(Icons.bookmark_outline),
-          title: const Text('Sem pasta'),
-          trailing: Text('${_semPasta ?? 0}'),
-          onTap: () => _abrir(
-            'Sem pasta',
-            _comAdvogados(const FiltroPublicacoes(semPasta: true)),
-          ),
+      ),
+      ListTile(
+        leading: const Icon(Icons.bookmark_outline),
+        title: const Text('Sem pasta'),
+        trailing: Text('${_semPasta ?? 0}'),
+        onTap: () => _abrir(
+          'Sem pasta',
+          _comAdvogados(const FiltroPublicacoes(semPasta: true)),
         ),
-        const Divider(),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Text('Pastas', style: Theme.of(context).textTheme.titleSmall),
+      ),
+      const Divider(),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+        child: Text('Pastas', style: Theme.of(context).textTheme.titleSmall),
+      ),
+    ],
+    construir: (_, p) {
+      final (dono, x) = p;
+      return ListTile(
+        key: ValueKey('pasta-${x.id}'),
+        leading: CorPasta(x, tamanho: 18),
+        title: Text(x.nome),
+        subtitle: Text(
+          [
+            plural(x.total, 'publicação', 'publicações'),
+            if (_variosNaTela) dono.nome,
+          ].join(' · '),
         ),
-        if (pastas.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text('Nenhuma pasta ainda.'),
-          ),
-        for (final (dono, x) in pastas)
-          ListTile(
-            key: ValueKey('pasta-${x.id}'),
-            leading: CorPasta(x, tamanho: 18),
-            title: Text(x.nome),
-            subtitle: Text(
-              [
-                plural(x.total, 'publicação', 'publicações'),
-                if (_variosNaTela) dono.nome,
-              ].join(' · '),
-            ),
-            onTap: () => _abrir(
+        onTap: () =>
+            _abrir(x.nome, FiltroPublicacoes(pastaId: x.id), perfilId: dono.id),
+        trailing: PopupMenuButton<String>(
+          tooltip: 'Opções da pasta',
+          enabled: !offline,
+          onSelected: (v) => switch (v) {
+            'renomear' => _renomear(dono, x),
+            'cor' => _mudarCor(dono, x),
+            'zip' => baixarZip(
+              context,
               x.nome,
               FiltroPublicacoes(pastaId: x.id),
               perfilId: dono.id,
             ),
-            trailing: PopupMenuButton<String>(
-              tooltip: 'Opções da pasta',
-              enabled: !offline,
-              onSelected: (v) => switch (v) {
-                'renomear' => _renomear(dono, x),
-                'cor' => _mudarCor(dono, x),
-                'zip' => baixarZip(
-                  context,
-                  x.nome,
-                  FiltroPublicacoes(pastaId: x.id),
-                  perfilId: dono.id,
-                ),
-                _ => _apagar(dono, x),
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'zip', child: Text('Baixar ZIP')),
-                PopupMenuItem(value: 'renomear', child: Text('Renomear')),
-                PopupMenuItem(value: 'cor', child: Text('Mudar cor')),
-                PopupMenuItem(value: 'apagar', child: Text('Apagar pasta')),
-              ],
-            ),
-          ),
-      ]);
+            _ => _apagar(dono, x),
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'zip', child: Text('Baixar ZIP')),
+            PopupMenuItem(value: 'renomear', child: Text('Renomear')),
+            PopupMenuItem(value: 'cor', child: Text('Mudar cor')),
+            PopupMenuItem(value: 'apagar', child: Text('Apagar pasta')),
+          ],
+        ),
+      );
+    },
+  );
 
   String _linhaProcesso(ProcessoAcompanhado x) => [
     if (x.classe.isNotEmpty) x.classe,
@@ -628,107 +658,125 @@ class _SalvasPageState extends State<SalvasPage>
 
   Widget _abaProcessos(bool offline) {
     final lista = _processos ?? const [];
-    return _aba(chave: const Key('salvas-aba-processos'), [
-      if (lista.isEmpty)
-        _vazio(
-          Icons.account_tree_outlined,
-          'Nenhum processo acompanhado ainda.',
-          'Na publicação, toque em "Acompanhar" ao lado do número do '
-              'processo, ou use o botão abaixo. Eu junto aqui tudo o que '
-              'sair no Diário daquele processo.',
+    return _abaComBusca<AcompanhadoPorAdvogados<ProcessoAcompanhado>>(
+      chave: const Key('salvas-aba-processos'),
+      chaveCampo: const Key('busca-processos'),
+      dica: 'Buscar por número, parte ou classe',
+      itens: lista,
+      textos: (g) => [
+        g.item.processo,
+        g.item.numeroProcesso,
+        g.item.classe,
+        g.item.tribunal,
+        g.item.orgao,
+        ...g.item.partes,
+        for (final d in g.donos) d.nome,
+      ],
+      vazio: _vazio(
+        Icons.account_tree_outlined,
+        'Nenhum processo acompanhado ainda.',
+        'Na publicação, toque em "Acompanhar" ao lado do número do '
+            'processo, ou use o botão abaixo. Eu junto aqui tudo o que '
+            'sair no Diário daquele processo.',
+      ),
+      construir: (_, g) => ListTile(
+        key: ValueKey('processo-${g.item.numeroProcesso}'),
+        leading: const Icon(Icons.account_tree_outlined),
+        isThreeLine: true,
+        title: Text(
+          g.item.processo,
+          style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
         ),
-      for (final g in lista)
-        ListTile(
-          key: ValueKey('processo-${g.item.numeroProcesso}'),
-          leading: const Icon(Icons.account_tree_outlined),
-          isThreeLine: true,
-          title: Text(
-            g.item.processo,
-            style: const TextStyle(
-              fontFeatures: [FontFeature.tabularFigures()],
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              [
+                if (_linhaProcesso(g.item).isNotEmpty) _linhaProcesso(g.item),
+                if (g.item.partes.isNotEmpty) g.item.partes.take(3).join(', '),
+                _contagem(g.item),
+              ].join('\n'),
             ),
-          ),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                [
-                  if (_linhaProcesso(g.item).isNotEmpty) _linhaProcesso(g.item),
-                  if (g.item.partes.isNotEmpty)
-                    g.item.partes.take(3).join(', '),
-                  _contagem(g.item),
-                ].join('\n'),
-              ),
-              if (_variosNaTela)
-                _Donos(g, chave: 'processo-${g.item.numeroProcesso}-donos'),
-            ],
-          ),
-          onTap: () => abrirProcesso(context, g.dono.id, g.item),
-          trailing: PopupMenuButton<String>(
-            tooltip: 'Opções do processo',
-            onSelected: (v) async {
-              if (v == 'copiar') {
-                await Clipboard.setData(ClipboardData(text: g.item.processo));
-                if (mounted) {
-                  mostrarAviso(context, 'Número do processo copiado, chefe.');
-                }
-              } else if (v == 'zip') {
-                await baixarZip(
-                  context,
-                  'Processo ${g.item.processo}',
-                  FiltroPublicacoes(processo: g.item.numeroProcesso),
-                  perfilId: g.dono.id,
-                );
-              } else {
-                final donos = await _deQuaisAdvogados(g.donos);
-                var mudou = false;
-                for (final d in donos) {
-                  if (!mounted) break;
-                  if (await deixarDeAcompanharProcesso(
-                    context,
-                    d.id,
-                    g.item.numeroProcesso,
-                  )) {
-                    mudou = true;
-                  }
-                }
-                if (mudou) recarregar();
-              }
-            },
-            itemBuilder: (_) => [
-              const PopupMenuItem(
-                value: 'copiar',
-                child: Text('Copiar número'),
-              ),
-              PopupMenuItem(
-                value: 'zip',
-                enabled: !offline,
-                child: const Text('Baixar ZIP'),
-              ),
-              PopupMenuItem(
-                value: 'deixar',
-                enabled: !offline,
-                child: const Text('Deixar de acompanhar'),
-              ),
-            ],
-          ),
+            if (_variosNaTela)
+              _Donos(g, chave: 'processo-${g.item.numeroProcesso}-donos'),
+          ],
         ),
-    ]);
+        onTap: () => abrirProcesso(context, g.dono.id, g.item),
+        trailing: PopupMenuButton<String>(
+          tooltip: 'Opções do processo',
+          onSelected: (v) async {
+            if (v == 'copiar') {
+              await Clipboard.setData(ClipboardData(text: g.item.processo));
+              if (mounted) {
+                mostrarAviso(context, 'Número do processo copiado, chefe.');
+              }
+            } else if (v == 'zip') {
+              await baixarZip(
+                context,
+                'Processo ${g.item.processo}',
+                FiltroPublicacoes(processo: g.item.numeroProcesso),
+                perfilId: g.dono.id,
+              );
+            } else {
+              final donos = await _deQuaisAdvogados(g.donos);
+              var mudou = false;
+              for (final d in donos) {
+                if (!mounted) break;
+                if (await deixarDeAcompanharProcesso(
+                  context,
+                  d.id,
+                  g.item.numeroProcesso,
+                )) {
+                  mudou = true;
+                }
+              }
+              if (mudou) recarregar();
+            }
+          },
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 'copiar', child: Text('Copiar número')),
+            PopupMenuItem(
+              value: 'zip',
+              enabled: !offline,
+              child: const Text('Baixar ZIP'),
+            ),
+            PopupMenuItem(
+              value: 'deixar',
+              enabled: !offline,
+              child: const Text('Deixar de acompanhar'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _abaClientes(bool offline) {
     final lista = _clientes ?? const [];
-    return _aba(chave: const Key('salvas-aba-clientes'), [
-      if (lista.isEmpty)
-        _vazio(
-          Icons.person_search_outlined,
-          'Nenhum cliente acompanhado ainda.',
-          'Na publicação, abra "Cliente" e toque em "Acompanhar" ao lado do '
-              'nome, ou use o botão abaixo. Eu junto aqui todos os processos '
-              'em que ele aparece.',
-        ),
-      for (final g in lista) _cartaoCliente(g, offline),
-    ]);
+    return _abaComBusca<AcompanhadoPorAdvogados<ClienteAcompanhado>>(
+      chave: const Key('salvas-aba-clientes'),
+      chaveCampo: const Key('busca-clientes'),
+      dica: 'Buscar cliente ou número do processo',
+      itens: lista,
+      textos: (g) => [
+        g.item.nome,
+        for (final x in g.item.processos) ...[
+          x.processo,
+          x.numeroProcesso,
+          x.classe,
+          x.tribunal,
+        ],
+        for (final d in g.donos) d.nome,
+      ],
+      vazio: _vazio(
+        Icons.person_search_outlined,
+        'Nenhum cliente acompanhado ainda.',
+        'Na publicação, abra "Cliente" e toque em "Acompanhar" ao lado do '
+            'nome, ou use o botão abaixo. Eu junto aqui todos os processos '
+            'em que ele aparece.',
+      ),
+      construir: (_, g) => _cartaoCliente(g, offline),
+    );
   }
 
   Widget _cartaoCliente(
@@ -773,8 +821,21 @@ class _SalvasPageState extends State<SalvasPage>
             trailing: Text('${c.total}'),
             onTap: () => abrirCliente(context, dono.id, c),
           ),
-          for (final x in c.processos)
-            ListTile(
+          ListaInternaComBusca<ProcessoAcompanhado>(
+            key: ValueKey('cliente-${c.id}-processos'),
+            chaveCampo: ValueKey('cliente-${c.id}-busca'),
+            chaveLista: ValueKey('cliente-${c.id}-lista'),
+            dica: 'Buscar processo deste cliente',
+            itens: c.processos,
+            textos: (x) => [
+              x.processo,
+              x.numeroProcesso,
+              x.classe,
+              x.tribunal,
+              x.orgao,
+              ...x.partes,
+            ],
+            construir: (_, x) => ListTile(
               key: ValueKey('cliente-${c.id}-${x.numeroProcesso}'),
               dense: true,
               leading: const Icon(Icons.account_tree_outlined),
@@ -808,6 +869,7 @@ class _SalvasPageState extends State<SalvasPage>
                             },
                     ),
             ),
+          ),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(

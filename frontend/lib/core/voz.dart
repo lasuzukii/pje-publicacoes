@@ -38,9 +38,9 @@ abstract final class Voz {
     if (total == 0) {
       return outroDia
           ? 'Nada saiu no Diário neste dia.'
-          : 'Nada novo nas últimas 24h. Fico de olho e aviso.';
+          : 'Nada novo por enquanto. Fico de olho e aviso.';
     }
-    final quando = outroDia ? 'neste dia' : 'nas últimas 24h';
+    final quando = outroDia ? 'neste dia' : 'para você';
     final partes = <String>[
       'Separei ${plural(total, 'publicação', 'publicações')} $quando.',
     ];

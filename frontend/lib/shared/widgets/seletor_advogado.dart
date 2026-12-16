@@ -55,7 +55,7 @@ class BarraAdvogado extends StatelessWidget implements PreferredSizeWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (!todos && perfil.foto != null)
+                      if (!todos)
                         FotoAdvogado(perfil, raio: 13)
                       else
                         Icon(

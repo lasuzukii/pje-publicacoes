@@ -791,6 +791,7 @@ class _Mes extends StatelessWidget {
             style: tema.textTheme.bodyMedium?.copyWith(
               color: corTexto,
               fontWeight: forte ? FontWeight.w800 : FontWeight.w600,
+              height: 1.2,
               decoration: riscado(data) ? TextDecoration.lineThrough : null,
               decorationColor: corTexto,
             ),

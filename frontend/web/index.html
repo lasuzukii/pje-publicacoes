@@ -42,16 +42,48 @@
   <link rel="icon" type="image/svg+xml" href="logo.svg"/>
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png"/>
 
+  <meta name="theme-color" content="#F7F5F0">
   <title>Digníssimo Estagiário</title>
+  <!--
+    Fundo da abertura no tema salvo neste aparelho, antes de qualquer pintura,
+    para não piscar outra cor. O app guarda em shared_preferences (no site,
+    localStorage "flutter.<chave>" com o valor em JSON): "tema"
+    (sistema/claro/escuro) e "abertura_fundo_claro/escuro" (cor do
+    estagiário). Sem nada salvo, segue o tema do sistema.
+  -->
+  <script>
+    (function () {
+      function ler(k) {
+        try { var v = localStorage.getItem('flutter.' + k); return v ? JSON.parse(v) : null; }
+        catch (e) { return null; }
+      }
+      var tema = ler('tema');
+      var escuro = tema === 'escuro' || (tema !== 'claro' &&
+        !!window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+      var fundo = ler(escuro ? 'abertura_fundo_escuro' : 'abertura_fundo_claro');
+      if (!/^#[0-9a-fA-F]{6}$/.test(fundo || '')) fundo = escuro ? '#121318' : '#F7F5F0';
+      var r = document.documentElement;
+      r.className += escuro ? ' escuro' : ' claro';
+      r.style.setProperty('--fundo-abertura', fundo);
+      r.style.background = fundo;
+      r.style.colorScheme = escuro ? 'dark' : 'light';
+      var m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.setAttribute('content', fundo);
+    })();
+  </script>
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
-  <!-- Abertura: o logo no centro até o app desenhar a primeira tela. -->
+  <!--
+    Abertura: o logo no centro até o app desenhar a primeira tela; depois a
+    animação (Lottie) segue no app, no mesmo fundo.
+  -->
   <style>
-    #abertura{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#F5F0EA;font-family:'Nunito','Segoe UI',Arial,sans-serif;color:#363A45;transition:opacity .25s}
+    html,body{margin:0;background:var(--fundo-abertura,#F7F5F0)}
+    #abertura{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--fundo-abertura,#F7F5F0);font-family:'Nunito','Segoe UI',Arial,sans-serif;color:#363A45;transition:opacity .25s}
     #abertura img{width:96px;height:96px}
     #abertura.sumindo{opacity:0}
-    @media (prefers-color-scheme: dark){#abertura{background:#16181D;color:#E6E1DA}}
+    html.escuro #abertura{color:#E6E1DA}
   </style>
   <div id="abertura" aria-hidden="true"><img src="logo.svg" alt=""><div>Digníssimo Estagiário</div></div>
   <script>
