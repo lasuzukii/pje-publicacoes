@@ -26,6 +26,12 @@
 - DataJud: dados da ficha do processo vêm do servidor (em andamento no PR 48; confira `docs/API.md`).
 - Mudou UI/API: atualize `docs/API.md`/`docs/ARQUITETURA.md` no mesmo PR.
 
+## Branches e PRs (um PR sai da main e volta para a main)
+- Toda branch nasce da `main` atualizada e o PR tem base `main`. Nunca abra PR sobre a branch de outro PR (pilha): em 13 a 15/12 uma cadeia de 24 PRs ficou 3 dias sem entrar na main e virou um PR gigante (#41).
+- Se um pedido depende de outro ainda aberto, ponha os dois no mesmo PR, ou espere o primeiro ser mesclado e só então abra o segundo. PR só para "juntar" outros PRs é sinal de que a regra foi quebrada.
+- Um assunto ou tela por PR, pequeno, mesclado no mesmo dia ou no seguinte. Versão (tag `vX.Y.Z`) é marcada no merge.
+- PR fechado sem merge: confirme que o conteúdo entrou por outro PR; depois apague a branch.
+
 ## Economia de tokens
 - Pedido só para **testar o site**: não gere APK, instalador, release nem prints extras; rode só o necessário (`flutter test` do arquivo afetado, `pytest -k`).
 - Ajuste visual pequeno: modelo menor. Pedidos da mesma tela entram juntos em um PR.
