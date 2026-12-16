@@ -2,7 +2,7 @@
 
 - Nome do produto: **Digníssimo Estagiário** (arquivos sem acento: `DignissimoEstagiario`). "PJe" só como fonte dos dados (Comunica PJe/DJEN). Repositório, pacote `pje_publicacoes` e caminhos do servidor ficam como estão.
 
-- Antes de mudar código, leia só a seção relevante de `docs/ARQUITETURA.md` e `docs/API.md`, sob demanda (procure pelo assunto; não leia os documentos inteiros). `docs/API.md` é o contrato entre backend e app: mudou um lado, mude o outro e o documento.
+- `docs/API.md` e `docs/ARQUITETURA.md` são só índices. Antes de mudar código, abra apenas o arquivo do assunto em `docs/api/` (contrato entre backend e app: mudou um lado, mude o outro e o arquivo) ou `docs/arquitetura/`; não leia os documentos inteiros.
 - Idioma do produto, nomes de campos JSON, textos de interface e mensagens de commit: português do Brasil.
 - Commits e títulos de PR no padrão Conventional Commits, com descrição em português: `feat: aba de anotações`, `fix(app): prazo errado em feriado`. O título do PR vira o commit na `main` (squash) e o CI confere. Releases: tag anotada `vX.Y.Z` com o resumo na mensagem (`git tag -a v1.3.1 -m "resumo"`), o título fica `v1.3.1 — resumo`. Detalhes em `CONTRIBUTING.md`.
 - Backend: `backend/` (FastAPI). Testes: `cd backend && pytest`. Use `PJE_FONTE=fixtures` para rodar sem acesso ao PJe (o PJe só aceita IPs brasileiros).
@@ -24,7 +24,7 @@
 - Tamanho da letra: 3 opções, escolhidas no Perfil (`SessaoController.tamanhoLetra`, aplicado em `app.dart`).
 - Listas: 10 itens por página, com busca. Temas: claro, escuro e do sistema.
 - Prazo: data final calculada por tipo de processo (`backend/app/services/prazos.py` e `frontend/lib/core/contagem_prazo.dart` devem dar o mesmo resultado); a pessoa corrige e confirma no calendário "Como contei".
-- DataJud: dados da ficha do processo vêm do servidor (em andamento no PR 48; confira `docs/API.md`).
+- DataJud: dados da ficha do processo vêm do servidor (ver `docs/api/ficha-processo-datajud.md`).
 - Mudou UI/API: atualize `docs/API.md`/`docs/ARQUITETURA.md` no mesmo PR.
 
 ## Branches e PRs (um PR sai da main e volta para a main)
