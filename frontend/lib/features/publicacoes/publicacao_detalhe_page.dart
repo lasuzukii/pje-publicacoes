@@ -15,11 +15,11 @@ import '../../core/estagiarios.dart';
 import '../../core/formatos.dart';
 import '../../core/prazo_para.dart';
 import '../../core/prazos.dart';
-import '../../core/tema.dart';
 import '../../core/texto.dart';
 import '../../core/voz.dart';
 import '../../data/models/acompanhamento.dart';
 import '../../data/models/pasta.dart';
+import '../../data/models/processo_datajud.dart';
 import '../../data/models/publicacao.dart';
 import '../../shared/painel_detalhe.dart';
 import '../../shared/widgets/estados.dart';
@@ -32,6 +32,7 @@ import 'anotacoes_painel.dart';
 import 'calendario_prazo.dart';
 import 'detalhe_widgets.dart';
 import 'encaminhar.dart';
+import 'ficha_processo_painel.dart';
 import 'prazo_para_painel.dart';
 import 'visualizacao_original.dart';
 
@@ -139,6 +140,64 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
         _clientes = r[1] as List<ClienteAcompanhado>;
       });
     } catch (_) {}
+  }
+
+  /// Situação do processo (ficha). Nula enquanto carrega ou com servidor
+  /// antigo, sem a função: a faixa Situação não aparece.
+  SituacaoProcesso? _situacao;
+
+  Future<void> _carregarSituacao() async {
+    final id = _perfilId;
+    if (id == null || somenteDigitos(_p.numeroProcesso).length != 20) return;
+    try {
+      final s = await _sessao.repo.situacaoDoProcesso(id, _p.numeroProcesso);
+      if (mounted) setState(() => _situacao = s);
+    } catch (_) {}
+  }
+
+  /// DataJud (CNJ): carrega em segundo plano, sem segurar a tela. O servidor
+  /// responde "buscando" quando a consulta passa de 8 s; aí o app pergunta de
+  /// novo a cada 5 s, por até 2 minutos. Qualquer falha só deixa a ficha sem
+  /// esses dados.
+  ProcessoDatajud? _datajud;
+  bool _consultandoDatajud = false;
+  Timer? _esperaDatajud;
+  DateTime? _limiteDatajud;
+
+  Future<void> _carregarDatajud() async {
+    final numero = somenteDigitos(_p.numeroProcesso);
+    if (numero.length != 20) return;
+    _limiteDatajud ??= DateTime.now().add(const Duration(minutes: 2));
+    if (mounted) setState(() => _consultandoDatajud = true);
+    ProcessoDatajud? d;
+    try {
+      d = await _sessao.repo.processoNoDatajud(numero);
+    } catch (_) {}
+    if (!mounted) return;
+    final continuar =
+        d != null && d.buscando && DateTime.now().isBefore(_limiteDatajud!);
+    setState(() {
+      if (d != null && d.ok) _datajud = d;
+      _consultandoDatajud = continuar;
+    });
+    if (continuar) {
+      _esperaDatajud?.cancel();
+      _esperaDatajud = Timer(const Duration(seconds: 5), _carregarDatajud);
+    }
+  }
+
+  Future<void> _editarSituacao() async {
+    final id = _perfilId;
+    final atual = _situacao;
+    if (id == null || atual == null) return;
+    final nova = await editarSituacao(context, atual);
+    if (nova == null || !mounted) return;
+    try {
+      final s = await _sessao.repo.definirSituacao(id, nova);
+      if (mounted) setState(() => _situacao = s);
+    } on ApiException catch (e) {
+      if (mounted) mostrarAviso(context, e.mensagem, erro: true);
+    }
   }
 
   bool get _acompanhandoProcesso =>
@@ -320,6 +379,8 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
       if (!mounted) return;
       _carregarPastas();
       _carregarAcompanhamento();
+      _carregarSituacao();
+      _carregarDatajud();
       if (widget.anotacaoEmDestaque != null) _abrirAnotacoes();
     });
     // Abrir = ler. Marca como lida em segundo plano.
@@ -332,6 +393,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
 
   @override
   void dispose() {
+    _esperaDatajud?.cancel();
     _abas.dispose();
     super.dispose();
   }
@@ -617,7 +679,6 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final cores = tema.colorScheme;
-    final fixas = CoresFixas.de(context);
     final p = _p;
     final temPerfil = _perfilId != null;
     final destaque = encontrarDestaque(p.texto);
@@ -894,106 +955,68 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                   PrazoParaPainel(para),
                 ],
                 const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
-                  decoration: BoxDecoration(
-                    color: fixas.cartao,
-                    border: Border.all(color: fixas.borda),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Processo',
-                                  style: tema.textTheme.labelMedium?.copyWith(
-                                    color: cores.primary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: SelectableText(
-                                    p.processo,
-                                    maxLines: 1,
-                                    style: tema.textTheme.titleMedium?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          // Copiar em cima; embaixo, abrir o processo
-                          // acompanhado (mesmo ícone da aba Salvas).
-                          Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                tooltip: 'Copiar nº do processo',
-                                icon: const Icon(Icons.copy),
-                                onPressed: _copiarProcesso,
-                              ),
-                              if (_acompanhandoProcesso)
-                                IconButton(
-                                  key: const Key('detalhe-abrir-processo'),
-                                  tooltip: 'Ver publicações deste processo',
-                                  icon: const Icon(Icons.bookmarks_outlined),
-                                  onPressed: _abrirProcesso,
-                                ),
-                            ],
-                          ),
-                        ],
+                FichaProcessoPainel(
+                  publicacao: p,
+                  situacao: _situacao,
+                  datajud: _datajud,
+                  consultandoDatajud: _consultandoDatajud,
+                  aoEditarSituacao:
+                      temPerfil && !context.watch<SessaoController>().offline
+                      ? _editarSituacao
+                      : null,
+                  // Copiar e, acompanhando, abrir o processo (mesmo ícone da
+                  // aba Salvas).
+                  acoesNumero: [
+                    IconButton(
+                      tooltip: 'Copiar nº do processo',
+                      icon: const Icon(Icons.copy),
+                      onPressed: _copiarProcesso,
+                    ),
+                    if (_acompanhandoProcesso)
+                      IconButton(
+                        key: const Key('detalhe-abrir-processo'),
+                        tooltip: 'Ver publicações deste processo',
+                        icon: const Icon(Icons.bookmarks_outlined),
+                        onPressed: _abrirProcesso,
                       ),
-                      if (temPerfil &&
-                          _processos != null &&
-                          p.numeroProcesso.isNotEmpty)
-                        TextButton.icon(
-                          key: const Key('detalhe-acompanhar-processo'),
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          onPressed: context.watch<SessaoController>().offline
-                              ? null
-                              : _alternarProcesso,
-                          icon: Icon(
-                            _acompanhandoProcesso
-                                ? Icons.visibility
-                                : Icons.visibility_outlined,
-                            size: 18,
-                          ),
-                          label: Text(
-                            _acompanhandoProcesso
-                                ? 'Acompanhando · em Salvas > Processos'
-                                : 'Acompanhar processo',
-                          ),
+                  ],
+                  acoesRodape: [
+                    if (temPerfil &&
+                        _processos != null &&
+                        p.numeroProcesso.isNotEmpty)
+                      TextButton.icon(
+                        key: const Key('detalhe-acompanhar-processo'),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          visualDensity: VisualDensity.compact,
                         ),
-                      if (consulta != null)
-                        TextButton.icon(
-                          key: const Key('detalhe-abrir-tribunal'),
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          onPressed: () => _abrirNoTribunal(consulta),
-                          icon: const Icon(Icons.account_balance, size: 18),
-                          label: const Text(
-                            'Abrir processo no site do tribunal',
-                          ),
+                        onPressed: context.watch<SessaoController>().offline
+                            ? null
+                            : _alternarProcesso,
+                        icon: Icon(
+                          _acompanhandoProcesso
+                              ? Icons.visibility
+                              : Icons.visibility_outlined,
+                          size: 18,
                         ),
-                    ],
-                  ),
+                        label: Text(
+                          _acompanhandoProcesso
+                              ? 'Acompanhando · em Salvas > Processos'
+                              : 'Acompanhar processo',
+                        ),
+                      ),
+                    if (consulta != null)
+                      TextButton.icon(
+                        key: const Key('detalhe-abrir-tribunal'),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => _abrirNoTribunal(consulta),
+                        icon: const Icon(Icons.account_balance, size: 18),
+                        label: const Text('Abrir processo no site do tribunal'),
+                      ),
+                  ],
                 ),
                 // Depois, os itens que abrem: partes, advogados e detalhes.
                 const SizedBox(height: 14),
@@ -1070,21 +1093,6 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                       context.watch<SessaoController>().offline,
                     ),
                   ),
-                SecaoExpansivel(
-                  key: const Key('secao-detalhes'),
-                  titulo: 'Mais detalhes',
-                  icone: Icons.info_outline,
-                  filhos: [
-                    InfoDetalhe('Tribunal', p.tribunal),
-                    InfoDetalhe('Órgão', p.orgao),
-                    InfoDetalhe('Classe', p.classe),
-                    InfoDetalhe('Tipo', p.titulo),
-                    InfoDetalhe(
-                      'Disponibilizada',
-                      dataCurta(p.dataDisponibilizacao),
-                    ),
-                  ],
-                ),
                 // Por último, o corpo do texto.
                 const SizedBox(height: 18),
                 Text(

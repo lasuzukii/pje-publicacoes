@@ -613,3 +613,16 @@ def test_prazo_definido_e_confirmado_vale_para_o_escritorio(app_factory):
         c.patch(da_maria, json={"prazo_confirmado": False, "prazo_data": None}, headers=MARIA)
         pr = c.get(do_joao, headers=JOAO).json()["prazo"]
         assert pr["confirmado"] is False and pr["editada"] is False and pr["definido_por"] is None
+
+
+def test_situacao_do_processo_vale_para_o_escritorio(app_factory):
+    with TestClient(app_factory()) as c:
+        pm, pj, maria, joao = _escritorio_maria_joao(c)
+        proc = "00012345620268260100"
+        r = c.put(f"/api/perfis/{pj['id']}/processos/{proc}/situacao", json={"status": "Ativo"}, headers=JOAO)
+        assert r.status_code == 200, r.text
+        assert r.json()["definido_por"]["nome"] == "Joao Lima"
+        s = c.get(f"/api/perfis/{pm['id']}/processos/{proc}/situacao", headers=MARIA).json()
+        assert s["status"] == "Ativo" and s["definido_por"]["nome"] == "Joao Lima"
+        # quem é de fora não vê
+        assert c.get(f"/api/perfis/{pm['id']}/processos/{proc}/situacao", headers=ANA).status_code == 404

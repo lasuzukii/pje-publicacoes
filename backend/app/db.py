@@ -201,6 +201,19 @@ CREATE TABLE IF NOT EXISTS processos_acompanhados (   -- "Acompanhar processo" (
 );
 CREATE INDEX IF NOT EXISTS idx_processos_acompanhados_numero ON processos_acompanhados(numero_processo);
 
+CREATE TABLE IF NOT EXISTS situacoes_processo (   -- "Situação" da ficha do processo; vale para o escritório
+    perfil_id INTEGER NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,
+    numero_processo TEXT NOT NULL,   -- só dígitos
+    status TEXT NOT NULL DEFAULT '',
+    fase TEXT NOT NULL DEFAULT '',
+    decisao TEXT NOT NULL DEFAULT '',
+    encerramento TEXT,               -- AAAA-MM-DD
+    definido_por TEXT,
+    definido_nome TEXT,
+    definido_em TEXT NOT NULL,
+    PRIMARY KEY (perfil_id, numero_processo)
+);
+
 CREATE TABLE IF NOT EXISTS clientes (   -- clientes acompanhados (aba Salvas > Clientes): todos os processos da parte
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     perfil_id INTEGER NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,
@@ -208,6 +221,15 @@ CREATE TABLE IF NOT EXISTS clientes (   -- clientes acompanhados (aba Salvas > C
     nome_busca TEXT NOT NULL,        -- sem acento, minúsculo, espaços simples: compara com os destinatários
     criado_em TEXT NOT NULL,
     UNIQUE (perfil_id, nome_busca)
+);
+
+CREATE TABLE IF NOT EXISTS datajud_cache (   -- v1.11: dados do processo no DataJud (CNJ), guardados por um tempo
+    numero_processo TEXT PRIMARY KEY,           -- 20 dígitos
+    situacao TEXT NOT NULL,                     -- ok | nao_encontrado | indisponivel
+    dados_json TEXT,                            -- ProcessoDatajud (só os campos do DataJud)
+    consultado_em TEXT,                         -- última resposta do DataJud (ok ou não encontrado)
+    tentado_em TEXT NOT NULL,                   -- última tentativa, mesmo com falha
+    erro TEXT NOT NULL DEFAULT ''               -- mensagem da última falha ('' = última tentativa deu certo)
 );
 
 CREATE TABLE IF NOT EXISTS migracoes (nome TEXT PRIMARY KEY, feita_em TEXT NOT NULL);  -- passos que rodam uma vez só

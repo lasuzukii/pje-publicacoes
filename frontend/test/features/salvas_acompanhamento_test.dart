@@ -255,7 +255,7 @@ void main() {
         await repo.acompanharCliente(id, 'João da Silva');
       }
       await repo.acompanharProcesso(carlos.id, '00099995520268260100');
-    sessao.salvasAlteradas();
+      sessao.salvasAlteradas();
       await irPara(tester, 'Salvas');
 
       // Padrão: só o advogado aberto.

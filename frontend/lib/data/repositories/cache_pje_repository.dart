@@ -6,9 +6,11 @@ import 'package:flutter/foundation.dart';
 import '../../core/armazenamento_local.dart';
 import '../../core/erros.dart';
 import '../../core/formatos.dart';
+import '../../core/texto.dart';
 import '../filtro_local.dart';
 import '../models/filtros.dart';
 import '../models/acompanhamento.dart';
+import '../models/processo_datajud.dart';
 import '../models/pasta.dart';
 import '../models/perfil.dart';
 import '../models/publicacao.dart';
@@ -712,6 +714,66 @@ class CachePjeRepository extends ChangeNotifier
         () => _remoto.acompanharProcesso(perfilId, numero),
         precisaInternet: true,
       );
+
+  @override
+  Future<SituacaoProcesso> situacaoDoProcesso(int perfilId, String numero) {
+    final chave = _k('situacao:$perfilId:${somenteDigitos(numero)}');
+    return _executar(
+      () async {
+        final s = await _remoto.situacaoDoProcesso(perfilId, numero);
+        await _local.gravar(chave, jsonEncode(s.toJson()));
+        return s;
+      },
+      local: () async {
+        final texto = await _local.ler(chave);
+        return texto == null
+            ? SituacaoProcesso(numeroProcesso: somenteDigitos(numero))
+            : SituacaoProcesso.fromJson(
+                jsonDecode(texto) as Map<String, dynamic>,
+              );
+      },
+    );
+  }
+
+  /// Guarda a última resposta "ok" para mostrar sem internet.
+  @override
+  Future<ProcessoDatajud> processoNoDatajud(
+    String numero, {
+    bool atualizar = false,
+  }) {
+    final chave = _k('datajud:${somenteDigitos(numero)}');
+    return _executar(
+      () async {
+        final d = await _remoto.processoNoDatajud(numero, atualizar: atualizar);
+        if (d.ok) await _local.gravar(chave, jsonEncode(d.toJson()));
+        return d;
+      },
+      local: () async {
+        final texto = await _local.ler(chave);
+        return texto == null
+            ? ProcessoDatajud(
+                numeroProcesso: somenteDigitos(numero),
+                situacao: 'indisponivel',
+              )
+            : ProcessoDatajud.fromJson(
+                jsonDecode(texto) as Map<String, dynamic>,
+              );
+      },
+    );
+  }
+
+  @override
+  Future<SituacaoProcesso> definirSituacao(
+    int perfilId,
+    SituacaoProcesso situacao,
+  ) => _executar(() async {
+    final s = await _remoto.definirSituacao(perfilId, situacao);
+    await _local.gravar(
+      _k('situacao:$perfilId:${s.numeroProcesso}'),
+      jsonEncode(s.toJson()),
+    );
+    return s;
+  }, precisaInternet: true);
 
   @override
   Future<void> deixarDeAcompanharProcesso(int perfilId, String numero) =>

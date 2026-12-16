@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../models/acompanhamento.dart';
+import '../models/processo_datajud.dart';
 import '../models/filtros.dart';
 import '../models/pasta.dart';
 import '../models/perfil.dart';
@@ -27,11 +28,15 @@ abstract interface class PjeRepository {
 
   /// Foto do advogado (data: URL ou https); nula tira a foto.
   Future<Perfil> mudarFotoDoPerfil(int id, String? foto);
+
   /// Lê o Diário dos últimos `dias`. Com `desdeAviso`, o servidor ignora
   /// `dias` e lê tudo o que saiu desde o último aviso diário até agora
   /// (botão de atualizar das Últimas 24h).
-  Future<Sincronizacao> sincronizar(int perfilId,
-      {int dias = 30, bool desdeAviso = false});
+  Future<Sincronizacao> sincronizar(
+    int perfilId, {
+    int dias = 30,
+    bool desdeAviso = false,
+  });
 
   Future<Pagina> listarPublicacoes(
     int perfilId,
@@ -90,12 +95,28 @@ abstract interface class PjeRepository {
   Future<ProcessoAcompanhado> acompanharProcesso(int perfilId, String numero);
   Future<void> deixarDeAcompanharProcesso(int perfilId, String numero);
 
-  /// Salvas > Clientes: a parte e todos os processos em que ela aparece.
+  /// Situação do processo (ficha do detalhe): vale para o escritório todo.
+  Future<SituacaoProcesso> situacaoDoProcesso(int perfilId, String numero);
+  Future<SituacaoProcesso> definirSituacao(
+    int perfilId,
+    SituacaoProcesso situacao,
+  );
+
+  /// Dados do processo no DataJud (CNJ): distribuição, assuntos, grau,
+  /// sigilo e andamentos. Lento: com `situacao = buscando`, perguntar de novo.
+  Future<ProcessoDatajud> processoNoDatajud(
+    String numero, {
+    bool atualizar = false,
+  });
+
+  /// Salvas > Clientes: a parte e os processos em que ela aparece e o
+  /// advogado atua.
   Future<List<ClienteAcompanhado>> listarClientes(int perfilId);
   Future<ClienteAcompanhado> acompanharCliente(int perfilId, String nome);
   Future<void> deixarDeAcompanharCliente(int perfilId, int clienteId);
 
   Future<Resumo> resumo(int perfilId, {DateTime? data, bool todosMeus = false});
+
   /// Sem `data`: manda só o que chegou desde o último aviso diário (tela de novidades).
   Future<Resumo> enviarResumo(
     int perfilId, {

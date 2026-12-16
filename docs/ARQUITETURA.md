@@ -26,6 +26,7 @@ Comunica PJe / DJEN (https://comunica.pje.jus.br/), com:
                                                                                       │ HTTPS (só aceita IP do Brasil)
                                                                                       ▼
                                                                        comunicaapi.pje.jus.br/api/v1/comunicacao
+                                                         (e api-publica.datajud.cnj.jus.br: dados do processo, v1.11)
 ```
 
 **Por que um backend no meio?** A API do PJe só responde a IPs brasileiros. O
@@ -45,6 +46,8 @@ igual em qualquer lugar e em qualquer aparelho.
 | `app/texto.py` | Funções de texto comuns: `sem_acento`, `so_digitos`, `email_valido`. |
 | `app/db.py` | Conexão SQLite, criação das tabelas e do índice de busca FTS5. |
 | `app/pje_client.py` | Único ponto que fala com a API do PJe: paginação, re-tentativa em erro 429/5xx, normalização dos itens. |
+| `app/datajud_client.py` | Único ponto que fala com o DataJud (CNJ): tribunal pelo número CNJ, consulta `api_publica_<tribunal>/_search`, junta os graus num `ProcessoDatajud`. |
+| `app/services/datajud.py` | Cache do DataJud (`datajud_cache`), consulta em segundo plano e respostas `buscando`/`indisponivel` sem derrubar nada. |
 | `app/repositories/` | SQL separado por assunto: `perfis`, `publicacoes` (e índice de busca), `pastas`, `acompanhamento` (processos e clientes acompanhados), `anexos`, `resumos`. |
 | `app/services/sync.py` | Sincroniza um perfil: busca por OAB **e** por nome, junta sem duplicar, grava; depois lê os processos e clientes acompanhados (guardados no servidor, fora da lista do perfil). |
 | `app/services/busca.py` | Busca ao vivo no PJe (filtros + filtro de texto) e busca no histórico salvo. |
@@ -79,6 +82,7 @@ lib/
     formatos.dart  texto.dart   # datas em português, acentos, máscara CNJ
     prazo_para.dart             # para quem é o prazo: quem o texto manda agir, papel da parte, provável cliente
     contagem_prazo.dart         # data final do prazo pelo tipo de processo (mesma regra de app/services/prazos.py)
+    ficha_processo.dart         # ficha do detalhe: natureza, rito, instância, fórum e vara tirados da publicação
     tema.dart                   # Material 3, claro e escuro
   data/
     models/                     # Perfil, Publicacao, Pasta, Pagina, Resumo, Sincronizacao, Saude, filtros
@@ -150,7 +154,10 @@ notificacoes(id, usuario_id, tipo ['mencao'], autor_id, autor_nome, perfil_id, p
              trecho, criada_em, lida_em)   -- uma por (usuario, anotacao)
 resumos(id, perfil_id, data, total, novas, enviado_email_em, criado_em)
 processos_acompanhados(perfil_id, numero_processo, criado_em)              -- Salvas > Processos
-clientes(id, perfil_id, nome, nome_busca [sem acento], criado_em)          -- Salvas > Clientes
+clientes(id, perfil_id, nome, nome_busca [sem acento], criado_em)          -- Salvas > Clientes (só processos do advogado, v1.12)
+situacoes_processo(perfil_id, numero_processo, status, fase, decisao, encerramento,
+                   definido_por, definido_nome, definido_em)              -- ficha do processo (vale no escritório)
+datajud_cache(numero_processo, situacao, dados_json, consultado_em, tentado_em, erro)  -- DataJud (v1.11)
 ```
 
 Uma publicação pode ser de vários advogados; por isso o vínculo fica em
@@ -208,7 +215,7 @@ botão de atualizar. Arrastar a lista para baixo em Últimas 24h/Buscar → `POS
   dos anexos (`/var/lib/pje-app/anexos`, sem o cache de PDFs originais) em `/var/lib/pje-app/backups/` (últimos 14 dias, `deploy/backup.sh`, timer `pje-backup.timer`).
 - **Aparelho:** endereço do servidor, chave e uma cópia local (cache) do perfil, do último resumo, das publicações dos últimos 60 dias (até 1.000, as mais recentes; as mais antigas saem do aparelho, mas continuam no servidor) e de todas as salvas, de qualquer data.
 - **Retenção no servidor:** o que está em **Salvas** fica para sempre, e também o que tem nota, anotação ou anexo e as publicações de processos e clientes acompanhados. O resto sai depois de 60 dias (na rotina das 07:00): publicações do advogado com `data_disponibilizacao` de mais de 60 dias saem da lista dele, e resultados da busca ao vivo que não estão em nenhum perfil são apagados 60 dias depois de entrar no servidor.
-- **Precisa de internet:** sincronizar com o PJe, busca ao vivo, receber resumo/e-mail (o servidor faz sozinho às 07:00).
+- **Precisa de internet:** sincronizar com o PJe, dados do DataJud na ficha do processo, busca ao vivo, receber resumo/e-mail (o servidor faz sozinho às 07:00).
 - **Funciona offline:** ver e buscar nas publicações já baixadas, ler, gerar PDF, marcar lida/favorita/nota (fila enviada quando a conexão volta; depois o app relê contadores e listas). Se o servidor recusar uma alteração da fila (publicação apagada, dado inválido), ela sai da fila e o app avisa; erro do servidor (5xx) fica na fila para a próxima tentativa. Anexar arquivo precisa de internet.
 - **E-mail:** configurado no servidor com `sudo bash /opt/pje-app/src/deploy/configurar_email.sh` (SMTP; Gmail com senha de app).
 

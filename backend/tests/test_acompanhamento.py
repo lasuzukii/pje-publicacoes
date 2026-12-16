@@ -1,4 +1,5 @@
 """Salvas > Processos e Clientes: acompanhar processo e cliente."""
+import json
 from datetime import datetime
 
 from app.db import conectar
@@ -62,10 +63,33 @@ def test_acompanhar_cliente(client, perfil):
     assert client.get(f"/api/perfis/{pid}/clientes").json() == []
 
 
-def test_cliente_de_fora_do_perfil(client, perfil):
+def test_cliente_so_nos_processos_do_advogado(client, perfil):
+    """Cliente acompanhado: só os processos e publicações em que o advogado do perfil atua."""
     pid = perfil["id"]
     c = client.post(f"/api/perfis/{pid}/clientes", json={"nome": "Empresa XYZ"}).json()
+    # 900006 é da Empresa XYZ, mas com outro advogado: não entra
+    assert c["total"] == 0 and c["processos"] == [] and c["ultima_data"] is None
+    itens = client.get(f"/api/perfis/{pid}/publicacoes", params={"cliente_id": c["id"]}).json()["itens"]
+    assert itens == []
+    # o processo continua aparecendo se for acompanhado pelo número (Salvas > Processos)
+    client.post(f"/api/perfis/{pid}/processos", json={"numero_processo": "08001231220268190001"})
+    assert client.get(f"/api/perfis/{pid}/processos").json()[0]["total"] == 1
+
+
+def test_cliente_com_o_advogado_pela_oab_sem_estar_no_perfil(client, perfil, tmp_path):
+    """Publicação achada pela parte (não está no perfil), mas com a OAB do advogado: o processo entra."""
+    pid = perfil["id"]
+    c = client.post(f"/api/perfis/{pid}/clientes", json={"nome": "Empresa XYZ"}).json()
+    assert c["total"] == 0
+    conn = conectar(str(tmp_path / "t.db"))
+    oab, uf = conn.execute("SELECT oab_numero, oab_uf FROM perfis WHERE id=?", (pid,)).fetchone()
+    conn.execute("UPDATE publicacoes SET advogados_json=? WHERE id=900006",
+                 (json.dumps([{"nome": "Outro Nome", "numero_oab": "0" + oab, "uf_oab": uf.lower()}]),))
+    conn.commit()
+    c = client.get(f"/api/perfis/{pid}/clientes").json()[0]
     assert c["total"] == 1 and c["processos"][0]["numero_processo"] == "08001231220268190001"
+    itens = client.get(f"/api/perfis/{pid}/publicacoes", params={"cliente_id": c["id"]}).json()["itens"]
+    assert [i["id"] for i in itens] == [900006] and itens[0]["salva"] is False
 
 
 def test_limpeza_mantem_acompanhados(client, perfil, tmp_path):
@@ -87,3 +111,26 @@ def test_sincronizar_le_acompanhados(client, perfil):
     client.post(f"/api/perfis/{pid}/processos", json={"numero_processo": "08001231220268190001"})
     assert client.post(f"/api/perfis/{pid}/sincronizar", params={"dias": 30}).status_code == 200
     assert client.get(f"/api/perfis/{pid}/processos").json()[0]["total"] == 1
+
+
+def test_situacao_do_processo(client, perfil):
+    """Ficha do processo: status, fase, decisão e encerramento definidos pela pessoa."""
+    pid = perfil["id"]
+    url = f"/api/perfis/{pid}/processos/{PROC}/situacao"
+    vazia = client.get(url).json()
+    assert vazia == {"numero_processo": PROC_D, "status": "", "fase": "", "decisao": "", "encerramento": None,
+                     "definido_por": None, "definido_em": None}
+    r = client.put(url, json={"status": "Ativo", "fase": "  Aguardando   citação ", "decisao": "Nenhuma",
+                              "encerramento": None})
+    assert r.status_code == 200, r.text
+    s = r.json()
+    assert s["status"] == "Ativo" and s["fase"] == "Aguardando citação" and s["decisao"] == "Nenhuma"
+    assert s["definido_em"] and s["definido_por"] is None  # chave de administração: sem pessoa
+    assert client.get(f"/api/perfis/{pid}/processos/{PROC_D}/situacao").json()["fase"] == "Aguardando citação"
+    s = client.put(url, json={"status": "Encerrado", "encerramento": "2026-12-20"}).json()
+    assert s["encerramento"] == "2026-12-20" and s["fase"] == ""
+    # tudo vazio apaga
+    assert client.put(url, json={}).json()["definido_em"] is None
+    assert client.get(f"/api/perfis/{pid}/processos/123/situacao").status_code == 422
+    assert client.put(url, json={"status": "x" * 61}).status_code == 422
+    assert client.get(f"/api/perfis/999/processos/{PROC}/situacao").status_code == 404

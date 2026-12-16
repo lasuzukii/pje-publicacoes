@@ -4,9 +4,11 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Response
 
 from .. import repositories as repo
-from ..deps import get_conn, get_estado, nao_encontrado, perfil_ou_404
-from ..schemas import ClienteEntrada, ProcessoEntrada
+from ..auth import Ator, ator_atual
+from ..deps import erro, get_conn, get_estado, nao_encontrado, perfil_ou_404
+from ..schemas import ClienteEntrada, ProcessoEntrada, SituacaoEntrada
 from ..services.sync import buscar_acompanhamento
+from ..texto import so_digitos
 
 router = APIRouter(prefix="/perfis", tags=["acompanhamento"])
 
@@ -38,6 +40,32 @@ def deixar_processo(perfil_id: int, numero: str, conn=Depends(get_conn)):
     if not repo.deixar_processo(conn, perfil_id, numero):
         raise nao_encontrado("Processo")
     return Response(status_code=204)
+
+
+def _numero_ou_422(numero: str) -> str:
+    d = so_digitos(numero)
+    if len(d) != 20:
+        raise erro(422, "parametros_invalidos",
+                   "Número do processo inválido (são 20 dígitos, ex.: 0001234-56.2026.8.26.0100).")
+    return d
+
+
+@router.get("/{perfil_id}/processos/{numero}/situacao")
+def situacao(perfil_id: int, numero: str, conn=Depends(get_conn)):
+    perfil_ou_404(conn, perfil_id)
+    return repo.obter_situacao(conn, repo.perfis_do_escritorio(conn, perfil_id), _numero_ou_422(numero))
+
+
+@router.put("/{perfil_id}/processos/{numero}/situacao")
+def definir_situacao(perfil_id: int, numero: str, dados: SituacaoEntrada, conn=Depends(get_conn),
+                     ator: Ator = Depends(ator_atual), estado=Depends(get_estado)):
+    perfil_ou_404(conn, perfil_id)
+    numero = _numero_ou_422(numero)
+    perfis = repo.perfis_do_escritorio(conn, perfil_id)
+    valores = dados.model_dump()
+    valores["encerramento"] = dados.encerramento.isoformat() if dados.encerramento else None
+    repo.definir_situacao(conn, perfis, numero, valores, ator.autor, estado.relogio.agora_iso())
+    return repo.obter_situacao(conn, perfis, numero)
 
 
 @router.get("/{perfil_id}/clientes")

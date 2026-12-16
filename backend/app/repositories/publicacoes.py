@@ -10,6 +10,7 @@ from typing import Any
 from ..db import VERSAO_PRAZO
 from ..services.estagiarios import categoria, prazo_info
 from ..texto import corrigir_caixa, sem_acento, so_digitos
+from .acompanhamento import SQL_PROCESSOS_DO_ADVOGADO, args_do_advogado
 from .anotacoes import anotacoes_de, perfis_do_escritorio
 
 
@@ -311,7 +312,8 @@ def buscar_publicacoes(
     com lida/salva/pastas do perfil [perfil_id] (de quem está olhando).
 
     Com [processo] (só dígitos) ou [cliente] (nome de busca, ver `nome_de_busca`), todas as publicações que o
-    servidor conhece daquele processo ou com aquela parte, estejam ou não no perfil (acompanhamento)."""
+    servidor conhece daquele processo ou com aquela parte, estejam ou não no perfil (acompanhamento). Com
+    [cliente], só nos processos em que o advogado do perfil atua."""
     amplo = bool(processo or cliente)
     if amplo:
         escritorio, advogados, meus = False, None, None
@@ -337,8 +339,11 @@ def buscar_publicacoes(
         where.append("pub.numero_processo = :processo")
         args["processo"] = so_digitos(processo)
     if cliente:
+        # só os processos do cliente em que o advogado do perfil atua
         where.append("sem_acento(pub.destinatarios_json) LIKE :cliente")
+        where.append(f"pub.numero_processo IN ({SQL_PROCESSOS_DO_ADVOGADO})")
         args["cliente"] = f"%{cliente}%"
+        args.update(args_do_advogado(conn, perfil_id))
     consulta = montar_consulta_fts(q)
     if consulta:
         # acha no texto da publicação (índice FTS) ou nas anotações do escritório (todas as palavras)
