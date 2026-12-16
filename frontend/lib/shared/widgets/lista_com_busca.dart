@@ -403,3 +403,89 @@ class _NadaNaBusca extends StatelessWidget {
     ),
   );
 }
+
+/// Lista dentro de outra (ex.: os processos de um cliente em Salvas). Com
+/// até [itensPorVez] itens, mostra todos, sem campo. Com mais, ganha o campo
+/// "Buscar" (filtra a cada letra) e uma caixa de altura fixa com rolagem
+/// própria, que mostra [itensPorVez] por vez: rolar ali não rola a página.
+class ListaInternaComBusca<T> extends StatefulWidget {
+  const ListaInternaComBusca({
+    super.key,
+    required this.itens,
+    required this.textos,
+    required this.construir,
+    required this.dica,
+    this.chaveCampo,
+    this.chaveLista,
+    this.alturaMaxima = 420,
+  });
+
+  final List<T> itens;
+  final Iterable<String> Function(T) textos;
+  final Widget Function(BuildContext, T) construir;
+  final String dica;
+  final Key? chaveCampo;
+  final Key? chaveLista;
+
+  /// Altura da caixa com rolagem própria (no máximo metade da tela).
+  final double alturaMaxima;
+
+  @override
+  State<ListaInternaComBusca<T>> createState() =>
+      _ListaInternaComBuscaState<T>();
+}
+
+class _ListaInternaComBuscaState<T> extends State<ListaInternaComBusca<T>> {
+  final _busca = TextEditingController();
+  String _texto = '';
+
+  @override
+  void dispose() {
+    _busca.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final todos = widget.itens;
+    if (todos.length <= itensPorVez && _texto.isEmpty) {
+      return Column(
+        key: widget.chaveLista,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (final x in todos) widget.construir(context, x)],
+      );
+    }
+    final itens = _texto.trim().isEmpty
+        ? todos
+        : [
+            for (final x in todos)
+              if (combinaBusca(_texto, widget.textos(x))) x,
+          ];
+    final altura = widget.alturaMaxima
+        .clamp(160.0, MediaQuery.sizeOf(context).height * 0.5)
+        .toDouble();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CampoBuscaLista(
+          key: widget.chaveCampo,
+          controller: _busca,
+          dica: widget.dica,
+          margem: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+          aoMudar: (v) => setState(() => _texto = v),
+        ),
+        SizedBox(
+          height: altura,
+          child: ListaAosPoucos(
+            key: widget.chaveLista,
+            total: itens.length,
+            reiniciar: _texto,
+            padding: EdgeInsets.zero,
+            cabecalho: itens.isEmpty ? _NadaNaBusca(texto: _texto) : null,
+            construir: (context, i) => widget.construir(context, itens[i]),
+          ),
+        ),
+      ],
+    );
+  }
+}

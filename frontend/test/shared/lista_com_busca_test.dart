@@ -94,4 +94,79 @@ void main() {
     expect(find.byKey(const Key('campo')), findsNothing);
     expect(find.byKey(const Key('lista-mostrar-mais')), findsNothing);
   });
+
+  group('ListaInternaComBusca', () {
+    Future<ScrollController> montarInterna(
+      WidgetTester tester,
+      int quantos,
+    ) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final pagina = ScrollController();
+      addTearDown(pagina.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ListView(
+              controller: pagina,
+              children: [
+                const SizedBox(height: 100, child: Text('cliente')),
+                ListaInternaComBusca<String>(
+                  chaveCampo: const Key('campo-interno'),
+                  chaveLista: const Key('lista-interna'),
+                  itens: [for (var i = 1; i <= quantos; i++) 'Processo $i'],
+                  textos: (x) => [x],
+                  dica: 'Buscar processo',
+                  construir: (_, x) =>
+                      SizedBox(height: 60, child: Text(x, key: ValueKey(x))),
+                ),
+                const SizedBox(height: 1500, child: Text('resto da página')),
+              ],
+            ),
+          ),
+        ),
+      );
+      return pagina;
+    }
+
+    Finder item(int n) =>
+        find.byKey(ValueKey('Processo $n'), skipOffstage: false);
+
+    testWidgets('com poucos itens mostra todos, sem campo', (tester) async {
+      await montarInterna(tester, 8);
+      expect(find.byKey(const Key('campo-interno')), findsNothing);
+      expect(item(8), findsOneWidget);
+    });
+
+    testWidgets('com muitos: 10 por vez, rolagem própria e busca', (
+      tester,
+    ) async {
+      final pagina = await montarInterna(tester, 40);
+      expect(find.byKey(const Key('campo-interno')), findsOneWidget);
+      expect(item(10), findsOneWidget);
+      expect(item(11), findsNothing);
+
+      // Rolar dentro da caixa não rola a página.
+      await tester.drag(
+        find.byKey(const Key('lista-interna')),
+        const Offset(0, -300),
+      );
+      await tester.pumpAndSettle();
+      expect(pagina.offset, 0);
+      expect(item(11), findsOneWidget);
+
+      // A busca filtra a cada letra.
+      await tester.enterText(find.byKey(const Key('campo-interno')), '3');
+      await tester.pumpAndSettle();
+      expect(item(3), findsOneWidget);
+      expect(item(30), findsOneWidget);
+      expect(item(2), findsNothing);
+      await tester.enterText(find.byKey(const Key('campo-interno')), 'xyz');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('lista-nada-na-busca')), findsOneWidget);
+      // Com busca ativa e nada achado, o campo continua lá.
+      expect(find.byKey(const Key('campo-interno')), findsOneWidget);
+    });
+  });
 }

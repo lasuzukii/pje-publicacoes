@@ -821,8 +821,21 @@ class _SalvasPageState extends State<SalvasPage>
             trailing: Text('${c.total}'),
             onTap: () => abrirCliente(context, dono.id, c),
           ),
-          for (final x in c.processos)
-            ListTile(
+          ListaInternaComBusca<ProcessoAcompanhado>(
+            key: ValueKey('cliente-${c.id}-processos'),
+            chaveCampo: ValueKey('cliente-${c.id}-busca'),
+            chaveLista: ValueKey('cliente-${c.id}-lista'),
+            dica: 'Buscar processo deste cliente',
+            itens: c.processos,
+            textos: (x) => [
+              x.processo,
+              x.numeroProcesso,
+              x.classe,
+              x.tribunal,
+              x.orgao,
+              ...x.partes,
+            ],
+            construir: (_, x) => ListTile(
               key: ValueKey('cliente-${c.id}-${x.numeroProcesso}'),
               dense: true,
               leading: const Icon(Icons.account_tree_outlined),
@@ -856,6 +869,7 @@ class _SalvasPageState extends State<SalvasPage>
                             },
                     ),
             ),
+          ),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
