@@ -109,7 +109,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.pull_request.number && format('teste-pr-{0}', github.event.pull_request.number) || 'teste' }}
-          name: ${{ github.event.pull_request.number && format('Prévia da PR #{0} — build {1}', github.event.pull_request.number, github.run_number) || format('Prévia da main — build {0}', github.run_number) }}
+          # Entre aspas: sem elas, o " #" de "PR #{0}" vira comentário do YAML e corta a expressão.
+          name: "${{ github.event.pull_request.number && format('Prévia da PR #{0} — build {1}', github.event.pull_request.number, github.run_number) || format('Prévia da main — build {0}', github.run_number) }}"
           prerelease: true
           target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
           body: Compilação automática ${{ github.event.pull_request.number && format('da PR {0}', github.event.pull_request.number) || 'do main' }}, build ${{ github.run_number }}, commit ${{ github.event.pull_request.head.sha || github.sha }}. Não é a versão oficial.
@@ -139,6 +140,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # Guarda as dependências do Gradle entre execuções. Sem isso, todo build baixa tudo
+      # do Maven Central, que às vezes recusa com "429 Too Many Requests" e derruba o .apk.
+      - uses: gradle/actions/setup-gradle@v4
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -166,7 +170,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.pull_request.number && format('teste-pr-{0}', github.event.pull_request.number) || 'teste' }}
-          name: ${{ github.event.pull_request.number && format('Prévia da PR #{0} — build {1}', github.event.pull_request.number, github.run_number) || format('Prévia da main — build {0}', github.run_number) }}
+          # Entre aspas: sem elas, o " #" de "PR #{0}" vira comentário do YAML e corta a expressão.
+          name: "${{ github.event.pull_request.number && format('Prévia da PR #{0} — build {1}', github.event.pull_request.number, github.run_number) || format('Prévia da main — build {0}', github.run_number) }}"
           prerelease: true
           target_commitish: ${{ github.event.pull_request.head.sha || github.sha }}
           body: Compilação automática ${{ github.event.pull_request.number && format('da PR {0}', github.event.pull_request.number) || 'do main' }}, build ${{ github.run_number }}, commit ${{ github.event.pull_request.head.sha || github.sha }}. Não é a versão oficial.
