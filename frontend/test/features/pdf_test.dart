@@ -3,6 +3,9 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show Key;
+import 'package:pje_publicacoes/core/dossie_processo.dart';
+import 'package:pje_publicacoes/data/models/acompanhamento.dart';
+import 'package:pje_publicacoes/data/models/processo_datajud.dart';
 import 'package:pje_publicacoes/data/models/publicacao.dart';
 import 'package:pje_publicacoes/features/exportar/exportador_pdf.dart';
 import 'package:pje_publicacoes/features/exportar/pdf_publicacoes.dart';
@@ -28,6 +31,37 @@ void main() {
     final nome = PdfPublicacoes.nomeArquivoPublicacao(p);
     expect(nome, endsWith(' - 09-12-2026.pdf'));
     expect(nome, contains('0001234-56.2026.8.26.0100'));
+  });
+
+  test('PDF com ficha, DataJud, situação, cliente e letra grande', () async {
+    final p = Publicacao.fromJson({
+      ...publicacaoJson,
+      'texto': 'Intimação para manifestação em 15 dias.',
+    });
+    final pdf = await PdfPublicacoes.carregar();
+    final extras = ExtrasProcesso(
+      situacao: const SituacaoProcesso(
+        numeroProcesso: '00012345620268260100',
+        status: 'Ativo',
+      ),
+      clientes: const ['Maria da Silva'],
+      datajud: ProcessoDatajud(
+        numeroProcesso: '00012345620268260100',
+        situacao: 'ok',
+        dataAjuizamento: DateTime(2026, 3, 2),
+        assuntos: const ['Indenização'],
+        movimentos: [
+          MovimentoDatajud(
+            descricao: 'Conclusão',
+            dataHora: DateTime(2026, 12, 1),
+          ),
+        ],
+      ),
+    );
+    final normal = await pdf.publicacao(p, extras: extras);
+    final grande = await pdf.publicacao(p, extras: extras, escala: 1.3);
+    expect(latin1.decode(normal.sublist(0, 5)), '%PDF-');
+    expect(latin1.decode(grande.sublist(0, 5)), '%PDF-');
   });
 
   test('PDF de lista e nome de arquivo legível', () async {

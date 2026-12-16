@@ -1,8 +1,10 @@
 import '../data/models/publicacao.dart';
 import 'acao_prazo.dart';
 import 'constantes.dart';
+import 'dossie_processo.dart';
 import 'formatos.dart';
 import 'prazo_para.dart';
+import 'texto.dart';
 
 /// Link "Adicionar ao Google Agenda" (modelo de evento do Google Agenda).
 ///
@@ -13,7 +15,11 @@ import 'prazo_para.dart';
 /// Prazo vira evento de dia inteiro na data final (a corrigida pela pessoa,
 /// se houver). Audiência com horário vira evento de 1 hora no horário de
 /// Brasília; sem horário, dia inteiro.
-Uri linkGoogleAgenda(Publicacao p, PrazoPublicacao pr) {
+Uri linkGoogleAgenda(
+  Publicacao p,
+  PrazoPublicacao pr, [
+  ExtrasProcesso extras = const ExtrasProcesso(),
+]) {
   final hora = pr.audiencia ? _horaDoRotulo(pr.rotulo) : null;
   final String datas;
   if (hora != null) {
@@ -35,9 +41,9 @@ Uri linkGoogleAgenda(Publicacao p, PrazoPublicacao pr) {
 
   return Uri.https('calendar.google.com', '/calendar/render', {
     'action': 'TEMPLATE',
-    'text': tituloEventoAgenda(p, pr),
+    'text': tituloEventoAgenda(p, pr, extras),
     'dates': datas,
-    'details': detalhesEventoAgenda(p, pr),
+    'details': detalhesEventoAgenda(p, pr, extras),
     if (p.orgao.isNotEmpty) 'location': p.orgao,
     if (hora != null) 'ctz': 'America/Sao_Paulo',
   });
@@ -51,7 +57,11 @@ Uri linkGoogleAgenda(Publicacao p, PrazoPublicacao pr) {
 /// A ação sai de [acaoDoAto] e quem deve agir do mesmo "Para quem é" do
 /// detalhe ([paraQuemEhOPrazo]). Sem ação no texto, fica "Prazo de 15 dias
 /// úteis"; sem saber quem, fica só a ação.
-String tituloEventoAgenda(Publicacao p, PrazoPublicacao pr) {
+String tituloEventoAgenda(
+  Publicacao p,
+  PrazoPublicacao pr, [
+  ExtrasProcesso extras = const ExtrasProcesso(),
+]) {
   final String oQue;
   if (pr.audiencia) {
     oQue = 'Audiência';
@@ -64,7 +74,7 @@ String tituloEventoAgenda(Publicacao p, PrazoPublicacao pr) {
         ? 'Prazo'
         : 'Prazo de $dias';
   }
-  final quem = quemNoTitulo(paraQuemEhOPrazo(p, const []));
+  final quem = quemNoTitulo(paraQuemEhOPrazo(p, extras.monitorados));
   final processo = p.processo.trim();
   return [
     quem.isEmpty ? oQue : '$oQue – $quem',
@@ -72,23 +82,61 @@ String tituloEventoAgenda(Publicacao p, PrazoPublicacao pr) {
   ].join(' ');
 }
 
-/// Texto do evento: processo, tipo, partes, tribunal e o aviso de conferir.
-String detalhesEventoAgenda(Publicacao p, PrazoPublicacao pr) {
-  final linhas = <String>[
-    if (p.processo.trim().isNotEmpty) 'Processo: ${p.processo.trim()}',
-    if (p.classe.isNotEmpty) 'Classe: ${p.classe}',
-    if (p.titulo.isNotEmpty) 'Tipo: ${p.titulo}',
-    pr.rotulo,
-  ];
+/// Texto do evento, em blocos com um título em maiúsculas cada:
+/// o prazo (ou a audiência), para quem é, como o app contou, o processo
+/// (a mesma ficha do detalhe), as partes e o cliente, e o aviso de conferir.
+/// [extras] traz situação, DataJud e cliente quando o detalhe já os tem.
+String detalhesEventoAgenda(
+  Publicacao p,
+  PrazoPublicacao pr, [
+  ExtrasProcesso extras = const ExtrasProcesso(),
+]) {
+  final blocos = <List<String>>[];
 
-  // Quem deve agir e de onde o app tirou isso (o título é uma leitura do
-  // texto: o advogado confere aqui).
-  final para = paraQuemEhOPrazo(p, const []);
+  // 1. O prazo ou a audiência.
+  final acao = pr.audiencia ? '' : acaoDoAto(p);
+  blocos.add([
+    pr.audiencia ? 'AUDIÊNCIA' : 'PRAZO${acao.isEmpty ? '' : ' — $acao'}',
+    pr.audiencia
+        ? pr.rotulo.replaceFirst(RegExp(r'^Audiência:\s*'), '')
+        : '${pr.rotulo.replaceFirst(RegExp(r'^Prazo:\s*'), '')} · '
+              'vence em ${dataCurta(pr.data)}',
+    if (!pr.audiencia && situacaoDoPrazo(pr).isNotEmpty) situacaoDoPrazo(pr),
+  ]);
+
+  // 2. Para quem é (só há prazo ou audiência aqui, então sempre cabe).
+  final para = paraQuemEhOPrazo(p, extras.monitorados);
   if (para.partes.isNotEmpty) {
-    if (!para.indefinido) linhas.add('Quem deve agir: ${para.todas}');
-    linhas.add(para.explicacao);
+    blocos.add([
+      'PARA QUEM É',
+      para.indefinido ? PrazoPara.textoIndefinido : para.todas,
+      para.explicacao,
+    ]);
   }
 
+  // 3. Como contei.
+  final conta = pr.audiencia ? const <String>[] : comoContei(p, pr);
+  if (conta.isNotEmpty) blocos.add(['COMO CONTEI', ...conta]);
+
+  // 4. A ficha do processo.
+  final ficha = secoesDaFicha(p, extras);
+  blocos.add([
+    'PROCESSO',
+    if (p.titulo.isNotEmpty) 'Publicação: ${p.titulo}',
+    for (final sec in ficha)
+      if (sec.titulo != 'Últimos andamentos')
+        for (final c in sec.campos) '${c.$1}: ${c.$2}',
+  ]);
+  for (final sec in ficha) {
+    if (sec.titulo != 'Últimos andamentos') continue;
+    blocos.add([
+      'ÚLTIMOS ANDAMENTOS',
+      for (final c in sec.campos.take(3))
+        '${c.$1.isEmpty ? '' : '${c.$1} · '}${_curto(c.$2)}',
+    ]);
+  }
+
+  // 5. Partes, advogados e cliente.
   final partes = [
     for (final d in p.destinatarios.take(6))
       if (d.nome.trim().isNotEmpty)
@@ -96,32 +144,36 @@ String detalhesEventoAgenda(Publicacao p, PrazoPublicacao pr) {
             ? d.nome.trim()
             : '${d.nome.trim()} (${d.poloDescricao.toLowerCase()})',
   ];
-  if (partes.isNotEmpty) {
-    final mais = p.destinatarios.length > 6
-        ? ' e mais ${p.destinatarios.length - 6}'
-        : '';
-    linhas.add('Partes: ${partes.join('; ')}$mais');
-  }
+  final mais = p.destinatarios.length > 6
+      ? ' e mais ${p.destinatarios.length - 6}'
+      : '';
+  blocos.add([
+    'PARTES',
+    if (extras.clientes.isNotEmpty)
+      '${extras.clientes.length == 1 ? 'Cliente' : 'Clientes'}: '
+          '${extras.clientes.join('; ')}',
+    if (partes.isNotEmpty) '${partes.join('; ')}$mais',
+    for (final a in p.advogados.take(4))
+      'Advogado: ${nomeProprio(a.nome)}${a.oab.isEmpty ? '' : ' — ${a.oab}'}',
+  ]);
 
-  final onde = [p.tribunal, p.orgao].where((s) => s.isNotEmpty).join(' · ');
-  if (onde.isNotEmpty) linhas.add('Tribunal: $onde');
-  linhas.add(
-    'Publicação disponibilizada em ${dataCurta(p.dataDisponibilizacao)}.',
-  );
+  // 6. Origem.
+  blocos.add([
+    'Publicação disponibilizada em ${dataCurta(p.dataDisponibilizacao)}'
+        '${p.tribunal.isEmpty ? '' : ' (${p.tribunal})'}.',
+    if (p.link.isNotEmpty) 'Ver no PJe: ${p.link}',
+    'Criado pelo ${Constantes.nomeApp}. Confira no texto da publicação.',
+  ]);
 
-  if (!pr.audiencia) {
-    linhas.add(
-      pr.editada
-          ? 'Prazo definido no app${pr.confirmado ? ' e confirmado' : ''}.'
-          : pr.confirmado
-          ? 'Prazo calculado e confirmado no app.'
-          : 'Data final estimada pelo ${Constantes.nomeApp} (dias úteis, '
-                'sem feriados locais). Confira no texto da publicação.',
-    );
-  }
-  if (p.link.isNotEmpty) linhas.add('Ver no PJe: ${p.link}');
-  return linhas.join('\n');
+  return [
+    for (final b in blocos)
+      if (b.length > 1 || b.first.contains(' '))
+        b.where((l) => l.trim().isNotEmpty).join('\n'),
+  ].join('\n\n');
 }
+
+String _curto(String s) =>
+    s.length <= 80 ? s : '${s.substring(0, 79).trimRight()}…';
 
 /// "Audiência: 20/01/2027 às 14h30" -> (14, 30).
 (int, int)? _horaDoRotulo(String rotulo) {

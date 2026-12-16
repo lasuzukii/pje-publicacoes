@@ -123,7 +123,7 @@ void main() {
         _pub('Ao autor para réplica.'),
         _prazo,
       ).queryParameters['details']!;
-      expect(d, contains('Quem deve agir: MARIA DA SILVA (autor)'));
+      expect(d, contains('PARA QUEM É\nMARIA DA SILVA (autor)'));
       expect(d, contains('Pelo texto:'));
     });
   });

@@ -130,3 +130,14 @@ processo tem alguma publicação no perfil (achada pela OAB ou pelo nome dele) o
 da mesma parte com outros advogados não aparecem mais. Dentro desses processos continuam valendo as publicações em que o
 cliente aparece entre os `destinatarios`. A busca no Diário pelo nome da parte não muda (é ela que acha publicações
 novas). Para ver um processo de outro advogado, acompanhe pelo número (Salvas > Processos).
+
+## PDF e evento do Google Agenda (texto da ficha)
+
+O PDF da publicação e a descrição do evento do Google Agenda repetem a ficha do detalhe, montada em
+`frontend/lib/core/dossie_processo.dart` (`secoesDaFicha`, `comoContei`, `ExtrasProcesso`), sem rota nova:
+- **PDF** (um só ou da lista): título "Tipo · nº do processo"; quadro do prazo (data final, situação, **Para quem é**
+  e **Como contei**, só com prazo ou audiência); ficha em faixas (Identificação, Classificação, Onde está, Situação,
+  Últimos andamentos); anotações; Cliente, partes e advogados; texto ou original. O tamanho da letra segue o do Perfil.
+  Situação, DataJud e cliente só entram no PDF do detalhe (o da lista não os busca).
+- **Evento**: título `Ação – quem (proc. nº)` como antes. Descrição em blocos: PRAZO (ou AUDIÊNCIA), PARA QUEM É,
+  COMO CONTEI, PROCESSO (a ficha), ÚLTIMOS ANDAMENTOS (3), PARTES (cliente, partes, advogados) e o link do PJe.

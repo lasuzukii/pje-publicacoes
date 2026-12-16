@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pje_publicacoes/core/agenda.dart';
+import 'package:pje_publicacoes/core/dossie_processo.dart';
+import 'package:pje_publicacoes/data/models/acompanhamento.dart';
+import 'package:pje_publicacoes/data/models/processo_datajud.dart';
 import 'package:pje_publicacoes/data/models/publicacao.dart';
 
 import '../helpers.dart';
@@ -42,12 +45,17 @@ void main() {
     expect(q['location'], '2ª Vara Cível de Campinas');
     expect(q.containsKey('ctz'), isFalse);
     final d = q['details']!;
-    expect(d, contains('Processo: 0001234-56.2026.8.26.0114'));
-    expect(d, contains('Tipo: Intimação · Despacho'));
+    expect(d, contains('PRAZO'));
+    expect(d, contains('15 dias úteis · vence em 25/01/2027'));
+    expect(d, contains('COMO CONTEI'));
+    expect(d, contains('Considerada publicada em'));
+    expect(d, contains('PROCESSO\nPublicação: Intimação · Despacho'));
+    expect(d, contains('Nº do processo (CNJ): 0001234-56.2026.8.26.0114'));
+    expect(d, contains('Natureza jurídica: Cível (estimado)'));
     expect(
       d,
       contains(
-        'Partes: Maria da Silva (polo ativo); Banco Exemplo S.A. (polo passivo)',
+        'Maria da Silva (polo ativo); Banco Exemplo S.A. (polo passivo)',
       ),
     );
     expect(d, contains('estimada'));
@@ -64,7 +72,47 @@ void main() {
     );
     final q = linkGoogleAgenda(pub, pr).queryParameters;
     expect(q['dates'], '20271231/20280101');
-    expect(q['details'], contains('Prazo definido no app'));
+    expect(q['details'], contains('Data final definida no app'));
+  });
+
+  test('com DataJud, situação e cliente o evento traz a ficha completa', () {
+    final pr = PrazoPublicacao(
+      tipo: 'prazo',
+      rotulo: 'Prazo: 15 dias úteis',
+      data: DateTime(2027, 1, 25),
+    );
+    final extras = ExtrasProcesso(
+      situacao: const SituacaoProcesso(
+        numeroProcesso: '00012345620268260114',
+        status: 'Ativo',
+        fase: 'Instrução',
+      ),
+      clientes: const ['Maria da Silva'],
+      datajud: ProcessoDatajud(
+        numeroProcesso: '00012345620268260114',
+        situacao: 'ok',
+        dataAjuizamento: DateTime(2026, 3, 2),
+        assuntos: const ['Indenização por dano moral'],
+        grauDescricao: '1º grau',
+        sigiloDescricao: 'Público',
+        movimentos: [
+          MovimentoDatajud(
+            descricao: 'Conclusão',
+            dataHora: DateTime(2026, 12, 10),
+          ),
+        ],
+      ),
+    );
+    final d = detalhesEventoAgenda(pub, pr, extras);
+    expect(d, contains('Distribuição: 02/03/2026'));
+    expect(d, contains('Assunto: Indenização por dano moral'));
+    expect(d, contains('Segurança: Público'));
+    expect(d, contains('Instância: 1º grau'));
+    expect(d, isNot(contains('(estimado)\nInstância')));
+    expect(d, contains('Status: Ativo'));
+    expect(d, contains('Fase processual: Instrução'));
+    expect(d, contains('ÚLTIMOS ANDAMENTOS\n10/12/2026 · Conclusão'));
+    expect(d, contains('Cliente: Maria da Silva'));
   });
 
   test('audiência com horário vira evento de 1 hora em Brasília', () {
