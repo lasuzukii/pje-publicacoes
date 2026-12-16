@@ -7,8 +7,8 @@ from .. import repositories as repo
 from ..auth import Ator, ator_atual
 from ..deps import erro, get_conn, get_estado, nao_encontrado, perfil_ou_404
 from ..schemas import ClienteEntrada, ProcessoEntrada, SituacaoEntrada
-from ..texto import so_digitos
 from ..services.sync import buscar_acompanhamento
+from ..texto import so_digitos
 
 router = APIRouter(prefix="/perfis", tags=["acompanhamento"])
 
