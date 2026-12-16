@@ -32,3 +32,7 @@ flutter test
 ## Gerar o .exe
 O GitHub Actions (`.github/workflows/build.yml`) compila em uma máquina Windows e
 publica o `.zip` com o `.exe` nos *Artifacts* da execução e nas *Releases* (tag `v*`).
+
+## Contribuir
+
+Padrão de commits, branches e releases: [CONTRIBUTING.md](CONTRIBUTING.md).
