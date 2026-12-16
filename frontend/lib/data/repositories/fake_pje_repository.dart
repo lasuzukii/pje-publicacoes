@@ -1008,9 +1008,16 @@ class FakePjeRepository implements PjeRepository {
   ProcessoDatajud _datajudDemo(String n, List<Publicacao> pubs) {
     final ultima = pubs.last;
     final primeira = pubs.first.dataDisponibilizacao;
-    final distribuicao = primeira.subtract(
-      Duration(days: 40 + int.parse(n.substring(3, 7)) % 200),
+    // Ano do número CNJ (NNNNNNN-DD.AAAA...), antes da primeira publicação.
+    final ano = int.parse(n.substring(9, 13));
+    var distribuicao = DateTime(
+      ano,
+      1 + int.parse(n.substring(3, 5)) % 12,
+      1 + int.parse(n.substring(5, 7)) % 28,
     );
+    if (!distribuicao.isBefore(primeira)) {
+      distribuicao = primeira.subtract(const Duration(days: 60));
+    }
     final classe = ultima.classe.toLowerCase();
     final assuntos = switch (classe) {
       _ when classe.contains('trabalh') => [
@@ -1018,6 +1025,10 @@ class FakePjeRepository implements PjeRepository {
         'Horas Extras',
       ],
       _ when classe.contains('execu') => ['Cheque', 'Correção Monetária'],
+      _ when classe.contains('divórcio') || classe.contains('divorcio') => [
+        'Dissolução',
+        'Partilha',
+      ],
       _ when classe.contains('famil') || classe.contains('alimentos') => [
         'Alimentos',
       ],
