@@ -947,15 +947,15 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                   ],
                 ],
                 // "Para quem é" só faz sentido com prazo ou audiência.
-                if (prazoDe(p) != null &&
-                    paraQuemEhOPrazo(
-                      p,
-                      context.watch<SessaoController>().perfis,
-                    )
-                    case final para when para.partes.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  PrazoParaPainel(para),
-                ],
+                if (prazoDe(p) != null)
+                  if (paraQuemEhOPrazo(
+                        p,
+                        context.watch<SessaoController>().perfis,
+                      )
+                      case final para when para.partes.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    PrazoParaPainel(para),
+                  ],
                 const SizedBox(height: 14),
                 FichaProcessoPainel(
                   publicacao: p,
