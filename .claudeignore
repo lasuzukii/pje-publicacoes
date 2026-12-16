@@ -1,0 +1,14 @@
+# Binários e pastas pesadas que o agente não precisa ler
+frontend/web/pdfjs/
+frontend/assets/
+frontend/android/app/src/main/res/
+frontend/ios/Runner/Assets.xcassets/
+frontend/windows/runner/resources/
+frontend/pubspec.lock
+design/**/*.png
+design/**/*.svg
+deploy/android/debug.keystore
+*.apk
+*.exe
+*.zip
+*.db

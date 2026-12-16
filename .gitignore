@@ -18,3 +18,6 @@ frontend/pubspec.lock.bak
 
 # anexos enviados quando o backend roda localmente
 backend/anexos/
+
+# gerado por pip install -e
+*.egg-info/

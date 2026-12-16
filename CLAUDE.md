@@ -7,3 +7,26 @@
 - Backend: `backend/` (FastAPI). Testes: `cd backend && pytest`. Use `PJE_FONTE=fixtures` para rodar sem acesso ao PJe (o PJe só aceita IPs brasileiros).
 - App: `frontend/` (Flutter, pacote `pje_publicacoes`). Testes: `cd frontend && flutter test`. Telas dependem só de `PjeRepository`.
 - Servidor de produção: EC2 sa-east-1, IP 52.67.160.198, instalado por `deploy/instalar.sh`. Não há acesso SSH a partir dos agentes; a dona do projeto cola os comandos.
+
+## Mapa rápido
+- `backend/app/` (`routers/` um por assunto, `repositories/` SQL, `services/` regras como `prazos.py`), `backend/tests/` (fixtures em `tests/fixtures/`).
+- `frontend/lib/`: `core/` (regras: prazos, tema, login), `data/` (modelos e repositórios), `features/` (uma pasta por tela), `shared/` (widgets). Testes em `frontend/test/`.
+- `deploy/` (scripts do servidor), `design/` (geradores dos desenhos; PNG/SVG só aqui), `docs/`. Sem acento nos nomes de arquivos de entrega.
+- Não leia `frontend/web/pdfjs/`, `frontend/assets/`, `pubspec.lock` nem binários (ver `.claudeignore`).
+
+## Deploy (a dona cola os comandos no servidor)
+- Atualizar: `sudo bash /opt/pje-app/src/deploy/atualizar.sh [ramo]` (baixa o ramo, instala a versão web do branch `web-build` e roda `instalar.sh`; sem ramo = `main`).
+- Conferir busca real no PJe: `sudo bash /opt/pje-app/src/deploy/validar.sh [NOME] [OAB] [UF]`. Também: `backup.sh`, `restaurar_backup.sh`, `sondar.sh`, `configurar_email.sh`, `configurar_login.sh`, `ativar_https.sh`.
+- CI (`.github/workflows/build.yml`): ruff + pytest, `flutter analyze` + `flutter test`, build Windows (.exe) e Android (.apk, chave fixa em `deploy/android/`).
+
+## Regras do app já decididas
+- Tamanho da letra: 3 opções, escolhidas no Perfil (`SessaoController.tamanhoLetra`, aplicado em `app.dart`).
+- Listas: 10 itens por página, com busca. Temas: claro, escuro e do sistema.
+- Prazo: data final calculada por tipo de processo (`backend/app/services/prazos.py` e `frontend/lib/core/contagem_prazo.dart` devem dar o mesmo resultado); a pessoa corrige e confirma no calendário "Como contei".
+- DataJud: dados da ficha do processo vêm do servidor (em andamento no PR 48; confira `docs/API.md`).
+- Mudou UI/API: atualize `docs/API.md`/`docs/ARQUITETURA.md` no mesmo PR.
+
+## Economia de tokens
+- Pedido só para **testar o site**: não gere APK, instalador, release nem prints extras; rode só o necessário (`flutter test` do arquivo afetado, `pytest -k`).
+- Ajuste visual pequeno: modelo menor. Pedidos da mesma tela entram juntos em um PR.
+- Sem Flutter instalado no ambiente, rode só o backend e diga que o app foi validado pelo CI.
