@@ -41,6 +41,10 @@ class Config:
     cognito_regiao: str = ""
     cognito_pool_id: str = ""
     cognito_cliente_id: str = ""
+    # DataJud (CNJ): dados do processo (distribuição, assunto, sigilo, movimentos). Chave vazia = chave pública.
+    datajud_ativo: bool = True
+    datajud_url: str = "https://api-publica.datajud.cnj.jus.br"
+    datajud_api_key: str = ""
     cognito_dominio: str = ""  # ex. dignissimo.auth.sa-east-1.amazoncognito.com (tela de entrada)
 
     @property
@@ -77,4 +81,7 @@ def carregar_config() -> Config:
         cognito_pool_id=e("COGNITO_POOL_ID", ""),
         cognito_cliente_id=e("COGNITO_CLIENTE_ID", ""),
         cognito_dominio=e("COGNITO_DOMINIO", ""),
+        datajud_ativo=e("DATAJUD_ATIVO", "1") == "1",
+        datajud_url=e("DATAJUD_URL", "https://api-publica.datajud.cnj.jus.br"),
+        datajud_api_key=e("DATAJUD_API_KEY", ""),
     )

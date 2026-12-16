@@ -210,6 +210,15 @@ CREATE TABLE IF NOT EXISTS clientes (   -- clientes acompanhados (aba Salvas > C
     UNIQUE (perfil_id, nome_busca)
 );
 
+CREATE TABLE IF NOT EXISTS datajud_cache (   -- v1.11: dados do processo no DataJud (CNJ), guardados por um tempo
+    numero_processo TEXT PRIMARY KEY,           -- 20 dígitos
+    situacao TEXT NOT NULL,                     -- ok | nao_encontrado | indisponivel
+    dados_json TEXT,                            -- ProcessoDatajud (só os campos do DataJud)
+    consultado_em TEXT,                         -- última resposta do DataJud (ok ou não encontrado)
+    tentado_em TEXT NOT NULL,                   -- última tentativa, mesmo com falha
+    erro TEXT NOT NULL DEFAULT ''               -- mensagem da última falha ('' = última tentativa deu certo)
+);
+
 CREATE TABLE IF NOT EXISTS migracoes (nome TEXT PRIMARY KEY, feita_em TEXT NOT NULL);  -- passos que rodam uma vez só
 
 CREATE TABLE IF NOT EXISTS execucoes_perfil (   -- resumo automático já rodou para o perfil neste dia

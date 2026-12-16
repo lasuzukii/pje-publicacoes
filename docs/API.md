@@ -799,3 +799,63 @@ O `prazo` (tipo "prazo") ganha:
   o Diário desde o último aviso (ontem às 07:00)." O botão e arrastar para baixo usam `desde_aviso=true` (com
   "Todos", para cada advogado). A leitura automática ao abrir o app continua com 3 dias.
 
+
+## v1.11: DataJud (dados do processo que não vêm do Diário)
+
+O Diário (DJEN) não traz data de distribuição, assunto, sigilo nem andamentos. Esses dados vêm da **API Pública do
+DataJud** (CNJ, `api-publica.datajud.cnj.jus.br`), consultada pelo servidor (`backend/app/datajud_client.py` e
+`services/datajud.py`). O tribunal sai do número CNJ (segmentos J e TR: `8.26` → TJSP, `4.01` → TRF1, `5.02` → TRT2,
+`6.26` → TRE-SP...). STF e números fora do padrão não estão no DataJud.
+
+O DataJud é lento (uma consulta real levou 40 s), por isso:
+- o servidor guarda o resultado (tabela `datajud_cache`): vale 12 h (encontrado), 6 h (não encontrado) e 10 min
+  depois de uma falha;
+- a rota espera até 8 s; se a consulta não terminou, responde `situacao = "buscando"` e continua consultando em
+  segundo plano. O app pergunta de novo (sugestão: a cada 5 s, até 2 min) e mostra "Consultando o DataJud...";
+- se o DataJud falhar, a rota responde 200 com `situacao = "indisponivel"` (nunca 5xx), ou com os dados da última
+  consulta que deu certo (`situacao = "ok"` e `mensagem` avisando).
+
+| Método | Rota | Parâmetros | Resposta |
+|---|---|---|---|
+| GET | `/api/processos/{numero}/datajud` | `numero` com ou sem pontuação (20 dígitos, senão 422); `atualizar=true` força nova consulta (no máximo 1 por minuto por processo) | `ProcessoDatajud` |
+
+### ProcessoDatajud
+```json
+{ "numero_processo": "00012345620268260100",
+  "situacao": "ok", "mensagem": "", "atualizando": false, "consultado_em": "2026-12-10T09:00:00-03:00",
+  "tribunal": "TJSP", "data_ajuizamento": "2026-02-03",
+  "classe": "Apelação Cível", "assuntos": ["Indenização por Dano Moral", "Indenização por Dano Material"],
+  "orgao_julgador": "5ª Câmara de Direito Privado", "grau": "G2", "grau_descricao": "2º grau",
+  "nivel_sigilo": 0, "sigiloso": false, "sigilo_descricao": "Público",
+  "sistema": "SAJ", "formato": "Eletrônico", "ultima_atualizacao_tribunal": "2026-12-01T09:00:00-03:00",
+  "instancias": [ { "tribunal": "TJSP", "grau": "G2", "grau_descricao": "2º grau", "data_ajuizamento": "2026-08-21",
+                    "classe": "Apelação Cível", "classe_codigo": 198, "assuntos": ["..."],
+                    "orgao_julgador": "5ª Câmara de Direito Privado", "nivel_sigilo": 0, "sistema": "SAJ",
+                    "formato": "Eletrônico", "ultima_atualizacao": "2026-12-01T09:00:00-03:00" } ],
+  "total_movimentos": 4,
+  "movimentos": [ { "data_hora": "2026-11-30T14:00:00-03:00", "codigo": 51, "nome": "Conclusão",
+                    "complementos": ["para julgamento"], "descricao": "Conclusão (para julgamento)",
+                    "orgao_julgador": "5ª Câmara de Direito Privado", "grau": "G2" } ] }
+```
+- `situacao`: `ok` (achou), `buscando` (consultando, ainda sem dados), `nao_encontrado` (o DataJud não tem: processo
+  sigiloso, muito recente ou tribunal fora do DataJud) ou `indisponivel` (DataJud fora do ar ou desligado no servidor).
+  Fora de `ok`, os campos do processo vêm `null` e as listas vazias. `mensagem`: texto pronto para mostrar (`""` se
+  não há o que dizer). `atualizando`: há uma consulta em andamento. `consultado_em`: quando o DataJud respondeu
+  pela última vez.
+- O mesmo processo aparece uma vez por grau (ex.: G1 e G2, JE e TR): `instancias` lista todas, a mais atualizada
+  primeiro. Os campos de cima são da instância mais atualizada (onde o processo está agora), exceto
+  `data_ajuizamento`, que é a mais antiga (a distribuição original). `assuntos` junta os de todas, sem repetir.
+- `grau`: `G1`, `G2`, `JE` (Juizado Especial), `TR` (Turma Recursal), `TRU`, `TNU`, `SUP` (Tribunal Superior)...
+- `nivel_sigilo`: 0 = público; 1 a 5 = segredo de justiça (o DataJud público costuma não devolver sigilosos, que
+  então vêm como `nao_encontrado`). `sigilo_descricao`: "Público" ou "Segredo de justiça (nível N)".
+- `movimentos`: andamentos de todas as instâncias, do mais recente para o mais antigo, no horário de Brasília; até
+  300 (`total_movimentos` diz quantos há). Os nomes seguem a Tabela Processual Unificada do CNJ.
+- Servidor: `DATAJUD_ATIVO=0` no `.env` desliga; `DATAJUD_API_KEY` troca a chave (vazia = chave pública do CNJ; se o
+  DataJud recusar a chave, o servidor relê a chave vigente em `datajud-wiki.cnj.jus.br/api-publica/acesso`).
+  Com `PJE_FONTE=fixtures`, usa `backend/tests/fixtures/datajud.json` (o número `0009999-99.2026.8.26.9999`
+  simula o DataJud fora do ar).
+
+**No app (ficha do processo):** Distribuição = `data_ajuizamento`; Assunto = `assuntos`; Segurança = `sigilo_descricao`;
+Grau/Órgão julgador = `grau_descricao` e `orgao_julgador`. Com `buscando`, mostrar "Consultando o DataJud..." e
+perguntar de novo; com `nao_encontrado` ou `indisponivel`, esconder esses campos (ou mostrar a `mensagem` discreta).
+Falha do DataJud nunca impede a ficha de abrir.

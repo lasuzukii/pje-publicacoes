@@ -11,12 +11,26 @@ from fastapi.responses import JSONResponse
 
 from .auth import contexto_da_pessoa, verificador_padrao
 from .config import CHAVE_PADRAO, VERSAO, Config, carregar_config
+from .datajud_client import DatajudClient, criar_datajud
 from .db import iniciar_banco
 from .pje_client import PjeClient, PjeErro, criar_cliente
 from .relogio import Relogio
-from .routers import acompanhamento, anexos, anotacoes, busca, conta, email, pastas, perfis, publicacoes, sistema
+from .routers import (
+    acompanhamento,
+    anexos,
+    anotacoes,
+    busca,
+    conta,
+    email,
+    pastas,
+    perfis,
+    processos,
+    publicacoes,
+    sistema,
+)
 from .scheduler import Agendador
 from .services import resumo as resumo_srv
+from .services.datajud import ServicoDatajud
 from .services.email import enviar_email
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -29,6 +43,7 @@ def criar_app(
     relogio: Relogio | None = None,
     enviador=None,
     verificador=None,
+    datajud: DatajudClient | None = None,
 ) -> FastAPI:
     cfg = config or carregar_config()
     if cfg.api_key == CHAVE_PADRAO and cfg.pje_fonte == "api":
@@ -36,6 +51,10 @@ def criar_app(
     rel = relogio or Relogio(cfg.fuso)
     cli = cliente or criar_cliente(cfg.pje_fonte, cfg.pje_base_url)
     env = enviador or enviar_email
+    dj = ServicoDatajud(
+        cfg.db_path, datajud or criar_datajud(cfg.pje_fonte, cfg.datajud_url, cfg.datajud_api_key), rel,
+        ativo=cfg.datajud_ativo,
+    )
 
     @asynccontextmanager
     async def ciclo(app: FastAPI):
@@ -47,12 +66,14 @@ def criar_app(
         yield
         if ag:
             ag.parar()
+        dj.parar()
 
     app = FastAPI(title="Digníssimo Estagiário", version=VERSAO, lifespan=ciclo)
     app.state.config = cfg
     app.state.relogio = rel
     app.state.cliente = cli
     app.state.enviador = env
+    app.state.datajud = dj
     app.state.verificador = verificador or verificador_padrao(cfg)
 
     app.add_middleware(
@@ -78,7 +99,7 @@ def criar_app(
 
     app.include_router(sistema.router, prefix="/api")
     protegido = [Depends(contexto_da_pessoa)]
-    for modulo in (conta, perfis, publicacoes, pastas, acompanhamento, anexos, anotacoes, busca, email):
+    for modulo in (conta, perfis, publicacoes, pastas, acompanhamento, anexos, anotacoes, busca, email, processos):
         app.include_router(modulo.router, prefix="/api", dependencies=protegido)
     return app
 
