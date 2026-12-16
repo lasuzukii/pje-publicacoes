@@ -581,6 +581,8 @@ class _BuscaPageState extends State<BuscaPage> {
     return ListaPublicacoes(
       selecao: _selecao,
       lista: l,
+      buscaLocal: true,
+      reiniciar: _filtroAtual,
       ordenar: _ordem == OrdemPublicacoes.dataDesc && _categorias.isEmpty
           ? null
           : _organizar,

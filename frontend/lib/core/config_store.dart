@@ -16,6 +16,8 @@ class ConfigStore {
   static const _kDemo = 'modo_demo';
   static const _kTema = 'tema';
   static const _kLetra = 'tamanho_letra';
+  static const _kFundoClaro = 'abertura_fundo_claro';
+  static const _kFundoEscuro = 'abertura_fundo_escuro';
   static const _kTokens = 'login_tokens';
   static const _kLogin = 'login_config';
   static const _kConta = 'login_conta';
@@ -97,6 +99,17 @@ class ConfigStore {
 
   Future<void> salvarTema(String tema) => _prefs.setString(_kTema, tema);
   Future<void> salvarTamanhoLetra(double v) => _prefs.setDouble(_kLetra, v);
+
+  /// Fundo da abertura no tema claro e no escuro ("#RRGGBB"), da cor do
+  /// último estagiário aberto. O `web/index.html` também lê estas chaves
+  /// (`flutter.abertura_fundo_*` no localStorage) antes do app carregar.
+  String? get fundoAberturaClaro => _prefs.getString(_kFundoClaro);
+  String? get fundoAberturaEscuro => _prefs.getString(_kFundoEscuro);
+
+  Future<void> salvarFundosAbertura(String claro, String escuro) async {
+    await _prefs.setString(_kFundoClaro, claro);
+    await _prefs.setString(_kFundoEscuro, escuro);
+  }
 
   String? get servidor => _prefs.getString(_kServidor);
   String get chave => _prefs.getString(_kChave) ?? '';

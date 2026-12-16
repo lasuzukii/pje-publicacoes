@@ -163,9 +163,7 @@ void main() {
     ) async {
       await montarApp(tester);
       expect(
-        find.textContaining(
-          'Separei 3 publicações nas últimas 24h. 2 são novas',
-        ),
+        find.textContaining('Separei 3 publicações para você. 2 são novas'),
         findsOneWidget,
       );
       expect(find.byKey(const Key('marca-nova')), findsNWidgets(2));
@@ -178,9 +176,7 @@ void main() {
       await puxarParaAtualizar(tester);
       expect(find.text('2 publicações novas encontradas.'), findsOneWidget);
       expect(
-        find.textContaining(
-          'Separei 5 publicações nas últimas 24h. 4 são novas',
-        ),
+        find.textContaining('Separei 5 publicações para você. 4 são novas'),
         findsOneWidget,
       );
     });
@@ -191,9 +187,9 @@ void main() {
       final repo = FakePjeRepository(comPerfil: false);
       await repo.criarPerfil(const PerfilEntrada(nome: 'Fulano de Tal'));
       await montarApp(tester, repo: repo);
-      expect(find.text('Nada novo nas últimas 24h'), findsOneWidget);
+      expect(find.text('Nada novo por enquanto'), findsOneWidget);
       expect(
-        find.text('Nada novo nas últimas 24h. Fico de olho e aviso.'),
+        find.text('Nada novo por enquanto. Fico de olho e aviso.'),
         findsOneWidget,
       );
       expect(find.byKey(const Key('resumo-atualizar')), findsOneWidget);

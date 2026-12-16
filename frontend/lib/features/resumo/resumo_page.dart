@@ -17,6 +17,7 @@ import '../../data/models/respostas.dart';
 import '../../shared/painel_detalhe.dart';
 import '../../shared/recarregar_ao_mudar.dart';
 import '../../shared/widgets/estados.dart';
+import '../../shared/widgets/lista_com_busca.dart';
 import '../../shared/widgets/fala_estagiario.dart';
 import '../../shared/widgets/publicacao_card.dart';
 import '../../shared/widgets/salvar.dart';
@@ -272,7 +273,7 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
         bottomNavigationBar: BarraSelecao(
           selecao: _selecao,
           titulo: _data == null
-              ? 'Últimas 24h'
+              ? 'Novidades'
               : 'Resumo de ${dataCurta(_data!)}',
           todas: () => _resumo?.publicacoes ?? const [],
           aoAlterar: (_) => recarregar(),
@@ -295,33 +296,34 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
       return EstadoErro(erro: _erro!, aoTentarDeNovo: recarregar);
     }
     if (r == null) return const SizedBox.shrink();
-    final lista = RefreshIndicator(
-      key: const Key('resumo-atualizar'),
-      onRefresh: _atualizar,
-      child: LarguraLimitada(
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: 24),
-          children: [
-            _Cabecalho(
-              resumo: r,
-              outroDia: _data != null,
-              aoEscolherDia: _escolherDia,
-              lendoDiario: _lendoDiario,
-              aoAtualizar: _sessao.offline ? null : _sincronizar,
-              aoVoltarParaHoje: () {
-                _data = null;
-                recarregar();
-              },
-            ),
-            if (_carregando) const LinearProgressIndicator(),
-            if (r.publicacoes.isEmpty)
+    final cabecalho = _Cabecalho(
+      resumo: r,
+      outroDia: _data != null,
+      aoEscolherDia: _escolherDia,
+      lendoDiario: _lendoDiario,
+      aoAtualizar: _sessao.offline ? null : _sincronizar,
+      aoVoltarParaHoje: () {
+        _data = null;
+        recarregar();
+      },
+    );
+    if (r.publicacoes.isEmpty) {
+      return RefreshIndicator(
+        key: const Key('resumo-atualizar'),
+        onRefresh: _atualizar,
+        child: LarguraLimitada(
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: 24),
+            children: [
+              cabecalho,
+              if (_carregando) const LinearProgressIndicator(),
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: EstadoVazio(
                   icone: Icons.inbox_outlined,
                   titulo: _data == null
-                      ? 'Nada novo nas últimas 24h'
+                      ? 'Nada novo por enquanto'
                       : 'Nada saiu no Diário neste dia',
                   texto:
                       _data == null && achadasNoCadastro(_sessao.perfil, r) > 0
@@ -331,9 +333,34 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
                       : 'Quando sair algo com seu nome ou OAB, eu separo '
                             'aqui. O resumo fica pronto toda manhã.',
                 ),
-              )
-            else
-              for (final p in r.publicacoes)
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    // O cabeçalho fica parado; a lista rola sozinha, 10 por vez, com a
+    // busca no topo. Em tela baixa (celular pequeno) o cabeçalho ocuparia
+    // quase tudo: aí ele rola junto com a lista e só a busca fica parada.
+    final topo = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [cabecalho, if (_carregando) const LinearProgressIndicator()],
+    );
+    return LayoutBuilder(
+      builder: (context, c) {
+        final baixa = c.maxHeight < 620;
+        return LarguraLimitada(
+          child: ListaComBusca<Publicacao>(
+            cabecalho: baixa ? topo : null,
+            chaveLista: const Key('resumo-lista'),
+            chaveCampo: const Key('busca-resumo'),
+            chaveAtualizar: const Key('resumo-atualizar'),
+            aoAtualizar: _atualizar,
+            dica: 'Buscar por processo, parte ou palavra',
+            topo: baixa ? null : topo,
+            itens: r.publicacoes,
+            textos: textosDaPublicacao,
+            construir: (_, p) =>
                 // Builder: o contexto do cartão fica dentro do painel ao lado,
                 // para o cartão aberto aparecer destacado no computador.
                 Builder(
@@ -354,11 +381,10 @@ class _ResumoPageState extends State<ResumoPage> with RecarregarAoMudarDados {
                     ),
                   ),
                 ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
-    return lista;
   }
 }
 
@@ -400,15 +426,24 @@ class _Cabecalho extends StatelessWidget {
         .where((p) => encontrarDestaque(p.texto) != null)
         .length;
     final cinza = tema.colorScheme.onSurfaceVariant;
+    // Mesmo estilo e mesma altura para os dois botões, lado a lado.
+    final estiloBotao = OutlinedButton.styleFrom(
+      minimumSize: const Size(0, 44),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      textStyle: tema.textTheme.labelLarge,
+    );
+    Widget rotulo(String texto) =>
+        Text(texto, maxLines: 1, overflow: TextOverflow.ellipsis);
+    // Margem de 12 nos lados, a mesma do seletor de advogado e dos cartões.
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           FalaEstagiario(
-            foto: const FotoEstagiario(tamanho: 48),
-            tamanhoFoto: 48,
-            grande: true,
+            foto: const FotoEstagiario(tamanho: 44),
+            tamanhoFoto: 44,
+            fotoDentro: true,
             texto: Voz.resumo(
               total: resumo.total,
               novas: resumo.novas,
@@ -421,24 +456,28 @@ class _Cabecalho extends StatelessWidget {
             ),
             chaveTexto: const Key('resumo-frase'),
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          const SizedBox(height: 10),
+          Row(
             children: [
-              OutlinedButton.icon(
-                key: const Key('resumo-dia'),
-                onPressed: aoEscolherDia,
-                icon: const Icon(Icons.calendar_month_outlined, size: 18),
-                label: Text(
-                  outroDia
-                      ? dataCurta(resumo.data)
-                      : 'Chegaram nas últimas 24h · ${DateFormat("d 'de' MMM", localeApp).format(resumo.data)}',
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const Key('resumo-dia'),
+                  style: estiloBotao,
+                  onPressed: aoEscolherDia,
+                  icon: const Icon(Icons.calendar_month_outlined, size: 18),
+                  label: outroDia
+                      ? rotulo(dataCurta(resumo.data))
+                      : _TextoQueCabe([
+                          for (final curto in [false, true])
+                            'Novidades (${textoJanela(inicioDaJanela(resumo), resumo.data, curto: curto)})',
+                        ]),
                 ),
               ),
+              const SizedBox(width: 8),
               if (!outroDia)
-                TextButton.icon(
+                OutlinedButton.icon(
                   key: const Key('resumo-atualizar-diario'),
+                  style: estiloBotao,
                   onPressed: lendoDiario ? null : aoAtualizar,
                   icon: lendoDiario
                       ? const SizedBox.square(
@@ -446,13 +485,14 @@ class _Cabecalho extends StatelessWidget {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.refresh, size: 18),
-                  label: Text(lendoDiario ? 'Lendo o Diário...' : 'Atualizar'),
-                ),
-              if (outroDia)
-                TextButton.icon(
+                  label: rotulo(lendoDiario ? 'Lendo...' : 'Atualizar'),
+                )
+              else
+                OutlinedButton.icon(
+                  style: estiloBotao,
                   onPressed: aoVoltarParaHoje,
                   icon: const Icon(Icons.today, size: 18),
-                  label: const Text('Voltar para as últimas 24h'),
+                  label: rotulo('Novidades'),
                 ),
             ],
           ),
@@ -477,6 +517,58 @@ class _Cabecalho extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// Primeiro dia que a lista de Novidades cobre: ontem ou, se o último aviso
+/// diário foi antes, o dia dele (a mesma conta do servidor, ver API.md).
+DateTime inicioDaJanela(Resumo r) {
+  final ontem = soData(r.data).subtract(const Duration(days: 1));
+  final aviso = r.ultimoAviso;
+  if (aviso == null) return ontem;
+  final dia = soData(aviso.toLocal());
+  return dia.isBefore(ontem) ? dia : ontem;
+}
+
+/// "14 - 15 de dezembro"; meses diferentes: "30 de nov. - 1 de dez.".
+/// [curto] abrevia o mês também no mesmo mês ("14 - 15 de dez.").
+String textoJanela(DateTime inicio, DateTime fim, {bool curto = false}) {
+  final diaMes = DateFormat("d 'de' MMM", localeApp);
+  if (inicio.year == fim.year && inicio.month == fim.month) {
+    final mes = DateFormat(curto ? 'MMM' : 'MMMM', localeApp).format(fim);
+    return inicio.day == fim.day
+        ? '${fim.day} de $mes'
+        : '${inicio.day} - ${fim.day} de $mes';
+  }
+  return '${diaMes.format(inicio)} - ${diaMes.format(fim)}';
+}
+
+/// Mostra o primeiro texto de [opcoes] que cabe numa linha; se nenhum
+/// couber, o último com reticências.
+class _TextoQueCabe extends StatelessWidget {
+  const _TextoQueCabe(this.opcoes);
+  final List<String> opcoes;
+
+  @override
+  Widget build(BuildContext context) {
+    final estilo = DefaultTextStyle.of(context).style;
+    final escala = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, c) {
+        final escolhido = opcoes.firstWhere((t) {
+          final p = TextPainter(
+            text: TextSpan(text: t, style: estilo),
+            textDirection: Directionality.of(context),
+            textScaler: escala,
+            maxLines: 1,
+          )..layout();
+          final cabe = p.width <= c.maxWidth;
+          p.dispose();
+          return cabe;
+        }, orElse: () => opcoes.last);
+        return Text(escolhido, maxLines: 1, overflow: TextOverflow.ellipsis);
+      },
     );
   }
 }

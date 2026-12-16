@@ -11,20 +11,67 @@ import '../../data/models/perfil.dart';
 import '../../features/sessao/sessao_controller.dart';
 import 'estados.dart';
 
-/// Foto do advogado monitorado (ou a balança, se ele não tem foto).
+/// Foto do advogado monitorado; sem foto, a inicial do nome na cor do
+/// estagiário que ele escolheu.
 class FotoAdvogado extends StatelessWidget {
   const FotoAdvogado(this.perfil, {super.key, this.raio = 20});
   final Perfil perfil;
   final double raio;
 
   @override
+  Widget build(BuildContext context) => AvatarInicial(
+    nome: perfil.nome,
+    foto: imagemDaFoto(perfil.foto),
+    cor: perfil.estagiario.cor,
+    raio: raio,
+  );
+}
+
+/// Primeira letra do nome, maiúscula ("?" se o nome está vazio).
+String inicialDoNome(String nome) {
+  final n = nome.trim();
+  if (n.isEmpty) return '?';
+  return String.fromCharCode(n.runes.first).toUpperCase();
+}
+
+/// Círculo com a foto da pessoa ou, sem foto (ou se ela não carregar), a
+/// inicial do nome em branco sobre [cor]. Sem [cor], usa a cor principal do
+/// tema, que é a do estagiário escolhido.
+class AvatarInicial extends StatelessWidget {
+  const AvatarInicial({
+    super.key,
+    required this.nome,
+    this.foto,
+    this.cor,
+    this.raio = 20,
+  });
+  final String nome;
+  final ImageProvider? foto;
+  final Color? cor;
+  final double raio;
+
+  @override
   Widget build(BuildContext context) {
-    final imagem = imagemDaFoto(perfil.foto);
+    final cores = Theme.of(context).colorScheme;
+    // As cores dos estagiários passam de 4,5:1 com branco (ver tema.dart).
+    final fundo = cor ?? cores.primary;
+    final frente = cor != null ? Colors.white : cores.onPrimary;
     return CircleAvatar(
+      key: const Key('avatar-inicial'),
       radius: raio,
-      foregroundImage: imagem,
-      onForegroundImageError: imagem == null ? null : (_, _) {},
-      child: Icon(Icons.balance, size: raio),
+      backgroundColor: fundo,
+      foregroundImage: foto,
+      onForegroundImageError: foto == null ? null : (_, _) {},
+      child: Text(
+        inicialDoNome(nome),
+        // Tamanho proporcional ao círculo: é desenho, não texto da escala.
+        style: TextStyle(
+          color: frente,
+          fontWeight: FontWeight.w700,
+          fontSize: raio * 0.95,
+          height: 1,
+        ),
+      ),
     );
   }
 }

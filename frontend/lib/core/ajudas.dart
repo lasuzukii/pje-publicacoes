@@ -3,8 +3,9 @@
 /// páginas), sempre na primeira fala.
 abstract final class Ajudas {
   static const hoje = [
-    'Aqui fica o que saiu nas últimas 24h, chefe: tudo do Diário com o seu '
-        'nome ou a sua OAB.',
+    'Aqui ficam as novidades, chefe: o que saiu no Diário com o seu nome ou '
+        'a sua OAB desde ontem (ou desde o último aviso, se foi antes). As '
+        'datas aparecem no botão do topo.',
     'Eu leio o Diário sozinho quando você abre o app ou volta para ele. Se '
         'quiser, toque em Atualizar: leio tudo o que saiu desde o último '
         'aviso até agora e mostro a hora da leitura.',

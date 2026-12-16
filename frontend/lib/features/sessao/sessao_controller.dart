@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart' show ThemeMode;
+import 'package:material_ui/material_ui.dart' show Color, ThemeMode;
 import 'package:flutter/foundation.dart';
 
 import '../../core/api_client.dart';
@@ -12,6 +12,7 @@ import '../../data/models/conta.dart';
 import '../../data/repositories/conta_repository.dart';
 import '../../core/erros.dart';
 import '../../core/estagiarios.dart';
+import '../../core/tema.dart';
 import '../../core/texto.dart';
 import '../../core/voz.dart';
 import '../../data/models/pasta.dart';
@@ -688,6 +689,32 @@ class SessaoController extends ChangeNotifier {
   /// Estagiário do perfil atual (define cor e voz do app).
   Estagiario get estagiario => _perfil?.estagiario ?? Estagiario.padrao;
 
+  /// Fundo da abertura animada: o do tema do último estagiário aberto neste
+  /// aparelho (guardado, porque o perfil só chega do servidor depois).
+  Color fundoAbertura({required bool escuro}) {
+    final salvo = escuro
+        ? _config.fundoAberturaEscuro
+        : _config.fundoAberturaClaro;
+    final cor = corDeHex(salvo);
+    if (cor != null) return cor;
+    final t = escuro ? temaEscuro() : temaClaro();
+    return t.scaffoldBackgroundColor;
+  }
+
+  String? _corAberturaSalva;
+
+  void _lembrarFundoAbertura() {
+    final p = _perfil;
+    if (p == null || p.estagiario.corPrincipal.id == _corAberturaSalva) return;
+    _corAberturaSalva = p.estagiario.corPrincipal.id;
+    unawaited(
+      _config.salvarFundosAbertura(
+        hexDeCor(temaClaro(p.estagiario).scaffoldBackgroundColor),
+        hexDeCor(temaEscuro(p.estagiario).scaffoldBackgroundColor),
+      ),
+    );
+  }
+
   /// Salva o estagiário (desenho e cor) do perfil atual no servidor.
   Future<void> escolherEstagiario(Estagiario e) async {
     final p = perfil;
@@ -709,6 +736,7 @@ class SessaoController extends ChangeNotifier {
   void notifyListeners() {
     // As falas do estagiário seguem o tratamento do perfil atual.
     Voz.tratamento = _perfil?.tratamento ?? Tratamento.doutor;
+    _lembrarFundoAbertura();
     super.notifyListeners();
   }
 

@@ -18,6 +18,7 @@ class FalaEstagiario extends StatelessWidget {
     this.tamanhoFoto = 36,
     this.mostrarFoto = true,
     this.grande = false,
+    this.fotoDentro = false,
   });
 
   /// Primeira linha em destaque (ex.: "Olá, chefe Paulo.").
@@ -29,6 +30,10 @@ class FalaEstagiario extends StatelessWidget {
   final bool mostrarFoto;
   final bool grande;
 
+  /// Foto dentro do balão, que ocupa a largura toda (alinhado com os
+  /// cartões e o seletor de advogado). Usado no topo de Novidades.
+  final bool fotoDentro;
+
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
@@ -39,6 +44,49 @@ class FalaEstagiario extends StatelessWidget {
     final larguraFoto = foto != null
         ? (tamanhoFoto < 48 ? 48.0 : tamanhoFoto)
         : tamanhoFoto;
+    final textos = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (titulo != null)
+          Text(
+            Voz.tratar(titulo!),
+            style:
+                (grande ? tema.textTheme.titleLarge : tema.textTheme.titleSmall)
+                    ?.copyWith(color: frente, fontWeight: FontWeight.w700),
+          ),
+        if (texto.isNotEmpty)
+          Text(
+            Voz.tratar(texto),
+            key: chaveTexto,
+            style:
+                (grande ? tema.textTheme.bodyLarge : tema.textTheme.bodyMedium)
+                    ?.copyWith(color: frente),
+          ),
+      ],
+    );
+    if (fotoDentro) {
+      return Semantics(
+        container: true,
+        label: '${e.nome} diz',
+        child: Container(
+          key: const Key('fala-estagiario'),
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: fundo,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            children: [
+              foto ?? RostoEstagiario(e, tamanho: tamanhoFoto),
+              const SizedBox(width: 12),
+              Expanded(child: textos),
+            ],
+          ),
+        ),
+      );
+    }
     return Semantics(
       container: true,
       label: '${e.nome} diz',
@@ -72,34 +120,7 @@ class FalaEstagiario extends StatelessWidget {
                   bottomLeft: Radius.circular(4),
                 ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (titulo != null)
-                    Text(
-                      Voz.tratar(titulo!),
-                      style:
-                          (grande
-                                  ? tema.textTheme.titleLarge
-                                  : tema.textTheme.titleSmall)
-                              ?.copyWith(
-                                color: frente,
-                                fontWeight: FontWeight.w700,
-                              ),
-                    ),
-                  if (texto.isNotEmpty)
-                    Text(
-                      Voz.tratar(texto),
-                      key: chaveTexto,
-                      style:
-                          (grande
-                                  ? tema.textTheme.bodyLarge
-                                  : tema.textTheme.bodyMedium)
-                              ?.copyWith(color: frente),
-                    ),
-                ],
-              ),
+              child: textos,
             ),
           ),
         ],

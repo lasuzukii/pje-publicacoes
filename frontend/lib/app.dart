@@ -15,14 +15,22 @@ import 'features/exportar/exportador_pdf.dart';
 import 'features/perfil/perfil_form_page.dart';
 import 'features/sessao/sessao_controller.dart';
 import 'features/shell/shell_page.dart';
+import 'shared/widgets/abertura_animada.dart';
 import 'shared/widgets/estados.dart';
 
 class PjeApp extends StatelessWidget {
-  PjeApp({super.key, required this.sessao, ExportadorPdf? exportador})
-    : exportador = exportador ?? ExportadorPdf();
+  PjeApp({
+    super.key,
+    required this.sessao,
+    ExportadorPdf? exportador,
+    this.abertura = false,
+  }) : exportador = exportador ?? ExportadorPdf();
 
   final SessaoController sessao;
   final ExportadorPdf exportador;
+
+  /// Toca a animação de abertura por cima da primeira tela.
+  final bool abertura;
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +54,7 @@ class PjeApp extends StatelessWidget {
               data: mq.copyWith(
                 textScaler: TextScaler.linear(mq.textScaler.scale(1) * v.$3),
               ),
-              child: filho!,
+              child: abertura ? _ComAbertura(child: filho!) : filho!,
             );
           },
           locale: const Locale('pt', 'BR'),
@@ -59,6 +67,41 @@ class PjeApp extends StatelessWidget {
           home: const _Entrada(),
         ),
       ),
+    );
+  }
+}
+
+/// A tela do app com a abertura animada por cima até ela terminar. O fundo
+/// vem do tema guardado no aparelho (claro/escuro e cor do estagiário), o
+/// mesmo que o `web/index.html` usa, para não piscar outra cor.
+class _ComAbertura extends StatefulWidget {
+  const _ComAbertura({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ComAbertura> createState() => _ComAberturaState();
+}
+
+class _ComAberturaState extends State<_ComAbertura> {
+  bool _mostrar = true;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_mostrar) return widget.child;
+    final escuro = Theme.of(context).brightness == Brightness.dark;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.child,
+        AberturaAnimada(
+          fundo: context.read<SessaoController>().fundoAbertura(escuro: escuro),
+          escuro: escuro,
+          aoTerminar: () {
+            if (mounted) setState(() => _mostrar = false);
+          },
+        ),
+      ],
     );
   }
 }

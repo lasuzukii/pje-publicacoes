@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/frontend/build/**)",
+      "Read(**/frontend/.dart_tool/**)",
+      "Read(**/pubspec.lock)",
+      "Read(**/backend/app/static/estagiarios/**)",
+      "Read(**/frontend/assets/**)",
+      "Read(**/*.ttf)",
+      "Read(**/*.ico)",
+      "Read(**/*.keystore)",
+      "Read(**/*.apk)",
+      "Read(**/*.exe)",
+      "Read(**/.venv/**)",
+      "Read(**/__pycache__/**)"
+    ]
+  }
+}
