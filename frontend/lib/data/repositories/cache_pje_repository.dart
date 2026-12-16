@@ -10,6 +10,7 @@ import '../../core/texto.dart';
 import '../filtro_local.dart';
 import '../models/filtros.dart';
 import '../models/acompanhamento.dart';
+import '../models/processo_datajud.dart';
 import '../models/pasta.dart';
 import '../models/perfil.dart';
 import '../models/publicacao.dart';
@@ -728,6 +729,33 @@ class CachePjeRepository extends ChangeNotifier
         return texto == null
             ? SituacaoProcesso(numeroProcesso: somenteDigitos(numero))
             : SituacaoProcesso.fromJson(
+                jsonDecode(texto) as Map<String, dynamic>,
+              );
+      },
+    );
+  }
+
+  /// Guarda a última resposta "ok" para mostrar sem internet.
+  @override
+  Future<ProcessoDatajud> processoNoDatajud(
+    String numero, {
+    bool atualizar = false,
+  }) {
+    final chave = _k('datajud:${somenteDigitos(numero)}');
+    return _executar(
+      () async {
+        final d = await _remoto.processoNoDatajud(numero, atualizar: atualizar);
+        if (d.ok) await _local.gravar(chave, jsonEncode(d.toJson()));
+        return d;
+      },
+      local: () async {
+        final texto = await _local.ler(chave);
+        return texto == null
+            ? ProcessoDatajud(
+                numeroProcesso: somenteDigitos(numero),
+                situacao: 'indisponivel',
+              )
+            : ProcessoDatajud.fromJson(
                 jsonDecode(texto) as Map<String, dynamic>,
               );
       },

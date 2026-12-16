@@ -1,4 +1,5 @@
 """Salvas > Processos e Clientes: acompanhar processo e cliente."""
+import json
 from datetime import datetime
 
 from app.db import conectar
@@ -62,10 +63,33 @@ def test_acompanhar_cliente(client, perfil):
     assert client.get(f"/api/perfis/{pid}/clientes").json() == []
 
 
-def test_cliente_de_fora_do_perfil(client, perfil):
+def test_cliente_so_nos_processos_do_advogado(client, perfil):
+    """Cliente acompanhado: só os processos e publicações em que o advogado do perfil atua."""
     pid = perfil["id"]
     c = client.post(f"/api/perfis/{pid}/clientes", json={"nome": "Empresa XYZ"}).json()
+    # 900006 é da Empresa XYZ, mas com outro advogado: não entra
+    assert c["total"] == 0 and c["processos"] == [] and c["ultima_data"] is None
+    itens = client.get(f"/api/perfis/{pid}/publicacoes", params={"cliente_id": c["id"]}).json()["itens"]
+    assert itens == []
+    # o processo continua aparecendo se for acompanhado pelo número (Salvas > Processos)
+    client.post(f"/api/perfis/{pid}/processos", json={"numero_processo": "08001231220268190001"})
+    assert client.get(f"/api/perfis/{pid}/processos").json()[0]["total"] == 1
+
+
+def test_cliente_com_o_advogado_pela_oab_sem_estar_no_perfil(client, perfil, tmp_path):
+    """Publicação achada pela parte (não está no perfil), mas com a OAB do advogado: o processo entra."""
+    pid = perfil["id"]
+    c = client.post(f"/api/perfis/{pid}/clientes", json={"nome": "Empresa XYZ"}).json()
+    assert c["total"] == 0
+    conn = conectar(str(tmp_path / "t.db"))
+    oab, uf = conn.execute("SELECT oab_numero, oab_uf FROM perfis WHERE id=?", (pid,)).fetchone()
+    conn.execute("UPDATE publicacoes SET advogados_json=? WHERE id=900006",
+                 (json.dumps([{"nome": "Outro Nome", "numero_oab": "0" + oab, "uf_oab": uf.lower()}]),))
+    conn.commit()
+    c = client.get(f"/api/perfis/{pid}/clientes").json()[0]
     assert c["total"] == 1 and c["processos"][0]["numero_processo"] == "08001231220268190001"
+    itens = client.get(f"/api/perfis/{pid}/publicacoes", params={"cliente_id": c["id"]}).json()["itens"]
+    assert [i["id"] for i in itens] == [900006] and itens[0]["salva"] is False
 
 
 def test_limpeza_mantem_acompanhados(client, perfil, tmp_path):

@@ -8,6 +8,7 @@ import '../../core/prazos.dart';
 import '../filtro_local.dart';
 import '../models/filtros.dart';
 import '../models/acompanhamento.dart';
+import '../models/processo_datajud.dart';
 import '../models/pasta.dart';
 import '../models/perfil.dart';
 import '../models/publicacao.dart';
@@ -293,6 +294,15 @@ class FakePjeRepository implements PjeRepository {
     );
   }
 
+  /// Processos em que o advogado do perfil atua (alguma publicação no perfil
+  /// ou com ele entre os advogados). Cliente acompanhado só mostra estes.
+  Set<String> _processosDoAdvogado(_PerfilFake p) => {
+    for (final pub in _universo.values)
+      if (pub.numeroProcesso.isNotEmpty &&
+          (p.vinculos.containsKey(pub.id) || _ehDoPerfil(p.dados, pub)))
+        pub.numeroProcesso,
+  };
+
   int _vincular(
     _PerfilFake p, {
     required int dias,
@@ -557,33 +567,30 @@ class FakePjeRepository implements PjeRepository {
     int perfilId, {
     int dias = 30,
     bool desdeAviso = false,
-  }) => _executar(
-    'sincronizar',
-    () {
-      // desde o aviso de ontem: a véspera dele até hoje (como o servidor)
-      if (desdeAviso) dias = 3;
-      if (dias < 1 || dias > 90) {
-        throw _invalido('O período deve ser de 1 a 90 dias.');
-      }
-      final p = _perfil(perfilId);
-      final antes = p.vinculos.length;
-      final novas = _vincular(p, dias: dias);
-      final agora = DateTime.now();
-      p.dados = p.dados.copyWith(ultimaSincronizacao: agora);
-      final inicio = hoje.subtract(Duration(days: dias - 1));
-      final encontradas = p.vinculos.keys
-          .where((id) => !_universo[id]!.dataDisponibilizacao.isBefore(inicio))
-          .length;
-      assert(p.vinculos.length == antes + novas);
-      return Sincronizacao(
-        encontradas: encontradas,
-        novas: novas,
-        inicio: inicio,
-        fim: hoje,
-        atualizadoEm: desdeAviso ? agora : null,
-      );
-    },
-  );
+  }) => _executar('sincronizar', () {
+    // desde o aviso de ontem: a véspera dele até hoje (como o servidor)
+    if (desdeAviso) dias = 3;
+    if (dias < 1 || dias > 90) {
+      throw _invalido('O período deve ser de 1 a 90 dias.');
+    }
+    final p = _perfil(perfilId);
+    final antes = p.vinculos.length;
+    final novas = _vincular(p, dias: dias);
+    final agora = DateTime.now();
+    p.dados = p.dados.copyWith(ultimaSincronizacao: agora);
+    final inicio = hoje.subtract(Duration(days: dias - 1));
+    final encontradas = p.vinculos.keys
+        .where((id) => !_universo[id]!.dataDisponibilizacao.isBefore(inicio))
+        .length;
+    assert(p.vinculos.length == antes + novas);
+    return Sincronizacao(
+      encontradas: encontradas,
+      novas: novas,
+      inicio: inicio,
+      fim: hoje,
+      atualizadoEm: desdeAviso ? agora : null,
+    );
+  });
 
   @override
   Future<Pagina> listarPublicacoes(
@@ -597,9 +604,15 @@ class FakePjeRepository implements PjeRepository {
     }
     final p = _perfil(perfilId);
     if (f.processo.isNotEmpty || f.clienteNome.isNotEmpty) {
-      // Processo ou cliente acompanhado: tudo o que se conhece, do perfil ou não.
+      // Processo ou cliente acompanhado: tudo o que se conhece, do perfil ou
+      // não. Cliente: só nos processos em que o advogado atua.
+      final doAdvogado = f.clienteNome.isEmpty ? null : _processosDoAdvogado(p);
       return filtrarEPaginar(
-        [for (final pub in _universo.values) _comVinculo(pub, p)],
+        [
+          for (final pub in _universo.values)
+            if (doAdvogado == null || doAdvogado.contains(pub.numeroProcesso))
+              _comVinculo(pub, p),
+        ],
         f,
         pagina: pagina,
         itensPorPagina: itensPorPagina,
@@ -889,10 +902,11 @@ class FakePjeRepository implements PjeRepository {
 
   ClienteAcompanhado _cliente(_PerfilFake p, int id) {
     final (nome, criado) = p.clientes[id]!;
+    final doAdvogado = _processosDoAdvogado(p);
     return ClienteAcompanhado.dasPublicacoes(
       id,
       nome,
-      _universo.values,
+      _universo.values.where((x) => doAdvogado.contains(x.numeroProcesso)),
       criadoEm: criado,
       acompanhados: p.processos.keys.toSet(),
     );
@@ -955,6 +969,128 @@ class FakePjeRepository implements PjeRepository {
         final n = _numeroValido(numero);
         return _situacoes[n] ?? SituacaoProcesso(numeroProcesso: n);
       });
+
+  /// Quantas vezes o DataJud responde "buscando" antes de achar (para testar
+  /// a espera). Na demonstração responde na hora.
+  int datajudRespostasBuscando = 0;
+  final Map<String, int> _datajudPerguntas = {};
+
+  @override
+  Future<ProcessoDatajud> processoNoDatajud(
+    String numero, {
+    bool atualizar = false,
+  }) => _executar('processoNoDatajud', () {
+    final n = _numeroValido(numero);
+    final vezes = _datajudPerguntas[n] = (_datajudPerguntas[n] ?? 0) + 1;
+    if (vezes <= datajudRespostasBuscando) {
+      return ProcessoDatajud(
+        numeroProcesso: n,
+        situacao: 'buscando',
+        atualizando: true,
+        mensagem: 'Consultando o DataJud...',
+      );
+    }
+    final pubs = [
+      for (final x in _universo.values)
+        if (x.numeroProcesso == n) x,
+    ]..sort((a, b) => a.dataDisponibilizacao.compareTo(b.dataDisponibilizacao));
+    if (pubs.isEmpty) {
+      return ProcessoDatajud(
+        numeroProcesso: n,
+        situacao: 'nao_encontrado',
+        mensagem: 'O DataJud não tem este processo.',
+      );
+    }
+    return _datajudDemo(n, pubs);
+  });
+
+  /// Dados de demonstração coerentes com as publicações do processo.
+  ProcessoDatajud _datajudDemo(String n, List<Publicacao> pubs) {
+    final ultima = pubs.last;
+    final primeira = pubs.first.dataDisponibilizacao;
+    final distribuicao = primeira.subtract(
+      Duration(days: 40 + int.parse(n.substring(3, 7)) % 200),
+    );
+    final classe = ultima.classe.toLowerCase();
+    final assuntos = switch (classe) {
+      _ when classe.contains('trabalh') => [
+        'Verbas Rescisórias',
+        'Horas Extras',
+      ],
+      _ when classe.contains('execu') => ['Cheque', 'Correção Monetária'],
+      _ when classe.contains('famil') || classe.contains('alimentos') => [
+        'Alimentos',
+      ],
+      _ => ['Indenização por Dano Moral', 'Indenização por Dano Material'],
+    };
+    final sigilo = ultima.texto.toLowerCase().contains('segredo de justiça')
+        ? 1
+        : 0;
+    final orgao = ultima.orgao;
+    DateTime as(DateTime d, int h) => DateTime(d.year, d.month, d.day, h);
+    final movimentos = <MovimentoDatajud>[
+      for (final (i, x) in pubs.reversed.indexed) ...[
+        MovimentoDatajud(
+          descricao: i.isEven
+              ? 'Expedição de documento (Intimação)'
+              : 'Publicação (Diário de Justiça Eletrônico)',
+          dataHora: as(x.dataDisponibilizacao, 9),
+          orgaoJulgador: orgao,
+        ),
+        MovimentoDatajud(
+          descricao: i.isEven ? 'Mero expediente' : 'Decisão (Outras decisões)',
+          dataHora: as(
+            x.dataDisponibilizacao.subtract(const Duration(days: 3)),
+            15,
+          ),
+          orgaoJulgador: orgao,
+        ),
+      ],
+      MovimentoDatajud(
+        descricao: 'Juntada de Petição (Contestação)',
+        dataHora: as(distribuicao.add(const Duration(days: 35)), 16),
+        orgaoJulgador: orgao,
+      ),
+      MovimentoDatajud(
+        descricao: 'Citação (Eletrônica)',
+        dataHora: as(distribuicao.add(const Duration(days: 18)), 14),
+        orgaoJulgador: orgao,
+      ),
+      MovimentoDatajud(
+        descricao: 'Conclusão (para despacho)',
+        dataHora: as(distribuicao.add(const Duration(days: 12)), 11),
+        orgaoJulgador: orgao,
+      ),
+      MovimentoDatajud(
+        descricao: 'Distribuição (sorteio)',
+        dataHora: as(distribuicao, 10),
+        orgaoJulgador: orgao,
+      ),
+    ];
+    final segundoGrau = RegExp(
+      r'c[âa]mara|turma|tribunal|gabinete|desembarg',
+      caseSensitive: false,
+    ).hasMatch(orgao);
+    return ProcessoDatajud(
+      numeroProcesso: n,
+      situacao: 'ok',
+      consultadoEm: DateTime.now().subtract(const Duration(minutes: 12)),
+      tribunal: ultima.tribunal,
+      dataAjuizamento: distribuicao,
+      classe: ultima.classe,
+      assuntos: assuntos,
+      orgaoJulgador: orgao,
+      grau: segundoGrau ? 'G2' : 'G1',
+      grauDescricao: segundoGrau ? '2º grau' : '1º grau',
+      nivelSigilo: sigilo,
+      sigiloDescricao: sigilo == 0 ? 'Público' : 'Segredo de justiça (nível 1)',
+      sistema: ultima.tribunal.startsWith('TJSP') ? 'SAJ' : 'PJe',
+      formato: 'Eletrônico',
+      ultimaAtualizacaoTribunal: as(ultima.dataDisponibilizacao, 9),
+      totalMovimentos: movimentos.length,
+      movimentos: movimentos,
+    );
+  }
 
   @override
   Future<SituacaoProcesso> definirSituacao(
@@ -1081,17 +1217,14 @@ class FakePjeRepository implements PjeRepository {
     int perfilId, {
     DateTime? data,
     bool todosMeus = false,
-  }) => _executar(
-    'enviarResumo',
-    () {
-      final p = _perfil(perfilId);
-      if (p.dados.email.isEmpty) {
-        throw _invalido('Cadastre um e-mail no perfil para receber o resumo.');
-      }
-      p.resumosEnviados[dataApi(soData(data ?? hoje))] = DateTime.now();
-      return _montarResumo(p, data);
-    },
-  );
+  }) => _executar('enviarResumo', () {
+    final p = _perfil(perfilId);
+    if (p.dados.email.isEmpty) {
+      throw _invalido('Cadastre um e-mail no perfil para receber o resumo.');
+    }
+    p.resumosEnviados[dataApi(soData(data ?? hoje))] = DateTime.now();
+    return _montarResumo(p, data);
+  });
 
   @override
   Future<Pagina> buscarNoPje(FiltroBusca f, {int? perfilId, int pagina = 1}) =>

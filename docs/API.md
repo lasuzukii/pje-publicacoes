@@ -642,7 +642,8 @@ servidor tenta de novo na próxima leitura.
 
 **Acompanhar cliente** guarda o nome de uma parte. O servidor acha as publicações em que o nome aparece entre os
 `destinatarios` (sem diferenciar acento e maiúsculas, contém o nome) e agrupa por processo. Ao começar, lê o Diário pela
-parte (`nomeParte`) nos últimos 90 dias.
+parte (`nomeParte`) nos últimos 90 dias. Desde a v1.12 entram só os processos em que o **advogado do perfil atua** (ver
+"v1.12: cliente só com o advogado").
 
 ### ProcessoAcompanhado
 ```json
@@ -903,3 +904,29 @@ O DataJud é lento (uma consulta real levou 40 s), por isso:
 Grau/Órgão julgador = `grau_descricao` e `orgao_julgador`. Com `buscando`, mostrar "Consultando o DataJud..." e
 perguntar de novo; com `nao_encontrado` ou `indisponivel`, esconder esses campos (ou mostrar a `mensagem` discreta).
 Falha do DataJud nunca impede a ficha de abrir.
+
+
+## v1.12: DataJud na ficha e cliente só com o advogado
+
+**Ficha do processo com o DataJud.** O detalhe pede `GET /api/processos/{numero}/datajud` em segundo plano, depois de
+abrir a tela (nunca segura a ficha). Com `situacao = "buscando"`, pergunta de novo a cada 5 s, por até 2 minutos, e
+mostra embaixo das faixas "Consultando o DataJud... pode levar até 1 minuto". Só a resposta `ok` muda a ficha;
+`nao_encontrado`, `indisponivel`, erro ou falta de internet deixam a ficha como era, sem aviso. O app guarda a última
+resposta `ok` de cada processo e a usa sem internet. Com `ok`:
+- Identificação: **Distribuição** (`data_ajuizamento`), **Segurança** (`sigilo_descricao`, com cadeado; em destaque
+  quando sigiloso) e **Sistema** (`sistema · formato`).
+- Classificação: **Ação judicial** (do Diário; do DataJud se o Diário não trouxe) e **Assunto(s)** (`assuntos`).
+- Onde está: **Instância** = `grau_descricao` (sem a etiqueta "estimado"); **Órgão julgador atual** = `orgao_julgador`
+  quando é diferente do órgão da publicação (o processo mudou de grau ou de vara).
+- Nova faixa **Últimos andamentos**: os 4 `movimentos` mais recentes (data e `descricao`); "Ver todos os andamentos (N)"
+  abre a lista inteira com o órgão de cada um.
+- Rodapé: "... DataJud (CNJ), consultado em dd/mm/aaaa às hh:mm" (`consultado_em`).
+
+**Cliente só com o advogado.** Em `ClienteAcompanhado` (`processos`, `total`, `ultima_data`) e em
+`GET /api/perfis/{id}/publicacoes?cliente_id=` entram só os processos do cliente em que o advogado do perfil atua: o
+processo tem alguma publicação no perfil (achada pela OAB ou pelo nome dele) ou alguma publicação com ele em
+`advogados` (mesmo número de OAB, sem zeros à esquerda, e mesma UF; sem OAB no perfil, mesmo nome sem acento). Processos
+da mesma parte com outros advogados não aparecem mais. Dentro desses processos continuam valendo as publicações em que o
+cliente aparece entre os `destinatarios`. A busca no Diário pelo nome da parte não muda (é ela que acha publicações
+novas). Para ver um processo de outro advogado, acompanhe pelo número (Salvas > Processos).
+

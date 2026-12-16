@@ -5,6 +5,7 @@ import '../../core/formatos.dart';
 import '../../core/texto.dart';
 import '../models/filtros.dart';
 import '../models/acompanhamento.dart';
+import '../models/processo_datajud.dart';
 import '../models/pasta.dart';
 import '../models/perfil.dart';
 import '../models/publicacao.dart';
@@ -274,6 +275,21 @@ class HttpPjeRepository implements PjeRepository {
   );
 
   @override
+  Future<ProcessoDatajud> processoNoDatajud(
+    String numero, {
+    bool atualizar = false,
+  }) async => ProcessoDatajud.fromJson(
+    _mapa(
+      await _api.get(
+        '/processos/${somenteDigitos(numero)}/datajud',
+        parametros: {if (atualizar) 'atualizar': true},
+        // O servidor espera até 8 s pelo DataJud e responde "buscando".
+        tempoLimite: const Duration(seconds: 30),
+      ),
+    ),
+  );
+
+  @override
   Future<SituacaoProcesso> definirSituacao(
     int perfilId,
     SituacaoProcesso situacao,
@@ -347,18 +363,18 @@ class HttpPjeRepository implements PjeRepository {
     DateTime? data,
     bool todosMeus = false,
   }) async => Resumo.fromJson(
-        _mapa(
-          await _api.post(
-            '/perfis/$perfilId/resumo/enviar',
-            parametros: {
-              'data': data,
-              if (data == null) 'desde_aviso': true,
-              if (data == null && todosMeus) 'todos_meus': true,
-            },
-            tempoLimite: _tempoLongo,
-          ),
-        ),
-      );
+    _mapa(
+      await _api.post(
+        '/perfis/$perfilId/resumo/enviar',
+        parametros: {
+          'data': data,
+          if (data == null) 'desde_aviso': true,
+          if (data == null && todosMeus) 'todos_meus': true,
+        },
+        tempoLimite: _tempoLongo,
+      ),
+    ),
+  );
 
   @override
   Future<Pagina> buscarNoPje(

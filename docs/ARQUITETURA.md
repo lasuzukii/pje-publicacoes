@@ -154,7 +154,7 @@ notificacoes(id, usuario_id, tipo ['mencao'], autor_id, autor_nome, perfil_id, p
              trecho, criada_em, lida_em)   -- uma por (usuario, anotacao)
 resumos(id, perfil_id, data, total, novas, enviado_email_em, criado_em)
 processos_acompanhados(perfil_id, numero_processo, criado_em)              -- Salvas > Processos
-clientes(id, perfil_id, nome, nome_busca [sem acento], criado_em)          -- Salvas > Clientes
+clientes(id, perfil_id, nome, nome_busca [sem acento], criado_em)          -- Salvas > Clientes (só processos do advogado, v1.12)
 situacoes_processo(perfil_id, numero_processo, status, fase, decisao, encerramento,
                    definido_por, definido_nome, definido_em)              -- ficha do processo (vale no escritório)
 datajud_cache(numero_processo, situacao, dados_json, consultado_em, tentado_em, erro)  -- DataJud (v1.11)

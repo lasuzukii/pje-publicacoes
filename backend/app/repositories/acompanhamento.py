@@ -68,15 +68,39 @@ def deixar_processo(conn: sqlite3.Connection, perfil_id: int, numero: str) -> bo
     return cur.rowcount > 0
 
 
+# Processos em que o advogado do perfil atua: alguma publicação do processo está no perfil (achada pela OAB ou
+# pelo nome dele) ou traz o advogado entre os `advogados` (mesma OAB, ou o mesmo nome quando o perfil não tem OAB).
+# Parâmetros: :perfil, :adv_oab, :adv_uf, :adv_nome (ver `args_do_advogado`).
+SQL_PROCESSOS_DO_ADVOGADO = """
+    SELECT x.numero_processo FROM publicacoes x
+    WHERE x.numero_processo != '' AND (
+        EXISTS (SELECT 1 FROM perfil_publicacao px WHERE px.publicacao_id = x.id AND px.perfil_id = :perfil)
+        OR EXISTS (SELECT 1 FROM json_each(x.advogados_json) a WHERE
+            (:adv_oab != '' AND ltrim(json_extract(a.value, '$.numero_oab'), '0') = :adv_oab
+                AND (:adv_uf = '' OR upper(COALESCE(json_extract(a.value, '$.uf_oab'), '')) = :adv_uf))
+            OR (:adv_oab = '' AND :adv_nome != ''
+                AND sem_acento(COALESCE(json_extract(a.value, '$.nome'), '')) = :adv_nome)))"""
+
+
+def args_do_advogado(conn: sqlite3.Connection, perfil_id: int) -> dict[str, Any]:
+    """Parâmetros de `SQL_PROCESSOS_DO_ADVOGADO` para o perfil."""
+    r = conn.execute("SELECT nome, oab_numero, oab_uf FROM perfis WHERE id=?", (perfil_id,)).fetchone()
+    oab = so_digitos(r["oab_numero"] if r else "").lstrip("0")
+    return {"perfil": perfil_id, "adv_oab": oab, "adv_uf": (r["oab_uf"] if r else "").strip().upper(),
+            "adv_nome": nome_de_busca(r["nome"] if r else "")}
+
+
 def processos_do_cliente(conn: sqlite3.Connection, perfil_id: int, nome_busca: str) -> list[dict[str, Any]]:
-    """Processos em que o cliente aparece como parte (destinatário), do mais recente para o mais antigo."""
+    """Processos em que o cliente aparece como parte (destinatário) e o advogado do perfil atua, do mais recente
+    para o mais antigo. Processos do cliente com outros advogados não entram."""
     acompanhados = set(numeros_acompanhados(conn, perfil_id))
     por_numero: dict[str, dict[str, Any]] = {}
     for r in conn.execute(
-        """SELECT numero_processo, numero_processo_mascara, tribunal, classe, data_disponibilizacao FROM publicacoes
-           WHERE numero_processo != '' AND sem_acento(destinatarios_json) LIKE ?
+        f"""SELECT numero_processo, numero_processo_mascara, tribunal, classe, data_disponibilizacao FROM publicacoes
+           WHERE numero_processo != '' AND sem_acento(destinatarios_json) LIKE :cliente
+             AND numero_processo IN ({SQL_PROCESSOS_DO_ADVOGADO})
            ORDER BY data_disponibilizacao DESC, id DESC""",
-        (f"%{nome_busca}%",),
+        {"cliente": f"%{nome_busca}%", **args_do_advogado(conn, perfil_id)},
     ):
         p = por_numero.get(r["numero_processo"])
         if p is None:

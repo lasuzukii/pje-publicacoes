@@ -19,6 +19,7 @@ import '../../core/texto.dart';
 import '../../core/voz.dart';
 import '../../data/models/acompanhamento.dart';
 import '../../data/models/pasta.dart';
+import '../../data/models/processo_datajud.dart';
 import '../../data/models/publicacao.dart';
 import '../../shared/painel_detalhe.dart';
 import '../../shared/widgets/estados.dart';
@@ -152,6 +153,37 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
       final s = await _sessao.repo.situacaoDoProcesso(id, _p.numeroProcesso);
       if (mounted) setState(() => _situacao = s);
     } catch (_) {}
+  }
+
+  /// DataJud (CNJ): carrega em segundo plano, sem segurar a tela. O servidor
+  /// responde "buscando" quando a consulta passa de 8 s; aí o app pergunta de
+  /// novo a cada 5 s, por até 2 minutos. Qualquer falha só deixa a ficha sem
+  /// esses dados.
+  ProcessoDatajud? _datajud;
+  bool _consultandoDatajud = false;
+  Timer? _esperaDatajud;
+  DateTime? _limiteDatajud;
+
+  Future<void> _carregarDatajud() async {
+    final numero = somenteDigitos(_p.numeroProcesso);
+    if (numero.length != 20) return;
+    _limiteDatajud ??= DateTime.now().add(const Duration(minutes: 2));
+    if (mounted) setState(() => _consultandoDatajud = true);
+    ProcessoDatajud? d;
+    try {
+      d = await _sessao.repo.processoNoDatajud(numero);
+    } catch (_) {}
+    if (!mounted) return;
+    final continuar =
+        d != null && d.buscando && DateTime.now().isBefore(_limiteDatajud!);
+    setState(() {
+      if (d != null && d.ok) _datajud = d;
+      _consultandoDatajud = continuar;
+    });
+    if (continuar) {
+      _esperaDatajud?.cancel();
+      _esperaDatajud = Timer(const Duration(seconds: 5), _carregarDatajud);
+    }
   }
 
   Future<void> _editarSituacao() async {
@@ -348,6 +380,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
       _carregarPastas();
       _carregarAcompanhamento();
       _carregarSituacao();
+      _carregarDatajud();
       if (widget.anotacaoEmDestaque != null) _abrirAnotacoes();
     });
     // Abrir = ler. Marca como lida em segundo plano.
@@ -360,6 +393,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
 
   @override
   void dispose() {
+    _esperaDatajud?.cancel();
     _abas.dispose();
     super.dispose();
   }
@@ -924,6 +958,8 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                 FichaProcessoPainel(
                   publicacao: p,
                   situacao: _situacao,
+                  datajud: _datajud,
+                  consultandoDatajud: _consultandoDatajud,
                   aoEditarSituacao:
                       temPerfil && !context.watch<SessaoController>().offline
                       ? _editarSituacao

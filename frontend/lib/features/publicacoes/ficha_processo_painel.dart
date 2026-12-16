@@ -4,6 +4,7 @@ import '../../core/ficha_processo.dart';
 import '../../core/formatos.dart';
 import '../../core/tema.dart';
 import '../../data/models/acompanhamento.dart';
+import '../../data/models/processo_datajud.dart';
 import '../../data/models/publicacao.dart';
 
 /// Ficha do processo no detalhe da publicação: faixas Identificação,
@@ -15,6 +16,8 @@ class FichaProcessoPainel extends StatelessWidget {
     super.key,
     required this.publicacao,
     this.situacao,
+    this.datajud,
+    this.consultandoDatajud = false,
     this.aoEditarSituacao,
     this.acoesNumero = const [],
     this.acoesRodape = const [],
@@ -24,6 +27,13 @@ class FichaProcessoPainel extends StatelessWidget {
 
   /// Nula enquanto carrega ou com servidor antigo: a faixa Situação some.
   final SituacaoProcesso? situacao;
+
+  /// Dados do DataJud (CNJ). Só entram com `situacao = ok`; fora disso a
+  /// ficha fica como sem eles (falha do DataJud não aparece).
+  final ProcessoDatajud? datajud;
+
+  /// O servidor ainda está consultando o DataJud (pode levar quase 1 minuto).
+  final bool consultandoDatajud;
 
   /// Nulo sem perfil ou sem internet: não dá para editar.
   final VoidCallback? aoEditarSituacao;
@@ -42,6 +52,15 @@ class FichaProcessoPainel extends StatelessWidget {
     final p = publicacao;
     final f = fichaDoProcesso(p);
     final s = situacao;
+    final d = datajud != null && datajud!.ok ? datajud : null;
+    // Órgão atual no DataJud, quando é outro (o processo subiu de grau...).
+    final orgaoAtual =
+        d != null &&
+            d.orgaoJulgador.isNotEmpty &&
+            _chave(d.orgaoJulgador) != _chave(p.orgao) &&
+            _chave(d.orgaoJulgador) != _chave(f.vara)
+        ? d.orgaoJulgador
+        : '';
     final faixa = Color.alphaBlend(
       cores.primary.withValues(alpha: 0.07),
       fixas.cartao,
@@ -77,13 +96,35 @@ class FichaProcessoPainel extends StatelessWidget {
             ),
           ),
           if (p.tribunal.isNotEmpty) _Campo.texto('Tribunal', p.tribunal),
+          if (d?.dataAjuizamento case final dist?)
+            _Campo.texto('Distribuição', dataCurta(dist)),
+          if (d != null && d.sigiloDescricao.isNotEmpty)
+            _Campo(
+              'Segurança',
+              filho: _SeloSigilo(d.sigiloDescricao, sigiloso: d.sigiloso),
+            ),
+          if (d != null && d.sistema.isNotEmpty)
+            _Campo.texto(
+              'Sistema',
+              [d.sistema, if (d.formato.isNotEmpty) d.formato].join(' · '),
+            ),
         ],
       ),
       _Grupo(
         titulo: 'Classificação',
         campos: [
-          if (p.classe.isNotEmpty)
-            _Campo.texto('Ação judicial', p.classe, span: 2),
+          if (p.classe.isNotEmpty || (d?.classe ?? '').isNotEmpty)
+            _Campo.texto(
+              'Ação judicial',
+              p.classe.isNotEmpty ? p.classe : d!.classe,
+              span: 2,
+            ),
+          if (d != null && d.assuntos.isNotEmpty)
+            _Campo(
+              d.assuntos.length == 1 ? 'Assunto' : 'Assuntos',
+              span: 3,
+              filho: _ValorTexto(d.assuntos.join(' · ')),
+            ),
           if (f.natureza.isNotEmpty)
             _Campo('Natureza jurídica', filho: estimado(f.natureza)),
           if (f.rito.isNotEmpty) _Campo('Rito', filho: estimado(f.rito)),
@@ -94,7 +135,12 @@ class FichaProcessoPainel extends StatelessWidget {
         campos: [
           if (f.forum.isNotEmpty) _Campo.texto('Fórum', f.forum),
           if (f.vara.isNotEmpty) _Campo.texto(f.rotuloVara, f.vara),
-          if (f.instancia.isNotEmpty)
+          if (orgaoAtual.isNotEmpty)
+            _Campo.texto('Órgão julgador atual', orgaoAtual, span: 2),
+          // O grau do DataJud é o certo; sem ele, o estimado pelo órgão.
+          if (d != null && d.grauDescricao.isNotEmpty)
+            _Campo.texto('Instância', d.grauDescricao)
+          else if (f.instancia.isNotEmpty)
             _Campo('Instância', filho: estimado(f.instancia)),
         ],
       ),
@@ -130,11 +176,20 @@ class FichaProcessoPainel extends StatelessWidget {
             ),
           ],
         ),
+      if (d != null && d.movimentos.isNotEmpty)
+        _Grupo(
+          key: const Key('ficha-andamentos'),
+          titulo: 'Últimos andamentos',
+          campos: [_Campo('', span: 3, filho: _Andamentos(d))],
+        ),
     ].where((g) => (g as _Grupo).campos.isNotEmpty).toList();
 
     final quem = s?.definidoPor?.nome ?? '';
     final quando = s?.definidoEm;
     final rodape = [
+      if (d != null)
+        'Distribuição, assuntos, segurança, instância e andamentos: DataJud '
+            '(CNJ)${d.consultadoEm == null ? '' : ', consultado em ${dataHora(d.consultadoEm!)}'}.',
       if (s != null && quando != null)
         'Situação definida${quem.isEmpty ? '' : ' por $quem'} em '
             '${dataCurta(quando.toLocal())}. Vale para todas as publicações '
@@ -186,6 +241,32 @@ class FichaProcessoPainel extends StatelessWidget {
           for (final (i, g) in grupos.indexed) ...[
             if (i > 0) Divider(height: 1, color: fixas.borda),
             g,
+          ],
+          if (d == null && consultandoDatajud) ...[
+            Divider(height: 1, color: fixas.borda),
+            Padding(
+              key: const Key('ficha-datajud-consultando'),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              child: Row(
+                children: [
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Consultando o DataJud (distribuição, assuntos e '
+                      'andamentos)... pode levar até 1 minuto.',
+                      style: tema.textTheme.bodySmall?.copyWith(
+                        color: cores.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
           if (rodape.isNotEmpty || acoesRodape.isNotEmpty) ...[
             Divider(height: 1, color: fixas.borda),
@@ -289,13 +370,15 @@ class _Grupo extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            x.rotulo,
-                            style: tema.textTheme.labelMedium?.copyWith(
-                              color: cores.onSurfaceVariant,
+                          if (x.rotulo.isNotEmpty) ...[
+                            Text(
+                              x.rotulo,
+                              style: tema.textTheme.labelMedium?.copyWith(
+                                color: cores.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
+                            const SizedBox(height: 2),
+                          ],
                           x.filho,
                         ],
                       ),
@@ -303,6 +386,173 @@ class _Grupo extends StatelessWidget {
                 ],
               );
             },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _chave(String s) =>
+    s.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// "Público" (neutro) ou "Segredo de justiça" (com cadeado, em destaque).
+class _SeloSigilo extends StatelessWidget {
+  const _SeloSigilo(this.texto, {required this.sigiloso});
+  final String texto;
+  final bool sigiloso;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+    final fundo = sigiloso
+        ? cores.errorContainer
+        : cores.surfaceContainerHighest;
+    final cor = sigiloso ? cores.onErrorContainer : cores.onSurface;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+        decoration: BoxDecoration(
+          color: fundo,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              sigiloso ? Icons.lock_outline : Icons.lock_open_outlined,
+              size: 14,
+              color: cor,
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                texto,
+                style: tema.textTheme.labelLarge?.copyWith(
+                  color: cor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Os 4 andamentos mais recentes do DataJud, com "Ver todos" numa janela.
+class _Andamentos extends StatelessWidget {
+  const _Andamentos(this.d);
+  final ProcessoDatajud d;
+
+  static const _mostrar = 4;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = d.totalMovimentos > d.movimentos.length
+        ? d.totalMovimentos
+        : d.movimentos.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final m in d.movimentos.take(_mostrar)) _LinhaAndamento(m),
+        if (d.movimentos.length > _mostrar)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('ficha-andamentos-todos'),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+              ),
+              onPressed: () => _verTodos(context),
+              icon: const Icon(Icons.history, size: 18),
+              label: Text('Ver todos os andamentos ($total)'),
+            ),
+          ),
+      ],
+    );
+  }
+
+  void _verTodos(BuildContext context) => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: 720),
+    builder: (ctx) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.7,
+      maxChildSize: 0.95,
+      builder: (ctx, rolagem) => ListView(
+        controller: rolagem,
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        children: [
+          Text(
+            'Andamentos do processo',
+            style: Theme.of(ctx).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Do mais recente para o mais antigo. Fonte: DataJud (CNJ)'
+            '${d.totalMovimentos > d.movimentos.length ? '; mostrando ${d.movimentos.length} de ${d.totalMovimentos}' : ''}.',
+            style: Theme.of(ctx).textTheme.bodyMedium
+                ?.copyWith(color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          for (final m in d.movimentos) _LinhaAndamento(m, comOrgao: true),
+        ],
+      ),
+    ),
+  );
+}
+
+class _LinhaAndamento extends StatelessWidget {
+  const _LinhaAndamento(this.m, {this.comOrgao = false});
+  final MovimentoDatajud m;
+  final bool comOrgao;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 86,
+            child: Text(
+              m.dataHora == null ? '—' : dataCurta(m.dataHora!),
+              style: tema.textTheme.bodyMedium?.copyWith(
+                color: cores.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  m.descricao,
+                  style: tema.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (comOrgao && m.orgaoJulgador.isNotEmpty)
+                  Text(
+                    m.orgaoJulgador,
+                    style: tema.textTheme.bodySmall?.copyWith(
+                      color: cores.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),
