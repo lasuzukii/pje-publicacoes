@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pje_publicacoes/core/estagiarios.dart';
 import 'package:pje_publicacoes/data/models/perfil.dart';
 import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
+import 'package:pje_publicacoes/features/sessao/sessao_controller.dart';
 
 import '../helpers.dart';
 
