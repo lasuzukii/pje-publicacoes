@@ -67,11 +67,11 @@ class PublicacaoCard extends StatelessWidget {
               if (p.pastas.contains(x.id)) x,
           ];
     final textoSelo = destaque == null ? null : textoDoSelo(p, destaque);
-    // Para quem é o prazo (só com prazo/audiência no texto).
+    // Para quem é o prazo: só faz sentido com prazo/audiência calculado.
     final perfis = context.select<SessaoController, List<Perfil>>(
       (s) => s.perfis,
     );
-    final paraInfo = destaque == null ? null : paraQuemEhOPrazo(p, perfis);
+    final paraInfo = prazoDe(p) == null ? null : paraQuemEhOPrazo(p, perfis);
     final paraQuem = paraInfo?.resumo ?? '';
     final advogados = context.select<SessaoController, (String, String)>((s) {
       // "Todos os advogados": o nome do advogado de quem é o item

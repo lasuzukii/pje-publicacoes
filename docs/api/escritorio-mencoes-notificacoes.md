@@ -80,7 +80,7 @@ anotações abertas e rola até o comentário, que aparece destacado; marca como
   WhatsApp Web), e-mail (`mailto:?subject=...&body=...`) e "Copiar texto" (1 toque). O convite do escritório usa as
   mesmas opções.
 - Link do convite na versão web (`<APP_URL>/#/convite/<codigo>`) abre o "Código de convite" já preenchido.
-- **Abrir processo no site do tribunal** (detalhe, abaixo do número; `core/consulta_processo.dart`, sem rota nova):
+- **Abrir no site do tribunal** (detalhe, no topo, ao lado de "Acompanhar processo" e "Adicionar ao Google Agenda"; `core/consulta_processo.dart`, sem rota nova):
   copia o número e abre a consulta pública. O sistema sai da sigla do tribunal ou do host do `link` (testado em
   dez/2026, IP brasileiro):
   - Abre já no processo: TRTs (`pje.trtN.jus.br/consultaprocessual/detalhe-processo/<número>`), TST
