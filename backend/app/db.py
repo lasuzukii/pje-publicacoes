@@ -201,6 +201,19 @@ CREATE TABLE IF NOT EXISTS processos_acompanhados (   -- "Acompanhar processo" (
 );
 CREATE INDEX IF NOT EXISTS idx_processos_acompanhados_numero ON processos_acompanhados(numero_processo);
 
+CREATE TABLE IF NOT EXISTS situacoes_processo (   -- "Situação" da ficha do processo; vale para o escritório
+    perfil_id INTEGER NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,
+    numero_processo TEXT NOT NULL,   -- só dígitos
+    status TEXT NOT NULL DEFAULT '',
+    fase TEXT NOT NULL DEFAULT '',
+    decisao TEXT NOT NULL DEFAULT '',
+    encerramento TEXT,               -- AAAA-MM-DD
+    definido_por TEXT,
+    definido_nome TEXT,
+    definido_em TEXT NOT NULL,
+    PRIMARY KEY (perfil_id, numero_processo)
+);
+
 CREATE TABLE IF NOT EXISTS clientes (   -- clientes acompanhados (aba Salvas > Clientes): todos os processos da parte
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     perfil_id INTEGER NOT NULL REFERENCES perfis(id) ON DELETE CASCADE,

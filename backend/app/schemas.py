@@ -156,6 +156,20 @@ class ProcessoEntrada(BaseModel):
         return d
 
 
+class SituacaoEntrada(BaseModel):
+    """Situação do processo (ficha do processo). Texto vazio = não definido."""
+
+    status: str = Field(default="", max_length=60)
+    fase: str = Field(default="", max_length=60)
+    decisao: str = Field(default="", max_length=60)
+    encerramento: date | None = None
+
+    @field_validator("status", "fase", "decisao")
+    @classmethod
+    def _limpar(cls, v: str) -> str:
+        return " ".join(v.split())
+
+
 class ClienteEntrada(BaseModel):
     nome: str = Field(min_length=1, max_length=150)
 

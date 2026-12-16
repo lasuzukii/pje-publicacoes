@@ -137,3 +137,49 @@ def deixar_cliente(conn: sqlite3.Connection, perfil_id: int, cliente_id: int) ->
     cur = conn.execute("DELETE FROM clientes WHERE perfil_id=? AND id=?", (perfil_id, cliente_id))
     conn.commit()
     return cur.rowcount > 0
+
+
+# --- Situação do processo (ficha do processo no detalhe da publicação) ---
+
+_CAMPOS_SITUACAO = ("status", "fase", "decisao", "encerramento")
+
+
+def obter_situacao(conn: sqlite3.Connection, perfil_ids: list[int], numero: str) -> dict[str, Any]:
+    """Situação do processo para o escritório: vale a definida mais recentemente por qualquer um dos [perfil_ids]."""
+    numero = so_digitos(numero)
+    marcas = ",".join("?" * len(perfil_ids))
+    r = conn.execute(
+        f"""SELECT status, fase, decisao, encerramento, definido_por, definido_nome, definido_em
+            FROM situacoes_processo WHERE numero_processo=? AND perfil_id IN ({marcas})
+            ORDER BY definido_em DESC LIMIT 1""",
+        (numero, *perfil_ids),
+    ).fetchone()
+    if r is None:
+        return {"numero_processo": numero, "status": "", "fase": "", "decisao": "", "encerramento": None,
+                "definido_por": None, "definido_em": None}
+    quem = {"id": r["definido_por"] or "", "nome": r["definido_nome"] or ""} \
+        if (r["definido_por"] or r["definido_nome"]) else None
+    return {"numero_processo": numero, "status": r["status"], "fase": r["fase"], "decisao": r["decisao"],
+            "encerramento": r["encerramento"], "definido_por": quem, "definido_em": r["definido_em"]}
+
+
+def definir_situacao(conn: sqlite3.Connection, perfil_ids: list[int], numero: str, dados: dict[str, Any],
+                     quem: dict[str, str] | None, agora: str) -> None:
+    """Grava a mesma situação para todos os [perfil_ids] (o escritório). Tudo vazio apaga."""
+    numero = so_digitos(numero)
+    vazio = not any(dados.get(c) for c in _CAMPOS_SITUACAO)
+    for pid in perfil_ids:
+        if vazio:
+            conn.execute("DELETE FROM situacoes_processo WHERE perfil_id=? AND numero_processo=?", (pid, numero))
+            continue
+        conn.execute(
+            """INSERT INTO situacoes_processo (perfil_id, numero_processo, status, fase, decisao, encerramento,
+                                               definido_por, definido_nome, definido_em)
+               VALUES (?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(perfil_id, numero_processo) DO UPDATE SET status=excluded.status, fase=excluded.fase,
+                 decisao=excluded.decisao, encerramento=excluded.encerramento, definido_por=excluded.definido_por,
+                 definido_nome=excluded.definido_nome, definido_em=excluded.definido_em""",
+            (pid, numero, dados.get("status") or "", dados.get("fase") or "", dados.get("decisao") or "",
+             dados.get("encerramento"), (quem or {}).get("id"), (quem or {}).get("nome"), agora),
+        )
+    conn.commit()

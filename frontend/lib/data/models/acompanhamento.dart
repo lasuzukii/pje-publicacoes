@@ -188,3 +188,84 @@ class ClienteAcompanhado {
     );
   }
 }
+
+/// Situação do processo na ficha do detalhe (docs/API.md, v1.10): status,
+/// fase, decisão e encerramento, definidos por alguém do escritório. Vale
+/// para todas as publicações do processo e para todo o escritório.
+class SituacaoProcesso {
+  const SituacaoProcesso({
+    required this.numeroProcesso,
+    this.status = '',
+    this.fase = '',
+    this.decisao = '',
+    this.encerramento,
+    this.definidoPor,
+    this.definidoEm,
+  });
+
+  /// Só dígitos.
+  final String numeroProcesso;
+  final String status;
+  final String fase;
+  final String decisao;
+  final DateTime? encerramento;
+  final AutorAnotacao? definidoPor;
+  final DateTime? definidoEm;
+
+  bool get vazia =>
+      status.isEmpty && fase.isEmpty && decisao.isEmpty && encerramento == null;
+
+  /// Sugestões das telas; a pessoa pode digitar outra.
+  static const statusSugeridos = [
+    'Ativo',
+    'Suspenso',
+    'Arquivado',
+    'Encerrado',
+  ];
+  static const fasesSugeridas = [
+    'Aguardando citação',
+    'Conhecimento',
+    'Instrução',
+    'Sentença',
+    'Recurso',
+    'Cumprimento de sentença',
+    'Execução',
+  ];
+  static const decisoesSugeridas = [
+    'Nenhuma',
+    'Procedente',
+    'Parcialmente procedente',
+    'Improcedente',
+    'Acordo',
+    'Extinto sem mérito',
+  ];
+
+  factory SituacaoProcesso.fromJson(Map<String, dynamic> j) => SituacaoProcesso(
+    numeroProcesso: j['numero_processo'] as String? ?? '',
+    status: j['status'] as String? ?? '',
+    fase: j['fase'] as String? ?? '',
+    decisao: j['decisao'] as String? ?? '',
+    encerramento: j['encerramento'] is String
+        ? lerDataApi(j['encerramento'] as String)
+        : null,
+    definidoPor: j['definido_por'] is Map<String, dynamic>
+        ? AutorAnotacao.fromJson(j['definido_por'] as Map<String, dynamic>)
+        : null,
+    definidoEm: lerDataHora(j['definido_em']),
+  );
+
+  /// Corpo do PUT (sem quem/quando, que o servidor põe).
+  Map<String, dynamic> paraEnviar() => {
+    'status': status,
+    'fase': fase,
+    'decisao': decisao,
+    'encerramento': encerramento == null ? null : dataApi(encerramento!),
+  };
+
+  Map<String, dynamic> toJson() => {
+    'numero_processo': numeroProcesso,
+    ...paraEnviar(),
+    'definido_por': definidoPor?.toJson(),
+    'definido_em': definidoEm?.toIso8601String(),
+  };
+}

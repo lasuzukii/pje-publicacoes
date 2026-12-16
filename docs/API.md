@@ -799,3 +799,47 @@ O `prazo` (tipo "prazo") ganha:
   o Diário desde o último aviso (ontem às 07:00)." O botão e arrastar para baixo usam `desde_aviso=true` (com
   "Todos", para cada advogado). A leitura automática ao abrir o app continua com 3 dias.
 
+
+## v1.10: ficha do processo
+
+O detalhe da publicação ganha a **ficha do processo**, sempre aberta logo abaixo do prazo, no lugar do quadro "Processo"
+e da seção "Mais detalhes". Faixas: **Identificação** (nº CNJ, tribunal), **Classificação** (ação judicial = `classe`,
+natureza jurídica, rito), **Onde está** (fórum, vara ou órgão julgador, instância) e **Situação** (status, fase
+processual, decisão, encerramento). Campos em colunas (3 no computador, 2 no celular), rótulo pequeno em cima; só
+aparece o que tem valor.
+
+**Calculado no app** (`frontend/lib/core/ficha_processo.dart`, sem rota nova), com a etiqueta "estimado":
+- Natureza: o ramo da contagem de prazo (Cível, Trabalhista, Criminal, Eleitoral, Militar; "Cível · Justiça Federal").
+- Rito pela `classe`: Comum, Ordinário, Sumário, Sumaríssimo, Juizado Especial, Execução, Cumprimento de sentença,
+  Especial; vazio em recursos ou classe desconhecida.
+- Instância pelo `orgao` e `tribunal`: 1º grau, 2º grau, Turma Recursal, Tribunal superior.
+- Fórum e vara: o `orgao` separado em "Foro …", "Fórum …", "Comarca de …", "(Sub)Seção Judiciária …" ou
+  "Circunscrição …" (no fim ou no começo do nome). Sem isso, o órgão inteiro fica em Vara (ou "Órgão julgador" fora do
+  1º grau).
+
+**Situação do processo**: digitada pela pessoa, vale para todas as publicações do processo e para todo o escritório
+(grava em todos os perfis de `perfis_do_escritorio`; na leitura vale a mais recente), como o prazo definido (v1.9).
+
+### SituacaoProcesso
+```json
+{ "numero_processo": "00012345620268260100", "status": "Ativo", "fase": "Aguardando citação", "decisao": "Nenhuma",
+  "encerramento": null, "definido_por": { "id": "u_3", "nome": "Ana Lima" },
+  "definido_em": "2026-12-15T23:50:00-03:00" }
+```
+- Textos livres de até 60 caracteres (o servidor junta espaços); vazio = não definido. O app sugere: status Ativo,
+  Suspenso, Arquivado, Encerrado; fase Aguardando citação, Conhecimento, Instrução, Sentença, Recurso, Cumprimento de
+  sentença, Execução; decisão Nenhuma, Procedente, Parcialmente procedente, Improcedente, Acordo, Extinto sem mérito;
+  e "Outra" para digitar.
+- `encerramento`: `AAAA-MM-DD` ou `null`. `definido_por` é `null` com a chave de administração; sem situação
+  definida, `definido_por` e `definido_em` vêm `null` e os textos vazios.
+
+| Método | Rota | Corpo | Resposta |
+|---|---|---|---|
+| GET | `/api/perfis/{id}/processos/{numero}/situacao` | — (número com ou sem pontuação; sem 20 dígitos → 422) | `SituacaoProcesso` |
+| PUT | `/api/perfis/{id}/processos/{numero}/situacao` | `{ "status", "fase", "decisao", "encerramento" }` (ausente = vazio; tudo vazio apaga) | `SituacaoProcesso` |
+
+Não precisa acompanhar o processo. **No app:** botão "Editar situação" na faixa da ficha abre a janela "Situação do
+processo" (opções em botões, "Outra", data de encerramento); o que falta aparece como "+ Definir". Rodapé: "Situação
+definida por Ana Lima em 15/12/2026". Sem internet, a ficha mostra a última situação guardada e não edita. Servidor
+antigo (sem a rota): a faixa Situação não aparece. Segurança, data de distribuição e assunto ficam para a integração
+com o DataJud.

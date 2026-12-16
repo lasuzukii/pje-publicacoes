@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pje_publicacoes/core/api_client.dart';
+import 'package:pje_publicacoes/data/models/acompanhamento.dart';
 import 'package:pje_publicacoes/data/models/filtros.dart';
 import 'package:pje_publicacoes/data/models/perfil.dart';
 import 'package:pje_publicacoes/data/repositories/http_pje_repository.dart';
@@ -139,5 +140,23 @@ void main() {
     await repo.anexar(1, 9, nome: 'a.pdf', bytes: [1, 2, 3], tipo: 'application/pdf', anotacaoId: 3);
     expect(rota(), 'POST /api/perfis/1/publicacoes/9/anexos');
     expect(pedidos.last.body, contains('name="anotacao_id"'));
+  });
+
+  test('situação do processo', () async {
+    final json = {
+      'numero_processo': '00012345620268260100', 'status': 'Ativo', 'fase': 'Aguardando citação',
+      'decisao': '', 'encerramento': '2026-12-20',
+      'definido_por': {'id': 'u_1', 'nome': 'Ana Lima'}, 'definido_em': '2026-12-15T10:00:00-03:00',
+    };
+    responder = (_) => json;
+    final s = await repo.situacaoDoProcesso(1, '0001234-56.2026.8.26.0100');
+    expect(rota(), 'GET /api/perfis/1/processos/00012345620268260100/situacao');
+    expect(s.status, 'Ativo');
+    expect(s.encerramento, DateTime(2026, 12, 20));
+    expect(s.definidoPor?.nome, 'Ana Lima');
+
+    await repo.definirSituacao(1, SituacaoProcesso(numeroProcesso: '00012345620268260100', status: 'Ativo', encerramento: DateTime(2026, 12, 20)));
+    expect(rota(), 'PUT /api/perfis/1/processos/00012345620268260100/situacao');
+    expect(jsonDecode(pedidos.last.body), {'status': 'Ativo', 'fase': '', 'decisao': '', 'encerramento': '2026-12-20'});
   });
 }

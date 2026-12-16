@@ -262,6 +262,31 @@ class HttpPjeRepository implements PjeRepository {
   );
 
   @override
+  Future<SituacaoProcesso> situacaoDoProcesso(
+    int perfilId,
+    String numero,
+  ) async => SituacaoProcesso.fromJson(
+    _mapa(
+      await _api.get(
+        '/perfis/$perfilId/processos/${somenteDigitos(numero)}/situacao',
+      ),
+    ),
+  );
+
+  @override
+  Future<SituacaoProcesso> definirSituacao(
+    int perfilId,
+    SituacaoProcesso situacao,
+  ) async => SituacaoProcesso.fromJson(
+    _mapa(
+      await _api.put(
+        '/perfis/$perfilId/processos/${situacao.numeroProcesso}/situacao',
+        corpo: situacao.paraEnviar(),
+      ),
+    ),
+  );
+
+  @override
   Future<void> deixarDeAcompanharProcesso(int perfilId, String numero) =>
       _api.delete('/perfis/$perfilId/processos/${somenteDigitos(numero)}');
 

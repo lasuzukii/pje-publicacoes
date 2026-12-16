@@ -933,6 +933,59 @@ class FakePjeRepository implements PjeRepository {
         );
       });
 
+  /// Situação dos processos: no fake vale para todos os perfis (como um
+  /// escritório só).
+  final Map<String, SituacaoProcesso> _situacoes = {};
+
+  String _numeroValido(String numero) {
+    final n = somenteDigitos(numero);
+    if (n.length != 20) {
+      throw _invalido(
+        'Número do processo inválido (são 20 dígitos, ex.: '
+        '0001234-56.2026.8.26.0100).',
+      );
+    }
+    return n;
+  }
+
+  @override
+  Future<SituacaoProcesso> situacaoDoProcesso(int perfilId, String numero) =>
+      _executar('situacaoDoProcesso', () {
+        _perfil(perfilId);
+        final n = _numeroValido(numero);
+        return _situacoes[n] ?? SituacaoProcesso(numeroProcesso: n);
+      });
+
+  @override
+  Future<SituacaoProcesso> definirSituacao(
+    int perfilId,
+    SituacaoProcesso situacao,
+  ) => _executar('definirSituacao', () {
+    final p = _perfil(perfilId);
+    final n = _numeroValido(situacao.numeroProcesso);
+    final limpa = SituacaoProcesso(
+      numeroProcesso: n,
+      status: situacao.status.trim(),
+      fase: situacao.fase.trim(),
+      decisao: situacao.decisao.trim(),
+      encerramento: situacao.encerramento,
+    );
+    if (limpa.vazia) {
+      _situacoes.remove(n);
+      return SituacaoProcesso(numeroProcesso: n);
+    }
+    return _situacoes[n] = SituacaoProcesso(
+      numeroProcesso: n,
+      status: limpa.status,
+      fase: limpa.fase,
+      decisao: limpa.decisao,
+      encerramento: limpa.encerramento,
+      definidoPor:
+          autor ?? AutorAnotacao(id: 'p${p.dados.id}', nome: p.dados.nome),
+      definidoEm: DateTime.now(),
+    );
+  });
+
   @override
   Future<void> deixarDeAcompanharProcesso(int perfilId, String numero) =>
       _executar('deixarDeAcompanharProcesso', () {

@@ -87,3 +87,26 @@ def test_sincronizar_le_acompanhados(client, perfil):
     client.post(f"/api/perfis/{pid}/processos", json={"numero_processo": "08001231220268190001"})
     assert client.post(f"/api/perfis/{pid}/sincronizar", params={"dias": 30}).status_code == 200
     assert client.get(f"/api/perfis/{pid}/processos").json()[0]["total"] == 1
+
+
+def test_situacao_do_processo(client, perfil):
+    """Ficha do processo: status, fase, decisão e encerramento definidos pela pessoa."""
+    pid = perfil["id"]
+    url = f"/api/perfis/{pid}/processos/{PROC}/situacao"
+    vazia = client.get(url).json()
+    assert vazia == {"numero_processo": PROC_D, "status": "", "fase": "", "decisao": "", "encerramento": None,
+                     "definido_por": None, "definido_em": None}
+    r = client.put(url, json={"status": "Ativo", "fase": "  Aguardando   citação ", "decisao": "Nenhuma",
+                              "encerramento": None})
+    assert r.status_code == 200, r.text
+    s = r.json()
+    assert s["status"] == "Ativo" and s["fase"] == "Aguardando citação" and s["decisao"] == "Nenhuma"
+    assert s["definido_em"] and s["definido_por"] is None  # chave de administração: sem pessoa
+    assert client.get(f"/api/perfis/{pid}/processos/{PROC_D}/situacao").json()["fase"] == "Aguardando citação"
+    s = client.put(url, json={"status": "Encerrado", "encerramento": "2026-12-20"}).json()
+    assert s["encerramento"] == "2026-12-20" and s["fase"] == ""
+    # tudo vazio apaga
+    assert client.put(url, json={}).json()["definido_em"] is None
+    assert client.get(f"/api/perfis/{pid}/processos/123/situacao").status_code == 422
+    assert client.put(url, json={"status": "x" * 61}).status_code == 422
+    assert client.get(f"/api/perfis/999/processos/{PROC}/situacao").status_code == 404

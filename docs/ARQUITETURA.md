@@ -79,6 +79,7 @@ lib/
     formatos.dart  texto.dart   # datas em português, acentos, máscara CNJ
     prazo_para.dart             # para quem é o prazo: quem o texto manda agir, papel da parte, provável cliente
     contagem_prazo.dart         # data final do prazo pelo tipo de processo (mesma regra de app/services/prazos.py)
+    ficha_processo.dart         # ficha do detalhe: natureza, rito, instância, fórum e vara tirados da publicação
     tema.dart                   # Material 3, claro e escuro
   data/
     models/                     # Perfil, Publicacao, Pasta, Pagina, Resumo, Sincronizacao, Saude, filtros
@@ -151,6 +152,8 @@ notificacoes(id, usuario_id, tipo ['mencao'], autor_id, autor_nome, perfil_id, p
 resumos(id, perfil_id, data, total, novas, enviado_email_em, criado_em)
 processos_acompanhados(perfil_id, numero_processo, criado_em)              -- Salvas > Processos
 clientes(id, perfil_id, nome, nome_busca [sem acento], criado_em)          -- Salvas > Clientes
+situacoes_processo(perfil_id, numero_processo, status, fase, decisao, encerramento,
+                   definido_por, definido_nome, definido_em)              -- ficha do processo (vale no escritório)
 ```
 
 Uma publicação pode ser de vários advogados; por isso o vínculo fica em

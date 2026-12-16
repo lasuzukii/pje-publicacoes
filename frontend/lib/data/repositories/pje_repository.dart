@@ -90,6 +90,13 @@ abstract interface class PjeRepository {
   Future<ProcessoAcompanhado> acompanharProcesso(int perfilId, String numero);
   Future<void> deixarDeAcompanharProcesso(int perfilId, String numero);
 
+  /// Situação do processo (ficha do detalhe): vale para o escritório todo.
+  Future<SituacaoProcesso> situacaoDoProcesso(int perfilId, String numero);
+  Future<SituacaoProcesso> definirSituacao(
+    int perfilId,
+    SituacaoProcesso situacao,
+  );
+
   /// Salvas > Clientes: a parte e todos os processos em que ela aparece.
   Future<List<ClienteAcompanhado>> listarClientes(int perfilId);
   Future<ClienteAcompanhado> acompanharCliente(int perfilId, String nome);
