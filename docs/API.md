@@ -372,7 +372,7 @@ Erros: 422 (e-mail não configurado, destinatário inválido, anexos grandes dem
   o prazo, o número do processo (copiável), os itens que abrem (partes, advogados, mais detalhes) e o texto.
   **Documento original**: o original desenhado página por página (fica montado ao trocar de aba). Sem perfil, só a
   primeira. O app lembra a última aba aberta.
-- **Para quem é o prazo** (v1.5, revisto em v1.5.1; `frontend/lib/core/prazo_para.dart`, sem campo novo): com o
+- **Para quem é o prazo** (v1.5, revisto em v1.5.1; `frontend/lib/core/prazo_para.dart`, sem campo novo; só aparece quando a publicação tem prazo ou audiência, no cartão e no detalhe): com o
   `texto`, os `destinatarios` e os `advogados` da publicação. O Diário costuma intimar todas as partes, mesmo quando o
   ato manda só uma agir, então os destinatários sozinhos não dizem de quem é o prazo. Regra, nesta ordem:
   1. o texto cita uma parte pelo nome logo depois de "intime-se", "manifeste-se", "diga", "cite-se", "providencie",

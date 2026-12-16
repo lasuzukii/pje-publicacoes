@@ -1,7 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:pje_publicacoes/core/config_store.dart';
 import 'package:pje_publicacoes/core/prazo_para.dart';
+import 'package:pje_publicacoes/data/models/publicacao.dart';
+import 'package:pje_publicacoes/data/repositories/fake_pje_repository.dart';
+import 'package:pje_publicacoes/features/sessao/sessao_controller.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pje_publicacoes/features/publicacoes/prazo_para_painel.dart';
 import 'package:pje_publicacoes/shared/widgets/publicacao_card.dart';
 
@@ -11,6 +17,37 @@ import '../helpers.dart';
 void main() {
   setUpAll(prepararFormatos);
   maisDeTres();
+
+  testWidgets('cartão sem prazo nem audiência não mostra "Para quem"', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final sessao = SessaoController(
+      config: ConfigStore(await SharedPreferences.getInstance()),
+      criarRepositorio: (_, _) => FakePjeRepository(),
+      criarDemo: FakePjeRepository.new,
+    );
+    final p = Publicacao(
+      id: 1,
+      dataDisponibilizacao: DateTime(2026, 12, 14),
+      texto: 'Junte-se a petição aos autos. Intime-se.',
+      destinatarios: const [Destinatario(nome: 'João da Silva', polo: 'A')],
+    );
+    await tester.pumpWidget(
+      ChangeNotifierProvider<SessaoController>.value(
+        value: sessao,
+        child: MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PublicacaoCard(publicacao: p, aoTocar: () {}),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(const Key('cartao-prazo-para')), findsNothing);
+    expect(find.textContaining('Para:'), findsNothing);
+  });
 
   testWidgets('cartão com prazo diz para quem é e o detalhe mostra as partes', (
     tester,

@@ -946,7 +946,9 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                     ),
                   ],
                 ],
-                if (paraQuemEhOPrazo(
+                // "Para quem é" só faz sentido com prazo ou audiência.
+                if (prazoDe(p) != null &&
+                    paraQuemEhOPrazo(
                       p,
                       context.watch<SessaoController>().perfis,
                     )
