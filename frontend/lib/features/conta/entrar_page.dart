@@ -8,6 +8,7 @@ import '../../core/login.dart';
 import '../sessao/sessao_controller.dart';
 import 'conta_page.dart';
 import '../../shared/widgets/logo_app.dart';
+import '../../core/raios.dart';
 
 /// Tela de entrada: Google ou e-mail e senha (tela do Cognito, em português).
 /// Os dados ficam no servidor, ligados à conta: entrando de qualquer
@@ -151,7 +152,7 @@ class _EntrarPageState extends State<EntrarPage> {
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
                             color: tema.colorScheme.errorContainer,
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: Raios.bMedio,
                           ),
                           child: Text(
                             _erro!,
@@ -207,7 +208,7 @@ class _BotaoGoogle extends StatelessWidget {
       backgroundColor: Colors.white,
       foregroundColor: const Color(0xFF1F1F1F),
       side: const BorderSide(color: Color(0xFF747775)),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(borderRadius: Raios.bDialogo),
     ),
     child: Row(
       mainAxisAlignment: MainAxisAlignment.center,

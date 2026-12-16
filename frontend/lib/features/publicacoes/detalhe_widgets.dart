@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/tema.dart';
 import '../../core/texto_formatado.dart';
 import '../../data/models/publicacao.dart';
+import '../../core/raios.dart';
 
 /// Ações sempre à mão, no rodapé, cada uma numa área igual e centralizada:
 /// Exportar, Abrir no site e Salvar.
@@ -87,7 +88,7 @@ class AcaoDetalhe extends StatelessWidget {
       child: InkWell(
         key: Key(chave),
         onTap: aoTocar,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: Raios.bGrande,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
@@ -139,7 +140,7 @@ class LinhaAnexo extends StatelessWidget {
       child: Material(
         color: fixas.cartao,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: Raios.bGrande,
           side: BorderSide(color: fixas.borda),
         ),
         child: ListTile(
@@ -177,7 +178,7 @@ class EtiquetaDetalhe extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: fundo ?? tema.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: Raios.bPequeno,
       ),
       child: Text(
         texto,
@@ -322,7 +323,7 @@ class SecaoExpansivel extends StatelessWidget {
       margin: const EdgeInsets.only(top: 8),
       color: CoresFixas.de(context).cartao,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: Raios.bGrande,
         side: BorderSide(color: CoresFixas.de(context).borda),
       ),
       clipBehavior: Clip.antiAlias,

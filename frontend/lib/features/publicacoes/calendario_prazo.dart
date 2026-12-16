@@ -5,6 +5,7 @@ import '../../core/formatos.dart';
 import '../../core/prazos.dart';
 import '../../data/models/publicacao.dart';
 import '../../shared/widgets/publicacao_card.dart';
+import '../../core/raios.dart';
 
 // Calendário "Como contei": abre por cima do detalhe e mostra, dia a dia,
 // como o prazo foi contado (DJEN, publicação, dias contados, dias pulados e
@@ -324,7 +325,7 @@ class _CalendarioDoPrazoState extends State<CalendarioDoPrazo> {
             height: 16,
             decoration: BoxDecoration(
               color: e.fundo,
-              borderRadius: BorderRadius.circular(5),
+              borderRadius: Raios.bPequeno,
               border: Border.all(color: e.borda ?? e.fundo, width: 1.5),
             ),
           ),
@@ -776,7 +777,7 @@ class _Mes extends StatelessWidget {
       key: Key('calendario-dia-${dataApi(data)}'),
       decoration: BoxDecoration(
         color: e?.fundo,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: Raios.bMedio,
         border: escolhido
             ? Border.all(color: c.primary, width: 3)
             : e?.borda == null
@@ -824,7 +825,7 @@ class _Mes extends StatelessWidget {
         waitDuration: const Duration(milliseconds: 150),
         excludeFromSemantics: true,
         child: InkWell(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: Raios.bMedio,
           onTap: () => aoTocar(data),
           child: conteudo,
         ),

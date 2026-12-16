@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'estagiarios.dart';
+import 'raios.dart';
 
 /// Identidade "papel timbrado": fundo creme, cartões brancos, a cor do
 /// estagiário escolhido como cor principal, âmbar só para prazos e títulos
@@ -163,21 +164,81 @@ ThemeData _tema(Estagiario e, Brightness b) {
       color: fixas.cartao,
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: Raios.bGrande,
         side: BorderSide(color: fixas.borda),
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: fixas.cartao,
+      indicatorShape: RoundedRectangleBorder(borderRadius: Raios.bMedio),
       indicatorColor: cores.primaryContainer,
     ),
     navigationRailTheme: NavigationRailThemeData(
       backgroundColor: fixas.cartao,
+      indicatorShape: RoundedRectangleBorder(borderRadius: Raios.bMedio),
       indicatorColor: cores.primaryContainer,
     ),
-    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: Raios.bMedio),
+    ),
+    dialogTheme: DialogThemeData(
+      shape: RoundedRectangleBorder(borderRadius: Raios.bDialogo),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(Raios.balao)),
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      shape: RoundedRectangleBorder(borderRadius: Raios.bMedio),
+    ),
+    menuTheme: MenuThemeData(
+      style: MenuStyle(
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: Raios.bMedio),
+        ),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: Raios.bMedio),
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: Raios.bMedio),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: Raios.bMedio),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: Raios.bMedio),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: Raios.bMedio),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      shape: RoundedRectangleBorder(borderRadius: Raios.bMedio),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      shape: RoundedRectangleBorder(borderRadius: Raios.bGrande),
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: cores.inverseSurface,
+        borderRadius: Raios.bPequeno,
+      ),
+    ),
     inputDecorationTheme: InputDecorationTheme(
-      border: const OutlineInputBorder(),
+      border: OutlineInputBorder(borderRadius: Raios.bMedio),
       filled: true,
       fillColor: fixas.cartao,
       // Exemplo bem mais claro que o texto digitado, para não parecer preenchido.

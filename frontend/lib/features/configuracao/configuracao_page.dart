@@ -6,6 +6,7 @@ import '../../core/erros.dart';
 import '../../shared/widgets/estados.dart';
 import '../sessao/sessao_controller.dart';
 import '../../shared/widgets/logo_app.dart';
+import '../../core/raios.dart';
 
 /// Endereço do servidor + chave de acesso, ou modo demonstração.
 class ConfiguracaoPage extends StatefulWidget {
@@ -120,7 +121,7 @@ class _ConfiguracaoPageState extends State<ConfiguracaoPage> {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: tema.colorScheme.errorContainer,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: Raios.bMedio,
                   ),
                   child: Row(
                     children: [

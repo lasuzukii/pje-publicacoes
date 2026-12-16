@@ -36,6 +36,7 @@ import 'encaminhar.dart';
 import 'ficha_processo_painel.dart';
 import 'prazo_para_painel.dart';
 import 'visualizacao_original.dart';
+import '../../core/raios.dart';
 
 export 'anexos.dart'
     show ArquivoEscolhido, escolherArquivoParaAnexar, tipoDoArquivo;
@@ -305,7 +306,7 @@ class _PublicacaoDetalhePageState extends State<PublicacaoDetalhePage>
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: estagiario.cor,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: Raios.bGrande,
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -649,10 +650,10 @@ class _ComoContei extends StatelessWidget {
         ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700);
     return Material(
       color: Colors.white.withValues(alpha: 0.18),
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: Raios.bMedio,
       child: InkWell(
         key: const Key('detalhe-prazo-regra'),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: Raios.bMedio,
         onTap: aoTocar,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),

@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/constantes.dart';
 import '../../data/models/publicacao.dart';
 import '../../shared/widgets/estados.dart';
+import '../../core/raios.dart';
 
 /// O que vai quando a pessoa compartilha o link: só o título, o processo e
 /// o link (sem o corpo do texto).
@@ -159,7 +160,7 @@ Future<void> compartilharTexto(
               constraints: const BoxConstraints(maxHeight: 140),
               decoration: BoxDecoration(
                 color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: Raios.bMedio,
               ),
               child: SingleChildScrollView(
                 child: SelectableText(

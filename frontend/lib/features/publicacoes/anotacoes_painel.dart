@@ -11,6 +11,7 @@ import '../sessao/sessao_controller.dart';
 import 'anexos.dart';
 import 'detalhe_widgets.dart';
 import 'mencoes.dart';
+import '../../core/raios.dart';
 
 /// Aba lateral de anotações da publicação: várias anotações, cada uma com
 /// data, hora, quem anotou e os próprios anexos (docs/API.md, "Anotações").
@@ -470,7 +471,7 @@ class _CartaoAnotacao extends StatelessWidget {
           color: destacada ? cores.primary : fixas.borda,
           width: destacada ? 2 : 1,
         ),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: Raios.bGrande,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

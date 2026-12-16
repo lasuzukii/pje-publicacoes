@@ -13,6 +13,7 @@ import '../publicacoes/encaminhar.dart';
 import '../sessao/sessao_controller.dart';
 import 'exportador_pdf.dart';
 import '../../shared/widgets/acao_topo.dart';
+import '../../core/raios.dart';
 
 /// Botão da barra de cima para entrar/sair do modo de seleção.
 class BotaoSelecionar extends StatelessWidget {
@@ -243,7 +244,7 @@ class _Acao extends StatelessWidget {
     return Expanded(
       child: InkWell(
         key: Key(chave),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: Raios.bGrande,
         onTap: aoTocar,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/estagiarios.dart';
 import '../../core/tema.dart';
 import '../../features/sessao/sessao_controller.dart';
+import '../../core/raios.dart';
 
 /// "Escolha seu estagiário": prévia, desenho e cor principal. O nome é fixo
 /// ("Digníssimo Estagiário" / "Digníssima Estagiária").
@@ -122,7 +123,7 @@ class _Previa extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: fixas.cartao,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: Raios.bGrande,
         border: Border.all(color: fixas.borda),
       ),
       child: Row(
@@ -148,11 +149,11 @@ class _Previa extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: e.cor,
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(4),
-                      topRight: Radius.circular(14),
-                      bottomLeft: Radius.circular(14),
-                      bottomRight: Radius.circular(14),
+                    borderRadius: BorderRadius.only(
+                      topLeft: Radius.circular(Raios.pequeno),
+                      topRight: Radius.circular(Raios.grande),
+                      bottomLeft: Radius.circular(Raios.grande),
+                      bottomRight: Radius.circular(Raios.grande),
                     ),
                   ),
                   child: Text(
