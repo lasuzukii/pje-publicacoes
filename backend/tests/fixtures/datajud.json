@@ -1,0 +1,60 @@
+[
+  {
+    "id": "TRF1_JE_00008323520184013202", "tribunal": "TRF1", "grau": "JE", "numeroProcesso": "00008323520184013202",
+    "dataAjuizamento": "20181029000000", "nivelSigilo": 0,
+    "orgaoJulgador": {"codigo": 16403, "nome": "Tefé", "codigoMunicipioIBGE": 5128},
+    "classe": {"codigo": 436, "nome": "Procedimento do Juizado Especial Cível"},
+    "sistema": {"codigo": 1, "nome": "PJe"}, "formato": {"codigo": 1, "nome": "Eletrônico"},
+    "dataHoraUltimaAtualizacao": "2026-06-08T14:55:23.378000Z", "@timestamp": "2026-06-08T14:55:23.378000Z",
+    "movimentos": [
+      {"codigo": 26, "dataHora": "2018-10-30T14:06:24.000Z", "nome": "Distribuição",
+       "complementosTabelados": [{"codigo": 2, "descricao": "tipo_de_distribuicao_redistribuicao", "valor": 1, "nome": "competência exclusiva"}],
+       "orgaoJulgador": {"codigo": "16403", "nome": "Tefé"}},
+      {"codigo": 970, "dataHora": "2018-11-06T11:54:44.000Z", "nome": "Audiência",
+       "complementosTabelados": [{"codigo": 15, "descricao": "situacao_da_audiencia", "valor": 9, "nome": "designada"},
+                                 {"codigo": 16, "descricao": "tipo_de_audiencia", "valor": 23, "nome": "instrução e julgamento"}],
+       "orgaoJulgador": {"codigo": "16403", "nome": "Tefé"}},
+      {"codigo": 11010, "dataHora": "2020-03-27T18:00:02.000Z", "nome": "Mero expediente",
+       "orgaoJulgador": {"codigo": "17595", "nome": "08ª  Vara JEF- Manaus"}},
+      {"codigo": 1051, "dataHora": "2020-10-28T09:08:13.000Z", "nome": "Decurso de Prazo",
+       "orgaoJulgador": {"codigo": "17595", "nome": "08ª  Vara JEF- Manaus"}}
+    ]
+  },
+  {
+    "id": "TJSP_G1_00012345620268260100", "tribunal": "TJSP", "grau": "G1", "numeroProcesso": "00012345620268260100",
+    "dataAjuizamento": "2026-02-03T10:15:00.000Z", "nivelSigilo": 0,
+    "orgaoJulgador": {"codigo": 1001, "nome": "1ª Vara Cível do Foro Central"},
+    "classe": {"codigo": 7, "nome": "Procedimento Comum Cível"},
+    "assuntos": [{"codigo": 7779, "nome": "Indenização por Dano Moral"}, {"codigo": 7780, "nome": "Indenização por Dano Material"}],
+    "sistema": {"codigo": 3, "nome": "SAJ"}, "formato": {"codigo": 1, "nome": "Eletrônico"},
+    "dataHoraUltimaAtualizacao": "2026-09-01T12:00:00.000Z",
+    "movimentos": [
+      {"codigo": 26, "dataHora": "2026-02-03T10:20:00.000Z", "nome": "Distribuição", "orgaoJulgador": {"codigo": "1001", "nome": "1ª Vara Cível do Foro Central"}},
+      {"codigo": 22, "dataHora": "2026-08-20T15:00:00.000Z", "nome": "Baixa Definitiva", "orgaoJulgador": {"codigo": "1001", "nome": "1ª Vara Cível do Foro Central"}}
+    ]
+  },
+  {
+    "id": "TJSP_G2_00012345620268260100", "tribunal": "TJSP", "grau": "G2", "numeroProcesso": "00012345620268260100",
+    "dataAjuizamento": "20260821000000", "nivelSigilo": 0,
+    "orgaoJulgador": {"codigo": 2005, "nome": "5ª Câmara de Direito Privado"},
+    "classe": {"codigo": 198, "nome": "Apelação Cível"},
+    "assuntos": [[{"codigo": 7779, "nome": "Indenização por Dano Moral"}]],
+    "sistema": {"codigo": 3, "nome": "SAJ"}, "formato": {"codigo": 1, "nome": "Eletrônico"},
+    "dataHoraUltimaAtualizacao": "2026-12-01T12:00:00.000Z",
+    "movimentos": [
+      {"codigo": 26, "dataHora": "2026-08-21T13:00:00.000Z", "nome": "Distribuição", "orgaoJulgador": {"codigo": "2005", "nome": "5ª Câmara de Direito Privado"}},
+      {"codigo": 51, "dataHora": "2026-11-30T17:00:00.000Z", "nome": "Conclusão",
+       "complementosTabelados": [{"codigo": 3, "descricao": "tipo_de_conclusao", "valor": 36, "nome": "para julgamento"}],
+       "orgaoJulgador": {"codigo": "2005", "nome": "5ª Câmara de Direito Privado"}}
+    ]
+  },
+  {
+    "id": "TJSP_G1_00045678920268260002", "tribunal": "TJSP", "grau": "G1", "numeroProcesso": "00045678920268260002",
+    "dataAjuizamento": "20260415000000", "nivelSigilo": 1,
+    "orgaoJulgador": {"codigo": 3002, "nome": "2ª Vara de Família e Sucessões"},
+    "classe": {"codigo": 12246, "nome": "Divórcio Litigioso"},
+    "assuntos": [{"codigo": 7664, "nome": "Dissolução"}],
+    "sistema": {"codigo": 3, "nome": "SAJ"}, "formato": {"codigo": 1, "nome": "Eletrônico"},
+    "dataHoraUltimaAtualizacao": "2026-11-10T12:00:00.000Z", "movimentos": []
+  }
+]

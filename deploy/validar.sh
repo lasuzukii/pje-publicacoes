@@ -50,4 +50,21 @@ curl -s -m 30 "https://comunicaapi.pje.jus.br/api/v1/comunicacao?pagina=1&itensP
 HASH=$(sed -n 1p /tmp/orig.txt); LINK=$(sed -n 2p /tmp/orig.txt)
 echo "  certidão: $(curl -s -L -m 30 -o /tmp/orig1 -w '%{http_code} %{content_type}' "https://comunicaapi.pje.jus.br/api/v1/comunicacao/$HASH/certidao") | início: $(head -c 8 /tmp/orig1 | tr -dc '[:print:]')"
 echo "  link ($LINK): $(curl -s -L -m 30 -o /tmp/orig2 -w '%{http_code} %{content_type}' "$LINK") | início: $(head -c 8 /tmp/orig2 | tr -dc '[:print:]')"
+echo "== 10. DataJud (CNJ): dados do processo (distribuição, classe, assunto, sigilo, movimentos)"
+datajud() {  # a 1ª consulta pode levar até um minuto: pergunta de novo enquanto vier "buscando"
+  for _ in 1 2 3 4 5 6 7 8 9; do
+    R=$(curl -s -m 30 -H "$H" "$API/processos/$1/datajud")
+    echo "$R" | grep -q '"situacao":"buscando"' || break
+    sleep 10
+  done
+  echo "$R" | python3 -c 'import json,sys
+d=json.load(sys.stdin)
+if "situacao" not in d: print("  ERRO:", d); sys.exit()
+print("  situação:", d["situacao"], d["mensagem"])
+for c in ("tribunal","grau_descricao","data_ajuizamento","classe","assuntos","orgao_julgador","sigilo_descricao","sistema"):
+    print("  %s:" % c, d.get(c))
+print("  movimentos:", d["total_movimentos"], "| último:", (d["movimentos"] or [{}])[0].get("data_hora"), (d["movimentos"] or [{}])[0].get("descricao"))'
+}
+echo "  exemplo da wiki do CNJ (TRF1 0000832-35.2018.4.01.3202):"; datajud 00008323520184013202
+[ -n "${PROC:-}" ] && { echo "  processo de ontem ($PROC):"; datajud "$(echo "$PROC" | tr -dc 0-9)"; }
 echo "== fim"
