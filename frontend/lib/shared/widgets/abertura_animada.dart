@@ -7,7 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 /// Animação de abertura (Lottie de fundo transparente) por cima do app,
 /// no [fundo] do tema escolhido. Toca uma vez e some; tocar, clicar, Esc ou
-/// Enter pulam. Com "reduzir animações" ligado no aparelho, nem aparece.
+/// Enter pulam. Com "reduzir animações" ligado no aparelho, não se move:
+/// mostra só o desenho final por um instante e some.
 class AberturaAnimada extends StatefulWidget {
   const AberturaAnimada({
     super.key,
@@ -35,6 +36,7 @@ class _AberturaAnimadaState extends State<AberturaAnimada>
   );
   bool _sumindo = false;
   bool _fim = false;
+  bool _reduzido = false;
 
   @override
   void initState() {
@@ -51,12 +53,19 @@ class _AberturaAnimadaState extends State<AberturaAnimada>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) _terminar();
+    _reduzido = MediaQuery.disableAnimationsOf(context);
   }
 
   void _carregou(LottieComposition c) {
     if (_sumindo || !mounted) return;
     _anim.duration = c.duration;
+    if (_reduzido) {
+      // Sem movimento: só o quadro final, parado, por um instante.
+      _anim.value = 1;
+      _limite?.cancel();
+      _limite = Timer(const Duration(milliseconds: 1500), _pular);
+      return;
+    }
     _anim.forward().whenCompleteOrCancel(_pular);
   }
 
