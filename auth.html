@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<title>Digníssimo Estagiário</title>
+<p style="font-family:sans-serif">Pronto! Pode fechar esta janela e voltar ao app.</p>
+<script>
+  // volta do login (Cognito) para o app web: entrega o endereço com o código
+  (function () {
+    const mensagem = { 'flutter-web-auth-2': window.location.href };
+    if (window.opener) {
+      window.opener.postMessage(mensagem, window.location.origin);
+      window.close();
+    } else if (window.parent && window.parent !== window) {
+      window.parent.postMessage(mensagem, window.location.origin);
+    } else {
+      localStorage.setItem('flutter-web-auth-2', window.location.href);
+      window.close();
+    }
+  })();
+</script>
+</html>

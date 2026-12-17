@@ -1,0 +1,3 @@
+pdf.js (pdfjs-dist 6.2.108, Mozilla, licença Apache 2.0).
+Servido pelo próprio site para não depender do unpkg.com. Para atualizar, troque
+estes arquivos pela mesma versão usada pelo pacote printing (_pdfJsVersion).

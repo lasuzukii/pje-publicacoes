@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="/">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Publicações do PJe para advogados">
+
+  <!--
+    Uncomment the tag below to lay the app out underneath the parts of the
+    screen that the device obstructs, such as a display cutout, the rounded
+    corners of the screen, or a home indicator.
+
+    Without it, the browser keeps the app clear of them, and `SafeArea` and
+    `MediaQuery.paddingOf` report no padding. With it, the app covers the whole
+    screen, and it is up to the app to keep its own content out of the way,
+    which is what `SafeArea` is for.
+  -->
+  <!-- <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"> -->
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Digníssimo Estagiário">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/svg+xml" href="logo.svg"/>
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon.png"/>
+
+  <meta name="theme-color" content="#F7F5F0">
+  <title>Digníssimo Estagiário</title>
+  <!--
+    Fundo da abertura no tema salvo neste aparelho, antes de qualquer pintura,
+    para não piscar outra cor. O app guarda em shared_preferences (no site,
+    localStorage "flutter.<chave>" com o valor em JSON): "tema"
+    (sistema/claro/escuro) e "abertura_fundo_claro/escuro" (cor do
+    estagiário). Sem nada salvo, segue o tema do sistema.
+  -->
+  <script>
+    (function () {
+      function ler(k) {
+        try { var v = localStorage.getItem('flutter.' + k); return v ? JSON.parse(v) : null; }
+        catch (e) { return null; }
+      }
+      var tema = ler('tema');
+      var escuro = tema === 'escuro' || (tema !== 'claro' &&
+        !!window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+      var fundo = ler(escuro ? 'abertura_fundo_escuro' : 'abertura_fundo_claro');
+      if (!/^#[0-9a-fA-F]{6}$/.test(fundo || '')) fundo = escuro ? '#121318' : '#F7F5F0';
+      var r = document.documentElement;
+      r.className += escuro ? ' escuro' : ' claro';
+      r.style.setProperty('--fundo-abertura', fundo);
+      r.style.background = fundo;
+      r.style.colorScheme = escuro ? 'dark' : 'light';
+      var m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.setAttribute('content', fundo);
+    })();
+  </script>
+  <link rel="manifest" href="manifest.json">
+</head>
+<body>
+  <!--
+    Abertura: o logo no centro até o app desenhar a primeira tela; depois a
+    animação (Lottie) segue no app, no mesmo fundo.
+  -->
+  <style>
+    html,body{margin:0;background:var(--fundo-abertura,#F7F5F0)}
+    #abertura{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--fundo-abertura,#F7F5F0);font-family:'Nunito','Segoe UI',Arial,sans-serif;color:#363A45;transition:opacity .25s}
+    #abertura img{width:96px;height:96px}
+    #abertura.sumindo{opacity:0}
+    html.escuro #abertura{color:#E6E1DA}
+  </style>
+  <div id="abertura" aria-hidden="true"><img src="logo.svg" alt=""><div>Digníssimo Estagiário</div></div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var a = document.getElementById('abertura');
+      if (!a) return;
+      a.classList.add('sumindo');
+      setTimeout(function () { a.remove(); }, 300);
+    });
+  </script>
+  <!--
+    You can customize the "flutter_bootstrap.js" script.
+    This is useful to provide a custom configuration to the Flutter loader
+    or to give the user feedback during the initialization process.
+
+    For more details:
+    * https://docs.flutter.dev/platform-integration/web/initialization
+  -->
+  <script>
+    // pdf.js vem do próprio site (web/pdfjs), não do unpkg.com
+    window.dartPdfJsBaseUrl = new URL('pdfjs/', document.baseURI).href;
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
