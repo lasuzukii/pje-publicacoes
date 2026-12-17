@@ -24,6 +24,7 @@ import '../../shared/widgets/acao_topo.dart';
 import '../../shared/widgets/divisao_arrastavel.dart';
 import '../sessao/sessao_controller.dart';
 import '../../shared/widgets/logo_app.dart';
+import '../../core/raios.dart';
 
 /// Aba "Geral": busca ao vivo no Comunica PJe, feita pelo servidor.
 class BuscaPage extends StatefulWidget {
@@ -536,7 +537,7 @@ class _BuscaPageState extends State<BuscaPage> {
                   ),
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: Raios.bPequeno,
                   ),
                   child: Text(
                     'Ao vivo do PJe',

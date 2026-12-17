@@ -14,6 +14,7 @@ import 'package:provider/provider.dart';
 import '../../core/tema.dart';
 import '../../data/models/publicacao.dart';
 import '../painel_detalhe.dart';
+import '../../core/raios.dart';
 
 /// Cartão de uma publicação nas listas (resumo, histórico, busca).
 ///
@@ -89,7 +90,7 @@ class PublicacaoCard extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       color: realce ? cores.primaryContainer : fixas.cartao,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: Raios.bGrande,
         side: BorderSide(
           color: realce ? cores.primary : fixas.borda,
           width: realce ? 2 : 1,
@@ -316,7 +317,7 @@ class SeloDestaque extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: fixas.prazoFundo,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: Raios.bMedio,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -400,7 +401,7 @@ class EtiquetaPasta extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
         color: Color.alphaBlend(cor.withValues(alpha: 0.14), cores.surface),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: Raios.bPequeno,
         border: Border.all(color: cor.withValues(alpha: 0.5)),
       ),
       child: Row(
@@ -444,7 +445,7 @@ class EtiquetaCategoria extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: grande ? 10 : 8, vertical: 2),
       decoration: BoxDecoration(
         color: categoria.cor,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: Raios.bPequeno,
       ),
       child: Text(categoria.nome, maxLines: 1, style: estilo),
     );
@@ -542,7 +543,7 @@ class _ParaQuemCartaoState extends State<ParaQuemCartao> {
     excludeSemantics: true,
     child: InkWell(
       key: const Key('cartao-prazo-para-mais'),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: Raios.bMedio,
       onTap: () => setState(() => _aberto = !_aberto),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),

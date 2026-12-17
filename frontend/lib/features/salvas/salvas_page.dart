@@ -18,6 +18,7 @@ import 'acompanhamento.dart';
 import 'lista_filtrada_page.dart';
 import '../../data/models/perfil.dart';
 import '../../shared/widgets/logo_app.dart';
+import '../../core/raios.dart';
 
 /// A partir desta largura (computador, site), Pastas, Processos e Clientes
 /// aparecem lado a lado em três colunas em vez de abas.
@@ -791,7 +792,7 @@ class _SalvasPageState extends State<SalvasPage>
       elevation: 0,
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: Raios.bGrande,
         side: BorderSide(color: tema.colorScheme.outlineVariant),
       ),
       clipBehavior: Clip.antiAlias,

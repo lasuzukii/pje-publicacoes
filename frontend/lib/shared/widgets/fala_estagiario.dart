@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/estagiarios.dart';
 import '../../core/voz.dart';
 import '../../features/sessao/sessao_controller.dart';
+import '../../core/raios.dart';
 
 /// Fala do estagiário: um balão na cor escolhida saindo da foto dele, como
 /// numa conversa. [foto] troca a foto (ex.: a editável, no Hoje); sem
@@ -75,7 +76,7 @@ class FalaEstagiario extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: fundo,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: Raios.bBalao,
           ),
           child: Row(
             children: [
@@ -113,11 +114,11 @@ class FalaEstagiario extends StatelessWidget {
               ),
               decoration: BoxDecoration(
                 color: fundo,
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(16),
-                  topRight: Radius.circular(16),
-                  bottomRight: Radius.circular(16),
-                  bottomLeft: Radius.circular(4),
+                borderRadius: BorderRadius.only(
+                  topLeft: Radius.circular(Raios.balao),
+                  topRight: Radius.circular(Raios.balao),
+                  bottomRight: Radius.circular(Raios.balao),
+                  bottomLeft: Radius.circular(Raios.pequeno),
                 ),
               ),
               child: textos,

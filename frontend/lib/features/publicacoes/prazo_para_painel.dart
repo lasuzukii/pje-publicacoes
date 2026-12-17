@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/prazo_para.dart';
 import '../../core/tema.dart';
 import 'detalhe_widgets.dart';
+import '../../core/raios.dart';
 
 class PrazoParaPainel extends StatefulWidget {
   const PrazoParaPainel(this.info, {super.key});
@@ -41,7 +42,7 @@ class _PrazoParaPainelState extends State<PrazoParaPainel> {
       decoration: BoxDecoration(
         color: fixas.cartao,
         border: Border.all(color: fixas.borda),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: Raios.bGrande,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

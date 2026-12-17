@@ -17,6 +17,7 @@ import '../../core/formatos.dart';
 import '../resumo/resumo_page.dart';
 import '../salvas/salvas_page.dart';
 import '../sessao/sessao_controller.dart';
+import '../../core/raios.dart';
 
 /// Navegação principal: barra inferior no celular (< 700 px) e menu
 /// lateral em telas maiores.
@@ -288,14 +289,14 @@ class _ItemMenu extends StatelessWidget {
       button: true,
       child: InkWell(
         onTap: aoTocar,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: Raios.bMedio,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Container(
             height: 40,
             decoration: BoxDecoration(
               color: escolhido ? fundo : null,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: Raios.bMedio,
             ),
             child: Row(
               children: [

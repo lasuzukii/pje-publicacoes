@@ -6,6 +6,7 @@ import '../../core/tema.dart';
 import '../../data/models/acompanhamento.dart';
 import '../../data/models/processo_datajud.dart';
 import '../../data/models/publicacao.dart';
+import '../../core/raios.dart';
 
 /// Ficha do processo no detalhe da publicação: faixas Identificação,
 /// Classificação, Onde está e Situação, com os campos em colunas (rótulo
@@ -202,7 +203,7 @@ class FichaProcessoPainel extends StatelessWidget {
       decoration: BoxDecoration(
         color: fixas.cartao,
         border: Border.all(color: fixas.borda),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: Raios.bGrande,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -416,7 +417,7 @@ class _SeloSigilo extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
         decoration: BoxDecoration(
           color: fundo,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: Raios.bGrande,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -594,7 +595,7 @@ class _ValorComEtiqueta extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
             decoration: BoxDecoration(
               color: cores.tertiaryContainer,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: Raios.bMedio,
             ),
             child: Text(
               'estimado',
@@ -630,7 +631,7 @@ class _SeloStatus extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
       decoration: BoxDecoration(
         color: fundo,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: Raios.bGrande,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
